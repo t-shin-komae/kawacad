@@ -221,7 +221,6 @@ export function MainWindowView() {
   } = useDocumentPresentation();
   const {
     layout,
-    toolPaletteWidth,
     setToolPaletteWidth,
     setToolPaletteVisible,
     compactDrawer,
@@ -635,9 +634,9 @@ export function MainWindowView() {
             onApplyStyle={applyActiveStyle}
           />
           <PanelResizeHandle
-            value={toolPaletteWidth}
+            value={layout.toolDockWidth}
             min={toolPaletteWidthRange.min}
-            max={toolPaletteWidthRange.max}
+            max={layout.mode === "wide" ? toolPaletteWidthRange.max : 240}
             ariaLabel={appStrings.resize.paletteWidth}
             onChange={setToolPaletteWidth}
             onCommit={(value) => setToolPaletteWidth(value >= 220 ? (layout.mode === "wide" ? 260 : 240) : 176)}
