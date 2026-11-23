@@ -239,6 +239,12 @@ struct KawaCADCommands: Commands {
     }
 
     CommandMenu(AppStrings.tr("menu.view")) {
+      Toggle(
+        AppStrings.tr("menu.show_under_constrained"),
+        isOn: Binding(
+          get: { workspacePreferences.showsUnderConstrained },
+          set: { workspacePreferences.setShowsUnderConstrained($0) }
+        ))
       Button(AppStrings.tr("menu.edit_display_mode")) {
         uiBindings.menu.setViewMode(.editDisplay)
       }

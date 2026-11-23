@@ -116,6 +116,27 @@ test.describe("Tauri React workspace through the real Core process", () => {
     await expect(page.getByText("未評価", { exact: true })).toHaveCount(0);
   });
 
+  test("toggles Core-backed under-constrained markers without changing document history", async ({ page }) => {
+    await openWorkspace(page);
+    await drawLine(page, [0, 0], [40, 20]);
+    const description = page.locator("#cad-canvas-interaction-state");
+    await expect(description).not.toContainText("拘束不足の図形");
+    await page.evaluate(() =>
+      window.dispatchEvent(new CustomEvent("kawa-cad-menu", { detail: "toggleUnderConstrained" })),
+    );
+    await expect(description).toContainText("拘束不足の図形 1 件");
+    await expect(description).toContainText("残自由度");
+    await page.keyboard.press(`${primary}+z`);
+    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("0 図形");
+    await expect(description).not.toContainText("拘束不足の図形");
+    await page.keyboard.press(`${primary}+Shift+z`);
+    await expect(description).toContainText("拘束不足の図形 1 件");
+    await page.evaluate(() =>
+      window.dispatchEvent(new CustomEvent("kawa-cad-menu", { detail: "toggleUnderConstrained" })),
+    );
+    await expect(description).not.toContainText("拘束不足の図形");
+  });
+
   // 実際に割り当てられた幅で表示密度を切り替え、代表的な画面幅で要素が画面外へはみ出さないことを検証する。
   test("keeps the responsive toolbar inside the window at every supported width", async ({ page }) => {
     for (const width of [1800, 1640, 1600, 1520, 1500, 1480, 1320, 1280, 1100, 1050, 1024]) {

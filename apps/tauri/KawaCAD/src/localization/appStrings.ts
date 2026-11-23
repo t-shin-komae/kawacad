@@ -395,11 +395,15 @@ const appStrings = {
       bottomWorkbenchShow: "サマリーを表示",
       bottomWorkbenchHide: "サマリーを隠す",
       toggleA4Orientation: "A4向きを切り替え",
+      toggleUnderConstrained: "拘束不足を表示／隠す",
       resetLayout: "レイアウトを初期状態に戻す",
       reload: "再読み込み",
     },
   },
   canvas: {
+    underConstrainedDetail: (remainingDof: number) =>
+      `拘束不足: 残自由度 ${remainingDof}。制御点と寸法を確認してください。`,
+    underConstrainedSummary: (count: number) => `拘束不足の図形 ${count} 件。`,
     outputPreview: "出力プレビュー",
     editDisplay: "編集表示",
     partOriginSelection: "パーツ原点を選択中",

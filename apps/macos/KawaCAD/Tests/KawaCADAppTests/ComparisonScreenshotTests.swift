@@ -155,6 +155,22 @@ private func captureIndependentComponents(_ outputDirectory: URL) throws {
       appearanceName: appearanceName
     )
 
+    let underConstrainedCanvas = makeScreenshotAppState(
+      documentState: makeDocumentState(
+        name: "比較用ドキュメント",
+        entities: [line.withConstraintStatus(.underConstrained, remainingDof: 4)]
+      )
+    )
+    underConstrainedCanvas.canvasPresentation.selectEntity(line.id)
+    underConstrainedCanvas.workspacePreferences.setShowsUnderConstrained(true)
+    try renderComponentFixture(
+      underConstrainedCanvas,
+      kind: .canvas,
+      size: CGSize(width: 800, height: 520),
+      to: outputDirectory.appendingPathComponent("swift-canvas-under-constrained-\(suffix).png"),
+      appearanceName: appearanceName
+    )
+
     let feedbackLine = lineEntity(
       id: "entity:comparison-feedback-line",
       label: "ホバー線",

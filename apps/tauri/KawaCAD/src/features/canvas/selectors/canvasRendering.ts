@@ -47,6 +47,9 @@ export type CanvasRenderOptions = {
   viewport: Viewport;
   outputPreview: boolean;
   gridVisible: boolean;
+  showsUnderConstrained?: boolean;
+  entityConstraintStatuses?: Array<{ entityId: string; status: string; remainingDof: number }>;
+  constraints?: Array<{ kind: string; targets?: unknown[] }>;
   a4Visible: boolean;
   a4Landscape: boolean;
   outputPages: OutputPreviewPage[];
@@ -144,6 +147,9 @@ export function drawCanvasFrame(options: CanvasRenderOptions) {
     viewport,
     outputPreview,
     gridVisible,
+    showsUnderConstrained = false,
+    entityConstraintStatuses = [],
+    constraints = [],
     a4Visible,
     a4Landscape,
     outputPages,
@@ -204,6 +210,14 @@ export function drawCanvasFrame(options: CanvasRenderOptions) {
       !outputPreview && highlightedEntityIds.has(entity.id),
     ),
   );
+  if (!outputPreview && showsUnderConstrained) {
+    const underConstrainedIds = new Set(
+      entityConstraintStatuses.filter((item) => item.status === "underConstrained").map((item) => item.entityId),
+    );
+    visibleEntities
+      .filter((entity) => underConstrainedIds.has(entity.id))
+      .forEach((entity) => drawUnderConstrainedMarker(context, entity, constraints, width, height, viewport));
+  }
   freeTexts
     .filter((item) => item.id !== editingFreeTextId)
     .forEach((item) => drawFreeText(context, item, width, height, viewport, highlightedFreeTextIds.has(item.id)));
@@ -836,6 +850,73 @@ export function targetHighlightKind(pendingTarget: boolean, hoveredTarget: boole
   if (pendingTarget) return "pending" as const;
   if (hoveredTarget) return "hovered" as const;
   return undefined;
+}
+
+function drawUnderConstrainedMarker(
+  context: CanvasRenderingContext2D,
+  entity: RawEntity,
+  constraints: Array<{ kind: string; targets?: unknown[] }>,
+  width: number,
+  height: number,
+  viewport: Viewport,
+) {
+  const geometry = geometryOf(entity);
+  if (!geometry) return;
+  const targetsOf = (constraint: { targets?: unknown[] }) =>
+    (constraint.targets ?? []) as Array<{
+      entity?: string;
+      controlPoint?: { entity_id: string; point: string };
+    }>;
+  const fixedControls = new Set(
+    constraints
+      .filter((constraint) => constraint.kind === "fixed")
+      .flatMap(targetsOf)
+      .filter((target) => target.controlPoint?.entity_id === entity.id)
+      .map((target) => target.controlPoint!.point),
+  );
+  const radiusConstrained = constraints.some(
+    (constraint) =>
+      (constraint.kind === "radius" || constraint.kind === "diameter") &&
+      targetsOf(constraint).some((target) => target.entity === entity.id),
+  );
+  const controls = controlPointsOf(geometry)
+    .filter((item) => !fixedControls.has(item.kind))
+    .map((item) => item.point);
+  if (geometry.tag === "circle") {
+    if (!radiusConstrained) controls.push({ xMm: geometry.center.xMm + geometry.radiusMm, yMm: geometry.center.yMm });
+  }
+  context.save();
+  context.strokeStyle = "#c77900";
+  context.lineWidth = 2;
+  context.setLineDash([3, 3]);
+  if (geometry.tag === "lineSegment" || geometry.tag === "centerLine") {
+    const start = screenPoint(geometry.start, width, height, viewport);
+    const end = screenPoint(geometry.end, width, height, viewport);
+    context.beginPath();
+    context.moveTo(start.x, start.y);
+    context.lineTo(end.x, end.y);
+    context.stroke();
+  } else if (geometry.tag === "circle") {
+    const center = screenPoint(geometry.center, width, height, viewport);
+    const edge = screenPoint(controls[1], width, height, viewport);
+    context.beginPath();
+    context.arc(center.x, center.y, Math.hypot(edge.x - center.x, edge.y - center.y) + 4, 0, Math.PI * 2);
+    context.stroke();
+  }
+  context.setLineDash([]);
+  controls.forEach((control) => {
+    const point = screenPoint(control, width, height, viewport);
+    context.beginPath();
+    context.moveTo(point.x, point.y - 5);
+    context.lineTo(point.x + 5, point.y);
+    context.lineTo(point.x, point.y + 5);
+    context.lineTo(point.x - 5, point.y);
+    context.closePath();
+    context.fillStyle = "#ffffff";
+    context.fill();
+    context.stroke();
+  });
+  context.restore();
 }
 
 function drawEntity(

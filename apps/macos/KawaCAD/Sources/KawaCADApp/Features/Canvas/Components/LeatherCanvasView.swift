@@ -110,7 +110,7 @@ final class LeatherCanvasView: NSView {
   }
 
   private var canvasAccessibilityValue: String {
-    CanvasAccessibility.value(
+    let summary = CanvasAccessibility.value(
       selectedTool: selectedTool,
       viewMode: viewMode,
       entityCount: entities.count,
@@ -118,6 +118,15 @@ final class LeatherCanvasView: NSView {
       pendingConstraintTargetCount: pendingConstraintTargets.count,
       interactionDescription: canvasInteractionDescription
     )
+    guard showsUnderConstrained else { return summary }
+    let selected = entities.first {
+      $0.id == selectedEntityID && $0.constraintStatus == .underConstrained
+    }
+    let detail =
+      selected.map {
+        AppStrings.tr("canvas.under_constrained_tooltip", $0.remainingDof ?? 0)
+      } ?? toolTip
+    return detail.map { "\(summary)。\($0)" } ?? summary
   }
 
   private var isMovingCanvasContent: Bool {
@@ -805,6 +814,14 @@ final class LeatherCanvasView: NSView {
   override func mouseMoved(with event: NSEvent) {
     let point = convert(event.locationInWindow, from: nil)
     let pageRect = pageRect(in: bounds)
+    let hovered = showsUnderConstrained ? entity(at: point, in: pageRect) : nil
+    let nextToolTip =
+      hovered?.constraintStatus == .underConstrained
+      ? AppStrings.tr("canvas.under_constrained_tooltip", hovered?.remainingDof ?? 0) : nil
+    if toolTip != nextToolTip {
+      toolTip = nextToolTip
+      refreshAccessibilityState()
+    }
     updatePointerState(at: point, in: pageRect)
     updateCursorPoint(for: point, in: pageRect)
     updateHoveredConstraintMarker(for: point, in: pageRect)
@@ -838,6 +855,8 @@ final class LeatherCanvasView: NSView {
   }
 
   override func mouseExited(with event: NSEvent) {
+    toolTip = nil
+    refreshAccessibilityState()
     pointerInsideCanvas = false
     hasCursorTarget = false
     lastPointerPoint = nil
@@ -901,6 +920,7 @@ final class LeatherCanvasView: NSView {
     self.renderInput = renderInput
     self.interactionInput = interactionInput
     self.commandExecutor = CanvasInteractionCommandExecutor(actions: actionGroups)
+    if !showsUnderConstrained { toolTip = nil }
     if let lastPointerPoint {
       let pageRect = pageRect(in: bounds)
       updatePointerState(at: lastPointerPoint, in: pageRect)

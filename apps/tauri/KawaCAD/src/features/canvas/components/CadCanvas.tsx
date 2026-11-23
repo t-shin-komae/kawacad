@@ -7,6 +7,7 @@ import { accessibilityIdentifiers } from "@/shared/accessibility/accessibilityId
 import { appStrings } from "@/localization";
 import {
   displayScale,
+  hitEntity,
   modelPointInA4Grid,
   selectionInRect,
   constraintTargetEntityId,
@@ -60,6 +61,7 @@ export function CADCanvas({ renderModel, interactionModel, events }: CADCanvasPr
   const ref = useRef<HTMLCanvasElement>(null);
   const cancelledInlineEdit = useRef(false);
   const [editingContent, setEditingContent] = useState(interactionModel.editingFreeText?.content ?? "");
+  const [underConstrainedTooltip, setUnderConstrainedTooltip] = useState<string>();
   const {
     viewport,
     a4Landscape,
@@ -147,6 +149,22 @@ export function CADCanvas({ renderModel, interactionModel, events }: CADCanvasPr
     settingPartOrigin,
     movingContent,
   });
+  const underConstrainedStatuses = renderModel.showsUnderConstrained
+    ? (renderModel.entityConstraintStatuses ?? []).filter((item) => item.status === "underConstrained")
+    : [];
+  const updateUnderConstrainedTooltip = (point: PointMm) => {
+    if (underConstrainedStatuses.length === 0 || outputPreview) {
+      setUnderConstrainedTooltip(undefined);
+      return;
+    }
+    const entityId = hitEntity(
+      point,
+      entities.filter((entity) => entityIsVisible(entity, layers)),
+      viewport,
+    );
+    const status = underConstrainedStatuses.find((item) => item.entityId === entityId);
+    setUnderConstrainedTooltip(status ? appStrings.canvas.underConstrainedDetail(status.remainingDof) : undefined);
+  };
   return (
     <>
       <canvas
@@ -156,14 +174,22 @@ export function CADCanvas({ renderModel, interactionModel, events }: CADCanvasPr
         tabIndex={0}
         role="application"
         aria-label={appStrings.canvas.ariaLabel}
+        title={renderModel.showsUnderConstrained ? underConstrainedTooltip : undefined}
         aria-describedby="cad-canvas-interaction-state"
         onContextMenu={(event) => {
           event.preventDefault();
           onContextMenu(event, pointAt(event));
         }}
         onPointerDown={(event) => onPointerDown(event, pointAt(event))}
-        onPointerMove={(event) => onPointerMove(event, pointAt(event))}
-        onPointerLeave={onPointerLeave}
+        onPointerMove={(event) => {
+          const point = pointAt(event);
+          updateUnderConstrainedTooltip(point);
+          onPointerMove(event, point);
+        }}
+        onPointerLeave={() => {
+          setUnderConstrainedTooltip(undefined);
+          onPointerLeave?.();
+        }}
         onPointerUp={(event) => onPointerUp(event, pointAt(event))}
         onDoubleClick={(event) => onDoubleClick(event, pointAt(event))}
         onWheel={onWheel}
@@ -204,6 +230,13 @@ export function CADCanvas({ renderModel, interactionModel, events }: CADCanvasPr
           pendingTargetCount,
           interactionDescription,
         )}
+        {underConstrainedStatuses.length > 0 &&
+          ` ${appStrings.canvas.underConstrainedSummary(underConstrainedStatuses.length)} ${
+            underConstrainedTooltip ??
+            underConstrainedStatuses
+              .map((item) => appStrings.canvas.underConstrainedDetail(item.remainingDof))
+              .join(" ")
+          }`}
       </span>
     </>
   );

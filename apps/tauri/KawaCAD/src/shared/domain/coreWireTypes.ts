@@ -119,6 +119,7 @@ export type State = {
   viewMode: CanvasViewMode;
   outputPreview?: { pages: OutputPreviewPage[]; warnings: Array<{ message: string }> } | null;
   entities: RawEntity[];
+  entityConstraintStatuses?: Array<{ entityId: string; status: string; remainingDof: number }>;
   drawingEntityMetadata: Array<{
     entityId: string;
     derivedElementId?: string;

@@ -74,6 +74,7 @@ extension CanvasActionHandler {
       viewport: LeatherCanvasViewportDisplay(
         viewMode: canvasPresentation.viewMode,
         gridVisible: workspacePreferences.gridVisible,
+        showsUnderConstrained: workspacePreferences.showsUnderConstrained,
         a4ReferenceVisible: workspacePreferences.a4ReferenceVisible,
         a4ReferenceOrientation: workspacePreferences.a4ReferenceOrientation,
         gridSnapEnabled: workspacePreferences.gridSnapEnabled,
