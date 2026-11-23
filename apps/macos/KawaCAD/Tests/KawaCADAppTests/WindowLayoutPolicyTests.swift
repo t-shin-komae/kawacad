@@ -104,6 +104,19 @@ func window_layout_policy_keeps_minimum_width_mode_with_hidden_tool_palette() {
   #expect(!hidden.toolDockVisible)
 }
 
+@Test("WindowLayoutPolicy はパレットを隠すとインスペクタをドッキングできる幅を使う")
+func window_layout_policy_uses_reclaimed_width_after_hiding_tool_palette() {
+  let hidden = WindowLayoutPolicy.make(
+    contentWidth: 1_280,
+    storedToolWidth: 260,
+    storedInspectorWidth: 440,
+    previousMode: .compact,
+    toolPaletteVisible: false
+  )
+  #expect(hidden.mode == .wide)
+  #expect(hidden.workspaceWidth == 1_280)
+}
+
 @Test("WindowLayoutPolicy はツール幅を1列または2列の安定した幅へスナップする")
 func window_layout_policy_snaps_tool_width_for_stable_palette_layout() {
   #expect(WindowLayoutPolicy.snappedToolWidth(200, for: .wide) == 176)

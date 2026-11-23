@@ -13,7 +13,12 @@ struct CADToolbar: View {
   let density: CADToolbarDensity
 
   private var toolPaletteIsVisible: Bool {
-    workspaceLayoutMode != .compact && state.toolPaletteVisible
+    workspaceLayoutMode == .compact ? state.compactDrawer == .tools : state.toolPaletteVisible
+  }
+
+  private var inspectorIsVisible: Bool {
+    workspaceLayoutMode == .compact
+      ? state.compactDrawer == .inspector : state.inspectorPanelVisible
   }
 
   private var toolPaletteActionLabel: String {
@@ -30,13 +35,21 @@ struct CADToolbar: View {
         HStack(spacing: 8) {
           Image(systemName: "sidebar.left")
             .font(.system(size: 12, weight: .semibold))
+          if workspaceLayoutMode == .compact {
+            Text(AppStrings.tr("sidebar.tools"))
+              .font(.system(size: 12))
+          }
         }
-        .foregroundStyle(LeatherColors.secondaryInk)
-        .frame(width: 32, alignment: .leading)
+        .foregroundStyle(toolPaletteIsVisible ? LeatherColors.accent : LeatherColors.secondaryInk)
+        .frame(minWidth: 32, minHeight: 28, alignment: .leading)
+        .padding(.horizontal, workspaceLayoutMode == .compact ? 5 : 0)
+        .background(toolPaletteIsVisible ? LeatherColors.selectedFill : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
       }
       .buttonStyle(.plain)
       .help(toolPaletteActionLabel)
       .accessibilityLabel(toolPaletteActionLabel)
+      .accessibilityValue(AppStrings.tr(toolPaletteIsVisible ? "common.on" : "common.off"))
       .accessibilityIdentifier(AccessibilityIdentifier.toolbarTools)
 
       Divider()
@@ -170,16 +183,27 @@ struct CADToolbar: View {
       Button {
         actions.toggleInspector(workspaceLayoutMode)
       } label: {
-        Image(systemName: "sidebar.right")
-          .font(.system(size: 12, weight: .semibold))
-          .frame(
-            width: LeatherDesignMetrics.Control.height,
-            height: LeatherDesignMetrics.Control.height
-          )
+        HStack(spacing: 5) {
+          Image(systemName: "sidebar.right")
+            .font(.system(size: 12, weight: .semibold))
+          if workspaceLayoutMode == .compact {
+            Text(AppStrings.tr("menu.inspector"))
+              .font(.system(size: 12))
+          }
+        }
+        .foregroundStyle(inspectorIsVisible ? LeatherColors.accent : LeatherColors.secondaryInk)
+        .frame(
+          minWidth: LeatherDesignMetrics.Control.height,
+          minHeight: LeatherDesignMetrics.Control.height
+        )
+        .padding(.horizontal, workspaceLayoutMode == .compact ? 5 : 0)
+        .background(inspectorIsVisible ? LeatherColors.selectedFill : .clear)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
       }
       .buttonStyle(.plain)
       .help(AppStrings.tr("menu.inspector"))
       .accessibilityLabel(AppStrings.tr("menu.inspector"))
+      .accessibilityValue(AppStrings.tr(inspectorIsVisible ? "common.on" : "common.off"))
       .accessibilityIdentifier(AccessibilityIdentifier.toolbarInspector)
 
       Picker(

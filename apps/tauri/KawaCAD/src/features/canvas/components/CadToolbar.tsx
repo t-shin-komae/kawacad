@@ -41,6 +41,7 @@ type Props = {
   onSnapChange: (value: boolean) => void;
   onPointSnapChange: (value: boolean) => void;
   toolPaletteVisible: boolean;
+  inspectorVisible?: boolean;
   onToggleInspector: () => void;
   onToggleTools: () => void;
 };
@@ -116,6 +117,7 @@ export function CADToolbar({
   onSnapChange,
   onPointSnapChange,
   toolPaletteVisible,
+  inspectorVisible = false,
   onToggleInspector,
   onToggleTools,
 }: Props) {
@@ -140,14 +142,16 @@ export function CADToolbar({
       aria-label={appStrings.accessibility.cadToolbar}
     >
       <button
-        className="toolbar-icon-button toolbar-tools-button"
+        className={`toolbar-icon-button toolbar-tools-button${toolPaletteVisible ? " active" : ""}`}
         type="button"
         data-testid={accessibilityIdentifiers.toolbarTools}
         onClick={onToggleTools}
         aria-label={toolPaletteLabel}
+        aria-pressed={toolPaletteVisible}
         title={toolPaletteLabel}
       >
         <PanelLeft />
+        <span className="toolbar-panel-label">{appStrings.app.toolDrawer}</span>
       </button>
       <span className="toolbar-divider toolbar-tool-palette-divider" aria-hidden="true" />
       <div className="toolbar-tool-cluster">
@@ -254,14 +258,16 @@ export function CADToolbar({
       </div>
       <span className="toolbar-spacer" />
       <button
-        className="toolbar-icon-button toolbar-inspector-button"
+        className={`toolbar-icon-button toolbar-inspector-button${inspectorVisible ? " active" : ""}`}
         type="button"
         data-testid={accessibilityIdentifiers.toolbarInspector}
         onClick={onToggleInspector}
-        aria-label={appStrings.accessibility.showInspector}
-        title={appStrings.accessibility.showInspector}
+        aria-label={inspectorVisible ? appStrings.menu.item.inspectorHide : appStrings.accessibility.showInspector}
+        aria-pressed={inspectorVisible}
+        title={inspectorVisible ? appStrings.menu.item.inspectorHide : appStrings.accessibility.showInspector}
       >
         <PanelRight />
+        <span className="toolbar-panel-label">{appStrings.app.inspectorDrawer}</span>
       </button>
       <div
         className="view-mode-segment"

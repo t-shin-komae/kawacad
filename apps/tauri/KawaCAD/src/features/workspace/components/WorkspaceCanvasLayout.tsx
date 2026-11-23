@@ -23,7 +23,7 @@ export function WorkspaceCanvasLayout({
   compactInspectorDrawer,
   onDismissCompactDrawer,
 }: Props) {
-  const compactInspectorVisible = mode === "compact" && compactDrawer === "inspector" && inspectorOpen;
+  const compactInspectorVisible = mode === "compact" && compactDrawer === "inspector";
 
   return (
     <section className="workspace">

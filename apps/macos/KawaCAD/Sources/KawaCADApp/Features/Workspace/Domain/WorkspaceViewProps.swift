@@ -14,6 +14,7 @@ struct CADToolbarState {
   let pointSnapEnabled: Bool
   let inspectorPanelVisible: Bool
   let toolPaletteVisible: Bool
+  let compactDrawer: CompactDrawer?
 }
 
 struct CADToolbarActions {

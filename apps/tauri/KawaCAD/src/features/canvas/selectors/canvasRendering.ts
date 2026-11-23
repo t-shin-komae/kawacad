@@ -935,18 +935,15 @@ function drawEntitySelectionHighlight(
   context.lineWidth = canvasVisualHierarchy.selectionLineWidth;
   context.setLineDash(canvasVisualHierarchy.selectionDash);
   context.beginPath();
-  if (geometry.tag === "point" || geometry.tag === "circle" || geometry.tag === "arc") {
-    const inset = geometry.tag === "point" ? 4 : 3;
-    context.arc(
-      bounds.x + bounds.width / 2,
-      bounds.y + bounds.height / 2,
-      Math.max(bounds.width, bounds.height) / 2 + inset,
-      0,
-      Math.PI * 2,
-    );
-  } else {
-    context.roundRect(bounds.x - 4, bounds.y - 4, bounds.width + 8, bounds.height + 8, 8);
-  }
+  // Swift draws the same rounded hit rectangle, including a 12px hit area for points.
+  const pointPadding = geometry.tag === "point" ? 6 : 0;
+  context.roundRect(
+    bounds.x - pointPadding - 4,
+    bounds.y - pointPadding - 4,
+    bounds.width + pointPadding * 2 + 8,
+    bounds.height + pointPadding * 2 + 8,
+    8,
+  );
   context.stroke();
   context.setLineDash([]);
   context.restore();

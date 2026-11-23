@@ -593,7 +593,7 @@ describe("React workspace shortcuts", () => {
     render(<App />);
     await screen.findByText("ツールを選択して作図してください。");
     expect(screen.getByRole("application", { name: "型紙作図キャンバス" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "インスペクタを表示" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "インスペクタを隠す" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("status")).toBeInTheDocument();
   });
   it("confirms deletion when a SwiftUI layer still owns drawing data", async () => {
@@ -1830,8 +1830,8 @@ describe("React workspace shortcuts", () => {
     const handle = screen.getByRole("separator", { name: "ツールパレットの幅" });
     expect(handle).toHaveAttribute("aria-valuenow", "176");
     fireEvent.keyDown(handle, { key: "ArrowRight" });
-    expect(handle).toHaveAttribute("aria-valuenow", "184");
-    expect(window.localStorage.getItem("leather.layout.toolPanelWidth")).toBe("184");
+    expect(handle).toHaveAttribute("aria-valuenow", "260");
+    expect(window.localStorage.getItem("leather.layout.toolPanelWidth")).toBe("260");
     fireEvent.keyDown(handle, { key: "End" });
     expect(handle).toHaveAttribute("aria-valuenow", "260");
     fireEvent.keyDown(handle, { key: "Home" });

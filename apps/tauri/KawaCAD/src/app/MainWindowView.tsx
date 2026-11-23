@@ -608,7 +608,7 @@ export function MainWindowView() {
   return (
     <main
       className={`app-shell layout-${layout.mode}${layout.toolDockVisible ? "" : " tool-palette-hidden"}`}
-      style={{ "--tool-palette-width": `${toolPaletteWidth}px` } as CSSProperties}
+      style={{ "--tool-palette-width": `${layout.toolDockWidth}px` } as CSSProperties}
       aria-label={
         state
           ? documentWindowPresentation(state.persistence.path, state.persistence.isDirty).accessibilityLabel
@@ -640,6 +640,10 @@ export function MainWindowView() {
             max={toolPaletteWidthRange.max}
             ariaLabel={appStrings.resize.paletteWidth}
             onChange={setToolPaletteWidth}
+            onCommit={(value) => setToolPaletteWidth(value >= 220 ? (layout.mode === "wide" ? 260 : 240) : 176)}
+            onKeyAdjust={(_value, direction) =>
+              setToolPaletteWidth(direction > 0 ? (layout.mode === "wide" ? 260 : 240) : 176)
+            }
           />
         </>
       )}
@@ -764,7 +768,8 @@ export function MainWindowView() {
           }}
           onSnapChange={setSnapEnabled}
           onPointSnapChange={setPointSnapEnabled}
-          toolPaletteVisible={layout.mode !== "compact" && layout.toolDockVisible}
+          toolPaletteVisible={layout.mode === "compact" ? compactDrawer === "tools" : layout.toolDockVisible}
+          inspectorVisible={layout.mode === "compact" ? compactDrawer === "inspector" : inspectorOpen}
           onToggleInspector={() =>
             layout.mode === "compact"
               ? setCompactDrawer((value) => (value === "inspector" ? undefined : "inspector"))

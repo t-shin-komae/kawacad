@@ -37,9 +37,13 @@ struct WindowLayoutPolicy: Equatable {
     toolPaletteVisible: Bool = true
   ) -> WindowLayoutPolicy {
     let potentialToolDockWidth = snappedToolWidth(storedToolWidth, for: .wide)
-    let workspaceWidthWithToolDock = contentWidth - potentialToolDockWidth - panelResizeHandleWidth
+    let workspaceWidthWithToolDock =
+      contentWidth - (toolPaletteVisible ? potentialToolDockWidth + panelResizeHandleWidth : 0)
     let mode = resolveMode(
-      workspaceWidth: workspaceWidthWithToolDock,
+      workspaceWidth: !toolPaletteVisible
+        && contentWidth < regularMinimumWorkspaceWidth + 176 + panelResizeHandleWidth
+        ? min(workspaceWidthWithToolDock, regularMinimumWorkspaceWidth - 1)
+        : workspaceWidthWithToolDock,
       previousMode: previousMode
     )
     let toolDockWidth = snappedToolWidth(storedToolWidth, for: mode)
@@ -133,6 +137,9 @@ struct WindowLayoutPolicy: Equatable {
 
     switch previousMode {
     case .compact:
+      if workspaceWidth >= wideMinimumWorkspaceWidth + hysteresis {
+        return .wide
+      }
       return workspaceWidth >= regularMinimumWorkspaceWidth + hysteresis ? .regular : .compact
     case .regular:
       if workspaceWidth < regularMinimumWorkspaceWidth - hysteresis {

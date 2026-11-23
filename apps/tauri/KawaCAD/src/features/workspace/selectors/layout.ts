@@ -24,6 +24,11 @@ const wideMinimumWorkspaceWidth =
 const clamp = (value: number, minimum: number, maximum: number, fallback: number) =>
   Number.isFinite(value) ? Math.min(maximum, Math.max(minimum, value)) : fallback;
 
+export function snappedToolWidth(value: number, mode: WindowLayoutMode) {
+  const maximum = mode === "wide" ? 260 : 240;
+  return clamp(value, 176, maximum, 176) >= 220 ? maximum : 176;
+}
+
 export function makeWindowLayout(
   contentWidth: number,
   storedToolWidth: number,
@@ -31,11 +36,16 @@ export function makeWindowLayout(
   previousMode?: WindowLayoutMode,
   toolPaletteVisible = true,
 ): WindowLayout {
-  const potentialToolWidth = clamp(storedToolWidth, 176, 260, 176);
-  const candidateWidth = contentWidth - potentialToolWidth - windowLayout.panelResizeHandleWidth;
+  const potentialToolWidth = snappedToolWidth(storedToolWidth, "wide");
+  const availableWidth =
+    contentWidth - (toolPaletteVisible ? potentialToolWidth + windowLayout.panelResizeHandleWidth : 0);
+  const candidateWidth =
+    !toolPaletteVisible &&
+    contentWidth < windowLayout.regularMinimumWorkspaceWidth + 176 + windowLayout.panelResizeHandleWidth
+      ? Math.min(availableWidth, windowLayout.regularMinimumWorkspaceWidth - 1)
+      : availableWidth;
   const mode = resolveWindowLayoutMode(candidateWidth, previousMode);
-  const toolMaximum = 260;
-  const toolDockWidth = clamp(storedToolWidth, 176, toolMaximum, 176);
+  const toolDockWidth = snappedToolWidth(storedToolWidth, mode);
   const toolDockVisible = mode !== "compact" && toolPaletteVisible;
   const workspaceWidth = contentWidth - (toolDockVisible ? toolDockWidth + windowLayout.panelResizeHandleWidth : 0);
   const overlayMaximum = Math.min(
@@ -75,9 +85,11 @@ export function resolveWindowLayoutMode(workspaceWidth: number, previousMode?: W
         ? "regular"
         : "wide";
   if (previousMode === "compact")
-    return workspaceWidth >= windowLayout.regularMinimumWorkspaceWidth + windowLayout.hysteresis
-      ? "regular"
-      : "compact";
+    return workspaceWidth >= wideMinimumWorkspaceWidth + windowLayout.hysteresis
+      ? "wide"
+      : workspaceWidth >= windowLayout.regularMinimumWorkspaceWidth + windowLayout.hysteresis
+        ? "regular"
+        : "compact";
   if (previousMode === "regular") {
     if (workspaceWidth < windowLayout.regularMinimumWorkspaceWidth - windowLayout.hysteresis) return "compact";
     return workspaceWidth >= wideMinimumWorkspaceWidth + windowLayout.hysteresis ? "wide" : "regular";

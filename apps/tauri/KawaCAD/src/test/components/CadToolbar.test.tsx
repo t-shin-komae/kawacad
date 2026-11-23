@@ -50,6 +50,16 @@ describe("CAD toolbar parity", () => {
     expect(screen.getByRole("button", { name: appStrings.accessibility.showTools })).toBeInTheDocument();
   });
 
+  it("exposes both panel states after switching the compact drawer", () => {
+    const { rerender } = render(<CADToolbar {...toolbarProps} toolPaletteVisible inspectorVisible={false} />);
+    expect(screen.getByTestId(accessibilityIdentifiers.toolbarTools)).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId(accessibilityIdentifiers.toolbarInspector)).toHaveAttribute("aria-pressed", "false");
+
+    rerender(<CADToolbar {...toolbarProps} toolPaletteVisible={false} inspectorVisible />);
+    expect(screen.getByTestId(accessibilityIdentifiers.toolbarTools)).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId(accessibilityIdentifiers.toolbarInspector)).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("keeps edit commands and constraint status out of the top toolbar", () => {
     render(<CADToolbar {...toolbarProps} toolPaletteVisible />);
 
