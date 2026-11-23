@@ -342,6 +342,39 @@ struct CanvasCursorInteractionTests {
     view.mouseDown(with: mouseEvent(.leftMouseDown, at: linePoint, in: window, eventNumber: 8))
     #expect(NSCursor.current === NSCursor.closedHand)
   }
+
+  @Test("中ボタンドラッグは作図状態を変えずに表示を移動する")
+  @MainActor
+  func middle_mouse_drag_pans_canvas() {
+    let inputs = CanvasTestInputBuilder()
+    inputs.selectedTool = .line
+    let view = inputs.makeView(frame: NSRect(x: 0, y: 0, width: 520, height: 736))
+    let window = NSWindow(
+      contentRect: view.frame,
+      styleMask: [.borderless],
+      backing: .buffered,
+      defer: false
+    )
+    window.isReleasedWhenClosed = false
+    window.contentView = view
+    defer { window.close() }
+    var deltas: [CGSize] = []
+    inputs.onPanCanvas = { deltas.append($0) }
+    let start = CGPoint(x: 200, y: 200)
+    let end = CGPoint(x: 235, y: 218)
+    let previousCursor = NSCursor.current
+    defer { previousCursor.set() }
+
+    view.mouseMoved(with: mouseEvent(.mouseMoved, at: start, in: window, eventNumber: 19))
+    view.otherMouseDown(with: mouseEvent(.otherMouseDown, at: start, in: window, eventNumber: 20))
+    #expect(NSCursor.current === NSCursor.closedHand)
+    view.otherMouseDragged(
+      with: mouseEvent(.otherMouseDragged, at: end, in: window, eventNumber: 21))
+    view.otherMouseUp(with: mouseEvent(.otherMouseUp, at: end, in: window, eventNumber: 22))
+
+    #expect(deltas == [CGSize(width: 35, height: -18)])
+    #expect(view.interactionSnapshot().dragState == nil)
+  }
 }
 
 @MainActor

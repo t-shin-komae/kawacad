@@ -601,7 +601,12 @@ export function MainWindowView() {
     dismiss: () => setContextMenu(undefined),
   });
   const canvasContentMoving = Boolean(
-    move.current || controlMove.current || measurementMove.current || dimensionMove.current || freeTextMove.current,
+    pan.current ||
+    move.current ||
+    controlMove.current ||
+    measurementMove.current ||
+    dimensionMove.current ||
+    freeTextMove.current,
   );
 
   return (
