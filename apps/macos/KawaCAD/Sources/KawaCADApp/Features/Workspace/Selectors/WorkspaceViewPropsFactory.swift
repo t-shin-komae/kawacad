@@ -124,7 +124,8 @@ struct WorkspaceViewPropsFactory {
       gridSnapEnabled: workspacePreferences.gridSnapEnabled,
       pointSnapEnabled: workspacePreferences.pointSnapEnabled,
       inspectorPanelVisible: workspacePreferences.inspectorPanelVisible,
-      toolPaletteVisible: workspaceLayout.toolPaletteVisible
+      toolPaletteVisible: workspaceLayout.toolPaletteVisible,
+      compactDrawer: workspaceLayout.compactDrawer
     )
   }
 

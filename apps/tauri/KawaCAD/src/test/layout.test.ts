@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { constrainedWindowWidth, makeWindowLayout, windowLayout } from "@/features/workspace/selectors/layout";
+import {
+  constrainedWindowWidth,
+  makeWindowLayout,
+  snappedToolWidth,
+  windowLayout,
+} from "@/features/workspace/selectors/layout";
 
 describe("Window layout policy parity", () => {
   it("resolves modes from workspace width with hysteresis", () => {
@@ -44,12 +49,23 @@ describe("Window layout policy parity", () => {
     expect(hidden.mode).toBe("compact");
     expect(hidden.toolDockVisible).toBe(false);
   });
+  it("docks the inspector when hiding the palette frees enough width", () => {
+    const hidden = makeWindowLayout(1280, 260, 440, "compact", false);
+    expect(hidden.mode).toBe("wide");
+    expect(hidden.workspaceWidth).toBe(1280);
+  });
   it("constrains a requested window to the visible screen", () => {
     expect(constrainedWindowWidth(1280, 1352)).toBe(1280);
     expect(constrainedWindowWidth(1520, 1352)).toBe(1352);
   });
   it("keeps the wide layout reachable at the 1352pt screen width", () => {
     expect(makeWindowLayout(1352, 176, 440).mode).toBe("wide");
+  });
+  it("uses stable one- and two-column palette widths in both docked modes", () => {
+    expect(snappedToolWidth(200, "wide")).toBe(176);
+    expect(snappedToolWidth(220, "wide")).toBe(260);
+    expect(snappedToolWidth(220, "regular")).toBe(240);
+    expect(makeWindowLayout(1200, 220, 440).toolDockWidth).toBe(240);
   });
   it("keeps a reachable canvas and inspector across repeated resize widths", () => {
     let previous: "compact" | "regular" | "wide" | undefined;

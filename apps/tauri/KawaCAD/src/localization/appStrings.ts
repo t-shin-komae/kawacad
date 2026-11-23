@@ -799,6 +799,7 @@ const appStrings = {
     discard: "破棄",
     later: "後で",
     toolDrawer: "ツール",
+    inspectorDrawer: "インスペクタ",
     statusSummaryHide: "サマリーを隠す",
     statusSummaryShow: "サマリーを表示",
     hud: (zoom: number, selected: number) => `${zoom}% · ${selected} 選択`,

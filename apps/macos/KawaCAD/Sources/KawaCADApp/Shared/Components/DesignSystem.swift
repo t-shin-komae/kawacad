@@ -196,6 +196,8 @@ struct PaletteToolButton: View {
   let tool: CanvasTool
   let isSelected: Bool
   let action: () -> Void
+  @State private var isHovered = false
+  @FocusState private var isFocused: Bool
 
   var body: some View {
     Button(action: action) {
@@ -236,7 +238,8 @@ struct PaletteToolButton: View {
       )
       .background(
         isSelected
-          ? LeatherColors.selectedFill : Color(nsColor: .controlBackgroundColor).opacity(0.28)
+          ? LeatherColors.selectedFill
+          : (isHovered || isFocused ? LeatherColors.selectedFill.opacity(0.55) : .clear)
       )
       .clipShape(
         RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.control, style: .continuous)
@@ -247,13 +250,15 @@ struct PaletteToolButton: View {
           style: .continuous
         )
         .stroke(
-          isSelected ? LeatherColors.selectedStroke : LeatherColors.panelStroke.opacity(0.26),
+          isSelected || isFocused ? LeatherColors.selectedStroke : .clear,
           lineWidth: isSelected
             ? LeatherDesignMetrics.Border.selected : LeatherDesignMetrics.Border.hairline
         )
       )
     }
     .buttonStyle(.borderless)
+    .focused($isFocused)
+    .onHover { isHovered = $0 }
     .help(tool.idleMessage)
   }
 }

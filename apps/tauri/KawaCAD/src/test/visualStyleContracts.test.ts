@@ -69,7 +69,7 @@ describe("visual style contracts", () => {
     expect(rule(".palette-select,\n.palette-input")).toContain("height: var(--control-height)");
     const toolButton = rule(".tool-grid button");
     expect(toolButton).toContain("min-height: var(--palette-tool-height)");
-    expect(toolButton).toContain("background: rgba(255, 255, 255, 0.36)");
+    expect(toolButton).toContain("background: transparent");
     expect(toolButton).toContain("font-size: var(--font-size-section)");
     expect(toolButton).toContain("line-height: 15px");
     expect(styles).toContain("@container palette (min-width: 220px)");

@@ -70,6 +70,13 @@ private func captureIndependentComponents(_ outputDirectory: URL) throws {
     start: ModelPoint(xMM: -70, yMM: -20),
     end: ModelPoint(xMM: 70, yMM: 20)
   )
+  let circle = CanvasEntity(
+    id: "entity:comparison-selected-circle",
+    label: "円",
+    kind: .circle,
+    layerID: "layer:cut-line",
+    geometry: .circle(center: ModelPoint(xMM: 0, yMM: 0), radiusMM: 35)
+  )
   let parameter = ProjectParameter(
     id: "parameter:width",
     name: "幅",
@@ -192,6 +199,18 @@ private func captureIndependentComponents(_ outputDirectory: URL) throws {
           suppression: nil
         )
       }
+    )
+
+    let selectedCircleState = makeScreenshotAppState(
+      documentState: makeDocumentState(name: "比較用ドキュメント", entities: [circle])
+    )
+    selectedCircleState.canvasPresentation.selectEntity(circle.id)
+    try renderComponentFixture(
+      selectedCircleState,
+      kind: .canvas,
+      size: CGSize(width: 800, height: 520),
+      to: outputDirectory.appendingPathComponent("swift-canvas-selected-circle-\(suffix).png"),
+      appearanceName: appearanceName
     )
 
     let inspectorState = makeScreenshotAppState(

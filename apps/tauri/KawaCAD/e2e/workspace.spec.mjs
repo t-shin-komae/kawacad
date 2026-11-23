@@ -245,23 +245,18 @@ test.describe("Tauri React workspace through the real Core process", () => {
 
     const resizeHandle = page.getByRole("separator", { name: "ツールパレットの幅" });
     await resizeHandle.press("Home");
-    for (let index = 0; index < 3; index += 1) await resizeHandle.press("ArrowRight");
-    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "200");
+    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "176");
     await expect.poll(columnCount).toBe(1);
     await expect.poll(() => grid.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
 
     await resizeHandle.press("ArrowRight");
-    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "208");
-    await expect.poll(columnCount).toBe(1);
-
-    await resizeHandle.press("ArrowRight");
-    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "216");
-    await expect.poll(columnCount).toBe(1);
-
-    await resizeHandle.press("ArrowRight");
-    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "224");
+    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "240");
     await expect.poll(columnCount).toBe(2);
     await expectToolContentCentered();
+
+    await resizeHandle.press("ArrowLeft");
+    await expect(resizeHandle).toHaveAttribute("aria-valuenow", "176");
+    await expect.poll(columnCount).toBe(1);
 
     await resizeHandle.press("End");
     await expect.poll(columnCount).toBe(2);
