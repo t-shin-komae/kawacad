@@ -1349,7 +1349,15 @@ function drawDraft(
   context.strokeStyle = "#0a70d8";
   context.setLineDash([5, 4]);
   context.beginPath();
-  if (tool === "circle") context.arc(first.x, first.y, Math.hypot(last.x - first.x, last.y - first.y), 0, Math.PI * 2);
+  if (tool === "rectangle")
+    context.rect(
+      Math.min(first.x, last.x),
+      Math.min(first.y, last.y),
+      Math.abs(last.x - first.x),
+      Math.abs(last.y - first.y),
+    );
+  else if (tool === "circle")
+    context.arc(first.x, first.y, Math.hypot(last.x - first.x, last.y - first.y), 0, Math.PI * 2);
   else if (tool === "arc" && points.length === 2) {
     context.moveTo(first.x, first.y);
     context.lineTo(last.x, last.y);
@@ -1364,5 +1372,15 @@ function drawDraft(
     context.lineTo(last.x, last.y);
   }
   context.stroke();
+  if (tool === "rectangle") {
+    context.setLineDash([]);
+    context.fillStyle = "#0a70d8";
+    context.font = "12px sans-serif";
+    context.fillText(
+      `${Math.abs(points[1].xMm - points[0].xMm).toFixed(1)} × ${Math.abs(points[1].yMm - points[0].yMm).toFixed(1)} mm`,
+      last.x + 8,
+      last.y - 8,
+    );
+  }
   context.restore();
 }

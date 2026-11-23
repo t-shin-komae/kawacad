@@ -19,7 +19,7 @@ struct ToolPalette: View {
       title: AppStrings.tr("tool.group.drawing"),
       defaultExpanded: true,
       tools: [
-        .select, .point, .line, .circle, .roundHole, .arc, .freeText, .stitchStartPoint,
+        .select, .point, .line, .rectangle, .circle, .roundHole, .arc, .freeText, .stitchStartPoint,
         .centerLine,
       ]
     ),

@@ -5,6 +5,27 @@ import Testing
 
 @testable import KawaCADApp
 
+@Test("Live Core 矩形は4辺と拘束を1回で作成しUndoできる")
+@MainActor
+func live_core_rectangle_creation_is_atomic() {
+  let appState = makeLiveCoreAppState(name: "Rectangle")
+  appState.actions.document.setActivePatternLineStyle("style:stitch-line")
+  appState.actions.canvas.selectedTool = .rectangle
+  appState.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 0, yMM: 0))
+  appState.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 40, yMM: 30))
+
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 4)
+  #expect(appState.actions.document.entities.allSatisfy { $0.styleID == "style:stitch-line" })
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "coincident" }.count == 4)
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "horizontal" }.count == 2)
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "vertical" }.count == 2)
+  appState.actions.document.undo()
+  #expect(appState.actions.document.entities.isEmpty)
+  #expect(appState.actions.document.constraints.isEmpty)
+  appState.actions.document.redo()
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 4)
+}
+
 @Test("Live Core 意味境界は preflight・計測・数値編集・縫い始め・clipboard を Swift/Rust 間で往復する")
 func live_core_semantic_interface_round_trips_through_swift_and_rust() {
   let session = requireSuccess(

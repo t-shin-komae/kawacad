@@ -53,6 +53,7 @@ describe("cross-platform native menu", () => {
       "select",
       "point",
       "line",
+      "rectangle",
       "circle",
       "roundHole",
       "arc",

@@ -8,6 +8,7 @@ export type Tool =
   | "select"
   | "point"
   | "line"
+  | "rectangle"
   | "circle"
   | "arc"
   | "freeText"

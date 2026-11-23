@@ -8,7 +8,7 @@ func tool_palette_classification_covers_every_canvas_tool_once() {
   let basicTools = Set(CanvasTool.allCases.filter(\.isBasicTool))
   let detailedTools = Set(CanvasTool.allCases.filter(\.isDetailedTool))
 
-  #expect(basicTools.count == 15)
+  #expect(basicTools.count == 16)
   #expect(detailedTools.count == 22)
   #expect(basicTools.intersection(detailedTools).isEmpty)
   #expect(basicTools.union(detailedTools) == Set(CanvasTool.allCases))

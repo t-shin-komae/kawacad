@@ -457,7 +457,7 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
       const points = [...draft, point];
       const required = tool === "arc" ? 3 : 2;
       if (points.length < required) {
-        if (tool === "line") lineStartSnap.current = placement.target;
+        if (tool === "line" || tool === "rectangle") lineStartSnap.current = placement.target;
         setDraft(points);
         if (tool === "arc") {
           arcSweepAngle.current = undefined;
@@ -465,7 +465,42 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
         } else setMessage(appStrings.status.specifyNextPoint(names[tool]));
         return;
       }
-      if (tool === "circle") {
+      if (tool === "rectangle") {
+        const [start, end] = points;
+        if (Math.abs(start.xMm - end.xMm) <= 0.0001 || Math.abs(start.yMm - end.yMm) <= 0.0001) {
+          setMessage(appStrings.status.rectangleRequiresArea);
+          return;
+        }
+        const corners = [start, { xMm: end.xMm, yMm: start.yMm }, end, { xMm: start.xMm, yMm: end.yMm }];
+        const entityIds = corners.map(() => id("entity"));
+        const snap = (target: ConstraintTarget | undefined) =>
+          target ? { constraintId: id("constraint:coincident"), target: coreConstraintTarget(target) } : undefined;
+        const controls = (entityId: string, point: "start" | "end") => ({
+          constraintId: id("constraint:coincident"),
+          target: { controlPoint: { entity_id: entityId, point } },
+        });
+        const commands = corners.map((corner, index) => ({
+          kind: "createEntityFromGesture",
+          payload: {
+            id: entityIds[index],
+            layerId: activeLayer || null,
+            styleId: activeStyleId,
+            gesture: {
+              kind: "line",
+              start: corner,
+              end: corners[(index + 1) % 4],
+              centerLine: false,
+              axis: index % 2 === 0 ? "horizontal" : "vertical",
+            },
+            startSnap: index === 0 ? snap(lineStartSnap.current) : controls(entityIds[index - 1], "end"),
+            endSnap: index === 1 ? snap(placement.target) : index === 3 ? controls(entityIds[0], "start") : undefined,
+            axisConstraintId: id(`constraint:${index % 2 === 0 ? "horizontal" : "vertical"}`),
+          },
+        }));
+        setDraft([]);
+        lineStartSnap.current = undefined;
+        void command("compound", commands, appStrings.app.entityCreated(names.rectangle));
+      } else if (tool === "circle") {
         setDraft([]);
         void addGesture({ kind: "circle", center: points[0], radiusPoint: points[1] });
       } else if (tool === "arc") {
