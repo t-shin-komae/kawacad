@@ -1580,7 +1580,7 @@ dependencies = [
 
 [[package]]
 name = "kawa-cad-tauri"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "kawacad-core",
  "kawacad-output-engine",
@@ -1595,7 +1595,7 @@ dependencies = [
 
 [[package]]
 name = "kawacad-core"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "kawacad-core-process"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "kawacad-core",
  "kawacad-output-engine",
@@ -1613,7 +1613,7 @@ dependencies = [
 
 [[package]]
 name = "kawacad-output-engine"
-version = "0.1.0"
+version = "0.5.0"
 dependencies = [
  "kawacad-core",
  "serde",
