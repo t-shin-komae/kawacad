@@ -3,7 +3,6 @@ import Foundation
 /// Entity drawing and placement normalization actions.
 extension CanvasActionHandler {
   private static let linePointSnapToleranceMM = 2.0
-  private static let gridSpacingMM = 5.0
   private static let arcAngleSnapStepRad = Double.pi / 12.0
 
   func applyEntityCommand(for tool: CanvasTool, start: ModelPoint, end: ModelPoint) {
@@ -144,7 +143,7 @@ extension CanvasActionHandler {
       gridSnapEnabled: workspacePreferences.gridSnapEnabled,
       entities: entities,
       linePointSnapToleranceMM: Self.linePointSnapToleranceMM,
-      gridSpacingMM: Self.gridSpacingMM
+      gridSpacingMM: workspacePreferences.gridSpacingMM
     )
   }
 
@@ -198,7 +197,7 @@ extension CanvasActionHandler {
       gridSnapEnabled: workspacePreferences.gridSnapEnabled,
       entities: entities,
       linePointSnapToleranceMM: Self.linePointSnapToleranceMM,
-      gridSpacingMM: Self.gridSpacingMM
+      gridSpacingMM: workspacePreferences.gridSpacingMM
     )
   }
 

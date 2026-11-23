@@ -172,6 +172,8 @@ export function MainWindowView() {
   const {
     gridVisible,
     setGridVisible,
+    gridSpacingMm,
+    setGridSpacingMm,
     a4Visible,
     setA4Visible,
     snapEnabled,
@@ -300,6 +302,7 @@ export function MainWindowView() {
       },
       render: {
         snapEnabled,
+        gridSpacingMm,
         pointSnapEnabled,
         visibleEntities,
         canvasProjection,
@@ -753,6 +756,7 @@ export function MainWindowView() {
           viewMode={state?.viewMode ?? "editDisplay"}
           zoomPercent={Math.round(viewport.zoom * 100)}
           gridVisible={gridVisible}
+          gridSpacingMm={gridSpacingMm}
           a4Visible={a4Visible}
           a4Landscape={a4Landscape}
           snapEnabled={snapEnabled}
@@ -761,6 +765,7 @@ export function MainWindowView() {
           onViewModeChange={setDocumentViewMode}
           onViewportChange={setViewport}
           onGridChange={setGridVisible}
+          onGridSpacingChange={setGridSpacingMm}
           onA4Change={setA4Visible}
           onA4LandscapeChange={(value) => {
             setOutputOrientation(value);
@@ -807,6 +812,7 @@ export function MainWindowView() {
                   selectedStitchStartPointId,
                   viewport,
                   gridVisible,
+                  gridSpacingMm,
                   a4Visible,
                   a4Landscape,
                   outputPreview: state?.viewMode === "outputPreview",

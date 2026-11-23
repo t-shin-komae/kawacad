@@ -116,6 +116,19 @@ test.describe("Tauri React workspace through the real Core process", () => {
     await expect(page.getByText("未評価", { exact: true })).toHaveCount(0);
   });
 
+  test("keeps the selected grid spacing after reload and redraws the grid", async ({ page }) => {
+    await openWorkspace(page);
+    const canvas = page.getByTestId("leather.workspace.canvas");
+    const before = await canvas.evaluate((element) => element.toDataURL());
+    await page.getByTestId("leather.toolbar.overflow").click();
+    await page.getByRole("combobox", { name: "グリッド間隔" }).selectOption("2.5");
+    await expect.poll(() => canvas.evaluate((element) => element.toDataURL())).not.toBe(before);
+    await page.reload();
+    await expect(canvas).toBeVisible();
+    await page.getByTestId("leather.toolbar.overflow").click();
+    await expect(page.getByRole("combobox", { name: "グリッド間隔" })).toHaveValue("2.5");
+  });
+
   // 実際に割り当てられた幅で表示密度を切り替え、代表的な画面幅で要素が画面外へはみ出さないことを検証する。
   test("keeps the responsive toolbar inside the window at every supported width", async ({ page }) => {
     for (const width of [1800, 1640, 1600, 1520, 1500, 1480, 1320, 1280, 1100, 1050, 1024]) {

@@ -8,6 +8,7 @@ struct CADToolbarState {
   let activeLayerID: String
   let zoomScale: Double
   let gridVisible: Bool
+  let gridSpacingMM: Double
   let a4ReferenceVisible: Bool
   let a4ReferenceOrientation: OutputPrintOrientation
   let gridSnapEnabled: Bool
@@ -26,6 +27,7 @@ struct CADToolbarActions {
   let zoomOut: () -> Void
   let zoomToFit: () -> Void
   let setGridVisible: (Bool) -> Void
+  let setGridSpacingMM: (Double) -> Void
   let setA4ReferenceVisible: (Bool) -> Void
   let setA4ReferenceOrientation: (OutputPrintOrientation) -> Void
   let setGridSnapEnabled: (Bool) -> Void
