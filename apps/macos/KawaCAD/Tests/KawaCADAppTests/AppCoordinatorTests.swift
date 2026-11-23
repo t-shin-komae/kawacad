@@ -1733,11 +1733,11 @@ func uc1_uc6_app_state_view_and_canvas_controls_update_state() {
   #expect(appState.actions.canvas.draftCurrentPoint == .init(xMM: 3.0, yMM: 4.0))
 
   appState.actions.canvas.handleCanvasPlacement(.init(xMM: 5.0, yMM: 6.0))
-  #expect(appState.actions.canvas.draftStartPoint == nil)
-  #expect(appState.actions.canvas.draftCurrentPoint == nil)
+  #expect(appState.actions.canvas.draftStartPoint == .init(xMM: 5.0, yMM: 6.0))
+  #expect(appState.actions.canvas.draftCurrentPoint == .init(xMM: 5.0, yMM: 6.0))
   #expect(store.appliedPayloads.count == 1)
   #expect((store.appliedPayloads[0]["kind"] as? String) == "createEntityFromGesture")
-  #expect(appState.actions.document.statusMessage == "\(CanvasTool.line.displayName)を追加しました")
+  #expect(appState.actions.document.statusMessage == CanvasTool.line.placementContinuationMessage)
 
   appState.actions.canvas.selectedTool = .point
   appState.actions.canvas.handleCanvasPlacement(.init(xMM: 7.0, yMM: 8.0))

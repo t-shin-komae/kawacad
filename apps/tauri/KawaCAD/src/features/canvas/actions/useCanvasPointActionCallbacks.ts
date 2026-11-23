@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type * as React from "react";
 import { appStrings } from "@/localization";
 import {
@@ -74,6 +74,7 @@ type CanvasPointActionDependencies = Pick<
   | "marquee"
   | "setCursorPoint"
   | "lineStartSnap"
+  | "lineChainOrigin"
   | "arcSweepAngle"
   | "selected"
   | "setSelected"
@@ -100,7 +101,11 @@ type CanvasPointActionDependencies = Pick<
   clearInspectorSelectedPart: () => void;
   activeStyleId: string | null;
   snapWithTarget: (point: PointMm, enabled: boolean) => { point: PointMm; target?: ConstraintTarget };
-  addGesture: (gesture: Record<string, unknown>, constraints?: Record<string, unknown>) => Promise<State | undefined>;
+  addGesture: (
+    gesture: Record<string, unknown>,
+    constraints?: Record<string, unknown>,
+    entityId?: string,
+  ) => Promise<State | undefined>;
   applyConstraint: (
     candidate: import("@/features/canvas/domain/canvasDomainModels").Tool,
     targets: ConstraintTarget[],
@@ -165,6 +170,7 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
     setDraft,
     setCursorPoint,
     lineStartSnap,
+    lineChainOrigin,
     arcSweepAngle,
     pan,
     measurementMove,
@@ -182,8 +188,11 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
     useSelectedTargets,
   } = dependencies;
 
+  const lineCreationPending = useRef(false);
+
   const handleCanvasPoint = useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>, original: PointMm) => {
+      if (tool === "line" && lineCreationPending.current) return;
       if (!state || state.viewMode === "outputPreview") return;
       setSnapSuppressed(event.ctrlKey);
       setDragDuplicating(Boolean(event.altKey && move.current));
@@ -457,7 +466,10 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
       const points = [...draft, point];
       const required = tool === "arc" ? 3 : 2;
       if (points.length < required) {
-        if (tool === "line") lineStartSnap.current = placement.target;
+        if (tool === "line") {
+          lineStartSnap.current = placement.target;
+          lineChainOrigin.current = point;
+        }
         setDraft(points);
         if (tool === "arc") {
           arcSweepAngle.current = undefined;
@@ -484,7 +496,7 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
           sweepReferenceRad: placement.sweepAngleRad,
         });
       } else {
-        setDraft([]);
+        if (tool !== "line") setDraft([]);
         const axis =
           tool === "horizontalCenterLine" ? "horizontal" : tool === "verticalCenterLine" ? "vertical" : undefined;
         const assisted =
@@ -494,6 +506,9 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
         const lineAxis = axis ?? assisted.axis;
         const makeSnap = (target: ConstraintTarget | undefined) =>
           target ? { constraintId: id("constraint:coincident"), target: coreConstraintTarget(target) } : undefined;
+        const lineEntityId = tool === "line" ? id("entity") : undefined;
+        const chainOrigin = lineChainOrigin.current;
+        if (tool === "line") lineCreationPending.current = true;
         void addGesture(
           {
             kind: "line",
@@ -509,8 +524,24 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
                 ...(lineAxis ? { axisConstraintId: id(`constraint:${lineAxis}`) } : {}),
               }
             : {},
-        );
-        lineStartSnap.current = undefined;
+          lineEntityId,
+        )
+          .then((next) => {
+            if (tool !== "line" || !next || !chainOrigin || lineChainOrigin.current !== chainOrigin) return;
+            if (Math.hypot(assisted.point.xMm - chainOrigin.xMm, assisted.point.yMm - chainOrigin.yMm) < 0.0001) {
+              setDraft([]);
+              lineChainOrigin.current = undefined;
+              lineStartSnap.current = undefined;
+            } else {
+              setDraft([assisted.point]);
+              lineStartSnap.current = { controlPoint: { entityId: lineEntityId!, point: "end" } };
+              setMessage(appStrings.status.specifyNextPoint(names.line));
+            }
+          })
+          .finally(() => {
+            lineCreationPending.current = false;
+          });
+        if (tool !== "line") lineStartSnap.current = undefined;
       }
     },
     [

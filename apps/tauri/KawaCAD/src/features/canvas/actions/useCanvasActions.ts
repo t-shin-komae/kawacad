@@ -104,6 +104,7 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
     setDraft,
     arcSweepAngle,
     lineStartSnap,
+    lineChainOrigin,
   } = canvas;
   const { document: documentInput, render: renderInput, externalSelection } = dependencies;
   const { command, applyState, presentOperationFailure, clearCanvasPreview, previewCommand, setMessage } =
@@ -136,6 +137,7 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
       setPendingConstraintValue(undefined);
       setPendingDerivedValue(undefined);
       lineStartSnap.current = undefined;
+      lineChainOrigin.current = undefined;
       arcSweepAngle.current = undefined;
       const message = next === "select" ? appStrings.app.selectGeometry : appStrings.app.clickTarget(names[next]);
       if (state?.viewMode === "outputPreview") setDocumentViewMode("editDisplay", next);
@@ -175,11 +177,11 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
     [pointSnapEnabled, snap, viewport, visibleEntities],
   );
   const addGesture = useCallback(
-    (gesture: Record<string, unknown>, gestureConstraints: Record<string, unknown> = {}) =>
+    (gesture: Record<string, unknown>, gestureConstraints: Record<string, unknown> = {}, entityId?: string) =>
       command(
         "createEntityFromGesture",
         {
-          id: `entity:${crypto.randomUUID()}`,
+          id: entityId ?? `entity:${crypto.randomUUID()}`,
           layerId: activeLayer || null,
           styleId: activeStyle || null,
           gesture,
@@ -285,6 +287,7 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
     setDraft,
     setCursorPoint,
     lineStartSnap,
+    lineChainOrigin,
     arcSweepAngle,
     pan,
     measurementMove,
@@ -336,6 +339,13 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
   const handleCanvasContextMenu = useCallback(
     (event: React.MouseEvent<HTMLCanvasElement>, point: PointMm) => {
       if (state?.viewMode === "outputPreview") return;
+      if (tool === "line" && draft.length) {
+        setDraft([]);
+        lineChainOrigin.current = undefined;
+        lineStartSnap.current = undefined;
+        setMessage(appStrings.status.operationCompleted);
+        return;
+      }
       const clearSelection = () => {
         setSelected(new Set());
         setSelectedFreeTextId(undefined);
@@ -413,6 +423,12 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
       setSelectedStitchStartPointId,
       state?.freeTexts,
       state?.viewMode,
+      tool,
+      draft,
+      setDraft,
+      lineChainOrigin,
+      lineStartSnap,
+      setMessage,
       visibleEntities,
     ],
   );
