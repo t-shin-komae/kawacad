@@ -51,6 +51,7 @@ export type ComparisonFixtureName =
   | "canvas-empty"
   | "canvas-geometry"
   | "canvas-feedback"
+  | "canvas-selected-circle"
   | "inspector-selection"
   | "inspector-parameters-empty"
   | "inspector-parameters"
@@ -98,6 +99,12 @@ const fixtureFeedbackLine: RawEntity = {
       end: { xMm: 55, yMm: 45 },
     },
   },
+};
+const fixtureCircle: RawEntity = {
+  id: "entity:fixture-circle",
+  layerId: fixtureLayer.id,
+  styleId: "style:fixture",
+  kind: { circle: { center: { xMm: 0, yMm: 0 }, radiusMm: 35 } },
 };
 
 const fixturePart: Part = {
@@ -479,6 +486,21 @@ export function ComparisonFixture({ name }: { name: ComparisonFixtureName }) {
           <CADCanvas
             renderModel={canvasFeedbackRenderModel}
             interactionModel={canvasFeedbackInteractionModel}
+            events={canvasEvents}
+          />
+        </FixtureFrame>
+      );
+    case "canvas-selected-circle":
+      return (
+        <FixtureFrame className="comparison-fixture-canvas" width={800} height={520}>
+          <CADCanvas
+            renderModel={{
+              ...canvasRenderModel,
+              entities: [fixtureCircle],
+              selectedIds: new Set([fixtureCircle.id]),
+              highlightedEntityIds: new Set([fixtureCircle.id]),
+            }}
+            interactionModel={canvasInteractionModel}
             events={canvasEvents}
           />
         </FixtureFrame>
