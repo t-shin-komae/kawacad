@@ -8,11 +8,27 @@ enum WorkspacePreferencesAdapter {
   static let toolPaletteVisibleKey = "leather.layout.toolPaletteVisible"
   static let toolPanelWidthKey = "leather.layout.toolPanelWidth"
   static let inspectorPanelWidthKey = "leather.layout.inspectorPanelWidth"
+  static let gridSpacingKey = "leather.canvas.gridSpacingMm"
+  static let gridSpacingOptionsMM: [Double] = [1, 2, 2.5, 5, 10, 20]
   static let defaultToolPanelWidth: CGFloat = 176
   static let defaultInspectorPanelWidth: CGFloat = WindowLayoutPolicy.minimumInspectorContentWidth
 
   static func showsDetailedTools(userDefaults: UserDefaults = .standard) -> Bool {
     userDefaults.object(forKey: showsDetailedToolsKey) as? Bool ?? false
+  }
+
+  static func gridSpacingMM(userDefaults: UserDefaults = .standard) -> Double {
+    let value = userDefaults.double(forKey: gridSpacingKey)
+    return gridSpacingOptionsMM.contains(value) ? value : 5
+  }
+
+  static func setGridSpacingMM(_ value: Double, userDefaults: UserDefaults = .standard) {
+    guard gridSpacingOptionsMM.contains(value) else { return }
+    if value == 5 {
+      userDefaults.removeObject(forKey: gridSpacingKey)
+    } else {
+      userDefaults.set(value, forKey: gridSpacingKey)
+    }
   }
 
   static func setShowsDetailedTools(_ value: Bool, userDefaults: UserDefaults = .standard) {

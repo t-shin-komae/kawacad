@@ -3,11 +3,13 @@ import {
   toolGroupPreferenceIds,
   toolPaletteWidthRange,
 } from "@/features/canvas/domain/workspaceTools";
+import { gridSpacingOptions } from "@/features/canvas/domain/cad";
 
 const detailedToolsPreferenceKey = "leather.toolPalette.showsDetailedTools";
 const inspectorPreferenceKey = "leather.layout.inspectorPanelVisible";
 const toolPanelWidthKey = "leather.layout.toolPanelWidth";
 const toolPaletteVisibleKey = "leather.layout.toolPaletteVisible";
+const gridSpacingKey = "leather.canvas.gridSpacingMm";
 
 function storedBoolean(key: string, fallback: boolean) {
   const value = window.localStorage.getItem(key);
@@ -19,6 +21,17 @@ function toolGroupPreferenceKey(title: string) {
 }
 
 export const workspacePreferencesAdapter = {
+  loadGridSpacingMm() {
+    const value = Number(window.localStorage.getItem(gridSpacingKey));
+    return gridSpacingOptions.find((option) => option === value) ?? 5;
+  },
+
+  saveGridSpacingMm(value: number) {
+    if (!gridSpacingOptions.some((option) => option === value)) return;
+    if (value === 5) window.localStorage.removeItem(gridSpacingKey);
+    else window.localStorage.setItem(gridSpacingKey, String(value));
+  },
+
   loadToolPaletteWidth() {
     const value = Number(window.localStorage.getItem(toolPanelWidthKey));
     return Number.isFinite(value)
@@ -77,6 +90,7 @@ export const workspacePreferencesAdapter = {
   },
 
   resetWorkspacePreferences() {
+    window.localStorage.removeItem(gridSpacingKey);
     window.localStorage.removeItem(detailedToolsPreferenceKey);
     window.localStorage.removeItem(inspectorPreferenceKey);
     window.localStorage.removeItem(toolPaletteVisibleKey);

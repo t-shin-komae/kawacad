@@ -72,7 +72,7 @@ extension LeatherCanvasView {
 
     let coordinateSpace = coordinateSpace(in: pageRect)
     let canvasBounds = coordinateSpace.canvasBoundsRect
-    let minorSpacing = CGFloat(5.0) * coordinateSpace.scale
+    let minorSpacing = CGFloat(gridSpacingMM) * coordinateSpace.scale
     guard minorSpacing > 2 else {
       context.restoreGState()
       return

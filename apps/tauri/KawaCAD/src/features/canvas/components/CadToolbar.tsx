@@ -19,7 +19,7 @@ import { accessibilityIdentifiers } from "@/shared/accessibility/accessibilityId
 import { appStrings } from "@/localization";
 import { canvasMetrics } from "@/features/canvas/domain/canvasMetrics";
 import type { CanvasViewMode, ConstraintStatus, Tool } from "@/features/canvas/domain/canvasDomainModels";
-import type { Viewport } from "@/features/canvas/domain/cad";
+import { gridSpacingOptions, type Viewport } from "@/features/canvas/domain/cad";
 
 type Props = {
   tool: Tool;
@@ -28,6 +28,7 @@ type Props = {
   viewMode: CanvasViewMode;
   zoomPercent: number;
   gridVisible: boolean;
+  gridSpacingMm: number;
   a4Visible: boolean;
   a4Landscape: boolean;
   snapEnabled: boolean;
@@ -36,6 +37,7 @@ type Props = {
   onViewModeChange: (mode: CanvasViewMode) => void;
   onViewportChange: (next: Viewport | ((current: Viewport) => Viewport)) => void;
   onGridChange: (value: boolean) => void;
+  onGridSpacingChange: (value: number) => void;
   onA4Change: (value: boolean) => void;
   onA4LandscapeChange: (value: boolean) => void;
   onSnapChange: (value: boolean) => void;
@@ -104,6 +106,7 @@ export function CADToolbar({
   viewMode,
   zoomPercent,
   gridVisible,
+  gridSpacingMm,
   a4Visible,
   a4Landscape,
   snapEnabled,
@@ -112,6 +115,7 @@ export function CADToolbar({
   onViewModeChange,
   onViewportChange,
   onGridChange,
+  onGridSpacingChange,
   onA4Change,
   onA4LandscapeChange,
   onSnapChange,
@@ -319,6 +323,16 @@ export function CADToolbar({
               </label>
               <span className="toolbar-overflow-divider" aria-hidden="true" />
             </div>
+            <label className="toolbar-overflow-layer">
+              {appStrings.toolbar.gridSpacing}
+              <select value={gridSpacingMm} onChange={(event) => onGridSpacingChange(Number(event.target.value))}>
+                {gridSpacingOptions.map((spacing) => (
+                  <option key={spacing} value={spacing}>
+                    {spacing} mm
+                  </option>
+                ))}
+              </select>
+            </label>
             <button
               type="button"
               role="menuitem"

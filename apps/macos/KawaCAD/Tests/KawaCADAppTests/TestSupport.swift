@@ -51,6 +51,7 @@ final class CanvasTestInputBuilder {
   var freeTextInlineEditRequestID: String? { didSet { sync() } }
   var viewMode: CanvasViewMode = .editDisplay { didSet { sync() } }
   var gridVisible = true { didSet { sync() } }
+  var gridSpacingMM = 5.0 { didSet { sync() } }
   var a4ReferenceVisible = true { didSet { sync() } }
   var a4ReferenceOrientation: OutputPrintOrientation = .portrait { didSet { sync() } }
   var gridSnapEnabled = true { didSet { sync() } }
@@ -185,6 +186,7 @@ final class CanvasTestInputBuilder {
       viewport: LeatherCanvasViewportDisplay(
         viewMode: viewMode,
         gridVisible: gridVisible,
+        gridSpacingMM: gridSpacingMM,
         a4ReferenceVisible: a4ReferenceVisible,
         a4ReferenceOrientation: a4ReferenceOrientation,
         gridSnapEnabled: gridSnapEnabled,

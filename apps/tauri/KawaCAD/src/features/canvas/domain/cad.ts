@@ -360,6 +360,8 @@ export function modelPointInA4Grid(
   return clampToA4Grid(modelPoint(screen, width, height, viewport), orientation);
 }
 
+export const gridSpacingOptions = [1, 2, 2.5, 5, 10, 20] as const;
+
 export function snapToGrid(point: PointMm, enabled: boolean, stepMm = 5): PointMm {
   if (!enabled) return point;
   return { xMm: Math.round(point.xMm / stepMm) * stepMm, yMm: Math.round(point.yMm / stepMm) * stepMm };
