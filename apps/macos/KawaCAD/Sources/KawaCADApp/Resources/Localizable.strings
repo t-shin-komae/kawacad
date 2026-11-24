@@ -331,6 +331,7 @@
 "toolbar.zoom_in" = "拡大";
 "toolbar.more_actions" = "その他の操作";
 "toolbar.grid" = "グリッド";
+"toolbar.grid_spacing" = "グリッド間隔";
 "toolbar.a4" = "A4";
 "toolbar.a4_orientation" = "A4向き";
 "toolbar.a4_landscape" = "A4横向き";

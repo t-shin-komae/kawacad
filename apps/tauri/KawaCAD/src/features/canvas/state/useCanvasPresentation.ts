@@ -91,6 +91,7 @@ export function useCanvasPresentation() {
   const freeTextMove = useRef<{ id: string; start: PointMm }>();
   const arcSweepAngle = useRef<number>();
   const lineStartSnap = useRef<ConstraintTarget>();
+  const lineChainOrigin = useRef<PointMm>();
   const clearPendingTextEntry = useCallback(() => setPendingTextEntry(undefined), []);
   const beginFreeTextEdit = useCallback((id: string) => setEditingFreeTextId(id), []);
   const selectEntities = useCallback((ids: Set<string>) => setSelected(ids), []);
@@ -119,6 +120,7 @@ export function useCanvasPresentation() {
     setPendingDerivedValue(undefined);
     setDraft([]);
     lineStartSnap.current = undefined;
+    lineChainOrigin.current = undefined;
     arcSweepAngle.current = undefined;
   }, [annotationSelection, clearEntitySelection, clearFreeTextEdit]);
   const resetCanvasPresentation = useCallback(
@@ -166,6 +168,10 @@ export function useCanvasPresentation() {
         setPendingTargets,
         draft,
         setDraft,
+        clearLineChain: () => {
+          lineStartSnap.current = undefined;
+          lineChainOrigin.current = undefined;
+        },
         selectedMeasurementId: annotationSelection.selectedMeasurementId,
         clearSelectedMeasurement: annotationSelection.clearSelectedMeasurement,
         selectedConstraintId: annotationSelection.selectedConstraintId,
@@ -296,6 +302,7 @@ export function useCanvasPresentation() {
     freeTextMove,
     arcSweepAngle,
     lineStartSnap,
+    lineChainOrigin,
     ...annotationSelection,
   };
 }

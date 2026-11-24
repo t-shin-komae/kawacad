@@ -12,6 +12,7 @@ const toolbarProps = {
   viewMode: "editDisplay" as const,
   zoomPercent: 100,
   gridVisible: true,
+  gridSpacingMm: 5,
   a4Visible: true,
   a4Landscape: false,
   snapEnabled: true,
@@ -20,6 +21,7 @@ const toolbarProps = {
   onViewModeChange: () => {},
   onViewportChange: () => {},
   onGridChange: () => {},
+  onGridSpacingChange: () => {},
   onA4Change: () => {},
   onA4LandscapeChange: () => {},
   onSnapChange: () => {},
@@ -30,6 +32,16 @@ const toolbarProps = {
 
 describe("CAD toolbar parity", () => {
   afterEach(cleanup);
+
+  it("shows and changes the grid spacing in display settings", () => {
+    const onGridSpacingChange = vi.fn();
+    render(<CADToolbar {...toolbarProps} onGridSpacingChange={onGridSpacingChange} toolPaletteVisible />);
+    fireEvent.click(screen.getByTestId(accessibilityIdentifiers.toolbarOverflow));
+    const spacing = screen.getByRole("combobox", { name: appStrings.toolbar.gridSpacing });
+    expect(spacing).toHaveValue("5");
+    fireEvent.change(spacing, { target: { value: "2.5" } });
+    expect(onGridSpacingChange).toHaveBeenCalledWith(2.5);
+  });
 
   it("uses the tool palette button to hide and show the dock", () => {
     const onToggleTools = vi.fn();

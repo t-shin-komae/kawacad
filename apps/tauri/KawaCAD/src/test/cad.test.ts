@@ -269,6 +269,7 @@ describe("CAD geometry helpers", () => {
   });
   it("supports grid, entity-point and crossing-window selection", () => {
     expect(snapToGrid({ xMm: 7.4, yMm: -7.4 }, true)).toEqual({ xMm: 5, yMm: -5 });
+    expect(snapToGrid({ xMm: 7.4, yMm: -7.4 }, true, 2.5)).toEqual({ xMm: 7.5, yMm: -7.5 });
     expect(snapToEntityPoint({ xMm: 0.4, yMm: 0.4 }, [line], viewport)).toEqual({ xMm: 0, yMm: 0 });
     expect(selectionInRect([line, circle], { xMm: 22, yMm: 20 }, { xMm: -2, yMm: -2 }, true)).toEqual(["line"]);
   });
