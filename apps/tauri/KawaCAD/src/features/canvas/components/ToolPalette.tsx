@@ -31,7 +31,21 @@ type Props = {
 };
 
 export const toolGroups: ReadonlyArray<readonly [string, readonly Tool[]]> = [
-  ["drawing", ["select", "point", "line", "circle", "roundHole", "arc", "freeText", "stitchStartPoint", "centerLine"]],
+  [
+    "drawing",
+    [
+      "select",
+      "point",
+      "line",
+      "rectangle",
+      "circle",
+      "roundHole",
+      "arc",
+      "freeText",
+      "stitchStartPoint",
+      "centerLine",
+    ],
+  ],
   ["derived", ["offset", "fillet"]],
   [
     "constraint",
@@ -71,6 +85,7 @@ const groupLabels = appStrings.palette.groupNames;
 export const basicTools = new Set<Tool>([
   "select",
   "line",
+  "rectangle",
   "circle",
   "arc",
   "roundHole",

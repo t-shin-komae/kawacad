@@ -161,6 +161,7 @@ const drawingMenuDefinitions = [
   { action: "select", text: appStrings.toolNames.select, accelerator: "CmdOrCtrl+1" },
   { action: "point", text: appStrings.toolNames.point, accelerator: "CmdOrCtrl+2" },
   { action: "line", text: appStrings.toolNames.line, accelerator: "CmdOrCtrl+3" },
+  { action: "rectangle", text: appStrings.toolNames.rectangle },
   { action: "circle", text: appStrings.toolNames.circle, accelerator: "CmdOrCtrl+4" },
   { action: "roundHole", text: appStrings.toolNames.roundHole },
   { action: "arc", text: appStrings.toolNames.arc },

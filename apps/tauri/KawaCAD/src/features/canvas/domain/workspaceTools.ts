@@ -18,6 +18,7 @@ export const toolNames = appStrings.toolNames;
 export const drawingTools = new Set<Tool>([
   "point",
   "line",
+  "rectangle",
   "circle",
   "arc",
   "centerLine",

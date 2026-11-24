@@ -5,6 +5,27 @@ import Testing
 
 @testable import KawaCADApp
 
+@Test("Live Core 矩形は4辺と拘束を1回で作成しUndoできる")
+@MainActor
+func live_core_rectangle_creation_is_atomic() {
+  let appState = makeLiveCoreAppState(name: "Rectangle")
+  appState.actions.document.setActivePatternLineStyle("style:stitch-line")
+  appState.actions.canvas.selectedTool = .rectangle
+  appState.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 0, yMM: 0))
+  appState.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 40, yMM: 30))
+
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 4)
+  #expect(appState.actions.document.entities.allSatisfy { $0.styleID == "style:stitch-line" })
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "coincident" }.count == 4)
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "horizontal" }.count == 2)
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "vertical" }.count == 2)
+  appState.actions.document.undo()
+  #expect(appState.actions.document.entities.isEmpty)
+  #expect(appState.actions.document.constraints.isEmpty)
+  appState.actions.document.redo()
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 4)
+}
+
 @Test("連続線分は端点の一致を保って閉じ、1本ずつUndo/Redoできる")
 @MainActor
 func live_core_continuous_lines_close_and_undo() {
@@ -2413,7 +2434,6 @@ private func addLivePoint(_ appState: AppCoordinator, idHint: String, at point: 
 {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .point
-  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(point)
   return unwrap(
     appState.actions.document.entities.first { !existingIDs.contains($0.id) && $0.kind == .point },
@@ -2442,7 +2462,6 @@ private func addLiveCenterLine(
 ) -> CanvasEntity {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .centerLine
-  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(start)
   appState.actions.canvas.handleCanvasPlacement(end)
   return unwrap(
@@ -3067,7 +3086,6 @@ private func addLiveCircle(
 ) -> CanvasEntity {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .circle
-  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(center)
   appState.actions.canvas.handleCanvasPlacement(edge)
   return unwrap(

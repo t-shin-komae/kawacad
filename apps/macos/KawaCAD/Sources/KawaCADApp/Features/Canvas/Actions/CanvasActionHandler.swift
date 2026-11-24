@@ -388,10 +388,10 @@ extension CanvasActionHandler {
         sweepReferenceRad: placement.sweepAngleRad
       )
 
-    case .line, .circle, .centerLine, .horizontalCenterLine, .verticalCenterLine:
+    case .line, .rectangle, .circle, .centerLine, .horizontalCenterLine, .verticalCenterLine:
       guard let start = canvasPresentation.draftStartPoint else {
         let placementPoint =
-          canvasPresentation.selectedTool == .line
+          canvasPresentation.selectedTool == .line || canvasPresentation.selectedTool == .rectangle
           ? linePlacementStartPoint(point, modifiers: modifiers) : point
         canvasPresentation.setDraftStartPoint(placementPoint)
         if canvasPresentation.selectedTool == .line {
@@ -402,7 +402,20 @@ extension CanvasActionHandler {
         return
       }
 
-      if canvasPresentation.selectedTool == .line {
+      if canvasPresentation.selectedTool == .rectangle {
+        let end = drawingPlacementPoint(point, modifiers: modifiers)
+        guard abs(start.xMM - end.xMM) > 0.0001,
+          abs(start.yMM - end.yMM) > 0.0001
+        else {
+          statusMessage = AppStrings.tr("status.rectangle_requires_area")
+          return
+        }
+        if applyRectangleEntityCommand(
+          start: start, end: end, suppressesSnap: modifiers.suppressesSnap
+        ) {
+          clearPlacementDraft()
+        }
+      } else if canvasPresentation.selectedTool == .line {
         let assisted = linePlacementEndPoint(from: start, to: point, modifiers: modifiers)
         let success = applyLineEntityCommand(
           start: start,
@@ -445,6 +458,8 @@ extension CanvasActionHandler {
     if canvasPresentation.selectedTool == .line {
       canvasPresentation.setDraftCurrentPoint(
         linePlacementEndPoint(from: start, to: point, modifiers: modifiers).point)
+    } else if canvasPresentation.selectedTool == .rectangle {
+      canvasPresentation.setDraftCurrentPoint(drawingPlacementPoint(point, modifiers: modifiers))
     } else if canvasPresentation.selectedTool == .arc {
       if let arcStartPoint = canvasPresentation.draftArcStartPoint {
         let placement = arcPlacementEndPoint(

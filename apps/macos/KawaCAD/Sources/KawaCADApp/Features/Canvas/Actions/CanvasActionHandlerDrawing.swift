@@ -133,6 +133,55 @@ extension CanvasActionHandler {
     return executeDocumentCommand(preparedLine.request)
   }
 
+  @discardableResult
+  func applyRectangleEntityCommand(
+    start: ModelPoint, end: ModelPoint, suppressesSnap: Bool
+  ) -> Bool {
+    guard cadSession.hasDocument else {
+      statusMessage = AppStrings.tr("status.document_disconnected")
+      return false
+    }
+    let corners = [
+      start,
+      ModelPoint(xMM: end.xMM, yMM: start.yMM),
+      end,
+      ModelPoint(xMM: start.xMM, yMM: end.yMM),
+    ]
+    let layerID = activeDrawingLayerID(for: .rectangle)
+    let styleID = drawingSharedStyleID(for: .rectangle)
+    let firstExternalTarget = suppressesSnap ? nil : linePointTarget(at: start)?.constraintJSON
+    let oppositeExternalTarget = suppressesSnap ? nil : linePointTarget(at: end)?.constraintJSON
+    var requests: [DocumentCommandRequest] = []
+    var ids: [String] = []
+    for index in corners.indices {
+      let startTarget: [String: Any]? =
+        index == 0
+        ? firstExternalTarget
+        : [
+          "controlPoint": ["entity_id": ids[index - 1], "point": "end"]
+        ]
+      let endTarget: [String: Any]? =
+        index == 1
+        ? oppositeExternalTarget
+        : index == 3 ? ["controlPoint": ["entity_id": ids[0], "point": "start"]] : nil
+      let prepared = commandFactory.makeCreateLineGestureCommand(
+        start: corners[index], end: corners[(index + 1) % 4],
+        layerID: layerID, styleID: styleID,
+        startTarget: startTarget, endTarget: endTarget,
+        axis: index.isMultiple(of: 2) ? "horizontal" : "vertical"
+      )
+      requests.append(prepared.request)
+      ids.append(prepared.entityID)
+    }
+    guard
+      let compound = commandFactory.makeCompoundCommand(
+        requests,
+        successMessage: AppStrings.tr("command.entity_added", CanvasTool.rectangle.displayName)
+      )
+    else { return false }
+    return executeDocumentCommand(compound)
+  }
+
   func drawingPlacementPoint(
     _ point: ModelPoint,
     modifiers: CanvasPlacementModifiers = CanvasPlacementModifiers()

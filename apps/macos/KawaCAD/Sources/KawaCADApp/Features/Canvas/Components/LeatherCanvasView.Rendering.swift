@@ -24,6 +24,19 @@ extension LeatherCanvasView {
     let end = canvasPoint(for: draftCurrentPoint, in: pageRect)
     NSColor(calibratedRed: 0.231, green: 0.510, blue: 0.964, alpha: 0.60).setStroke()
     switch selectedTool {
+    case .rectangle:
+      let path = NSBezierPath(
+        rect: CGRect(
+          x: min(start.x, end.x), y: min(start.y, end.y),
+          width: abs(end.x - start.x), height: abs(end.y - start.y)))
+      path.lineWidth = 2
+      path.setLineDash([6, 4], count: 2, phase: 0)
+      path.stroke()
+      drawArcDraftAngleLabel(
+        String(
+          format: "%.1f × %.1f mm",
+          abs(draftCurrentPoint.xMM - draftStartPoint.xMM),
+          abs(draftCurrentPoint.yMM - draftStartPoint.yMM)), at: end)
     case .line, .centerLine, .horizontalCenterLine, .verticalCenterLine:
       let previewEnd: CGPoint
       switch selectedTool {
