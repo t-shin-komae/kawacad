@@ -194,6 +194,12 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
     (event: React.PointerEvent<HTMLCanvasElement>, original: PointMm) => {
       if (tool === "line" && lineCreationPending.current) return;
       if (!state || state.viewMode === "outputPreview") return;
+      if (event.button === 1) {
+        pan.current = { screen: { x: event.clientX, y: event.clientY }, viewport };
+        event.currentTarget.setPointerCapture(event.pointerId);
+        return;
+      }
+      if (event.button !== 0) return;
       setSnapSuppressed(event.ctrlKey);
       setDragDuplicating(Boolean(event.altKey && move.current));
       const placement = snapWithTarget(original, !event.ctrlKey);
@@ -203,12 +209,6 @@ export function useCanvasPointActionCallbacks(dependencies: CanvasPointActionDep
         clearPartOriginSelection();
         return;
       }
-      if (event.button === 1 || event.button === 2) {
-        pan.current = { screen: { x: event.clientX, y: event.clientY }, viewport };
-        event.currentTarget.setPointerCapture(event.pointerId);
-        return;
-      }
-      if (event.button !== 0) return;
       const hit = hitEntity(point, visibleEntities, viewport);
       if (tool === "select") {
         const measurementHit = hitProjectedAnnotationDetail(
