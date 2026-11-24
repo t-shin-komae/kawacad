@@ -2446,8 +2446,10 @@ private func addLiveLine(
 ) -> CanvasEntity {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .line
+  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(start)
   appState.actions.canvas.handleCanvasPlacement(end)
+  appState.actions.canvas.cancelCurrentInteraction()
   return unwrap(
     appState.actions.document.entities.first {
       !existingIDs.contains($0.id) && $0.kind == .lineSegment
