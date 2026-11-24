@@ -1,105 +1,17 @@
-import { test as base, expect } from "@playwright/test";
-import { CoreBridge } from "./core-bridge.mjs";
-
-const test = base.extend({
-  browserErrors: [
-    async ({ page }, use) => {
-      const errors = [];
-      page.on("pageerror", (error) => errors.push(`pageerror: ${error.message}`));
-      page.on("console", (message) => {
-        if (message.type() === "error") errors.push(`console.error: ${message.text()}`);
-      });
-      await use(errors);
-      expect(errors).toEqual([]);
-    },
-    { auto: true },
-  ],
-  core: [
-    async ({ page }, use) => {
-      const core = new CoreBridge();
-      await core.start();
-      await page.exposeFunction("__leatherE2EInvoke", (command, args) => core.invoke(command, args));
-      await page.addInitScript({ path: new URL("./tauri-bridge-init.js", import.meta.url).pathname });
-      await use(core);
-      await core.close();
-    },
-    { auto: true },
-  ],
-});
-
-const primary = process.platform === "darwin" ? "Meta" : "Control";
-
-async function openWorkspace(page) {
-  await page.goto("/");
-  await expect(page.getByTestId("leather.workspace.canvas")).toBeVisible();
-  await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("0 図形");
-  await expect(page.getByRole("status")).toContainText("ツールを選択して作図してください。");
-}
-
-async function clickTool(page, name) {
-  const palette = page.getByRole("complementary", { name: "ツールパレット" });
-  const tool = palette.getByRole("button", { name, exact: true });
-  if (!(await tool.count())) {
-    const detailedTools = palette.getByRole("button", { name: "詳細ツールを表示", exact: true });
-    if (await detailedTools.count()) await detailedTools.click();
-
-    for (const groupName of ["作図", "派生", "拘束", "寸法", "計測表示"]) {
-      const group = palette.getByRole("button", { name: groupName, exact: true });
-      if ((await group.count()) && (await group.getAttribute("aria-expanded")) === "false") await group.click();
-    }
-  }
-  await tool.click();
-}
-
-async function clickOverflowAction(page, name) {
-  await page.getByTestId("leather.toolbar.overflow").click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
-}
-
-async function clickModelPoint(page, xMm, yMm) {
-  const canvas = page.getByTestId("leather.workspace.canvas");
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("CAD canvas has no layout box");
-  await page.mouse.click(box.x + box.width / 2 + xMm, box.y + box.height / 2 - yMm);
-}
-
-async function moveModelPoint(page, xMm, yMm) {
-  const canvas = page.getByTestId("leather.workspace.canvas");
-  const box = await canvas.boundingBox();
-  if (!box) throw new Error("CAD canvas has no layout box");
-  await page.mouse.move(box.x + box.width / 2 + xMm, box.y + box.height / 2 - yMm);
-}
-
-async function dragModelPoint(page, start, end) {
-  await moveModelPoint(page, ...start);
-  await page.mouse.down();
-  await moveModelPoint(page, ...end);
-}
-
-async function drawLine(page, start, end) {
-  const statusBar = page.getByTestId("leather.workspace.status-bar");
-  const beforeText = await statusBar.textContent();
-  const beforeCount = Number(beforeText?.match(/(\d+) 図形/u)?.[1] ?? 0);
-  await clickTool(page, "線分");
-  await clickModelPoint(page, ...start);
-  await clickModelPoint(page, ...end);
-  await expect(statusBar).toContainText(`${beforeCount + 1} 図形`);
-}
-
-async function acceptTextDialog(page, value) {
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  const field = dialog.locator("input").first();
-  await field.fill(value);
-  await dialog.getByRole("button", { name: "適用", exact: true }).click();
-}
-
-async function setFreeTextContent(page, value) {
-  const field = page.getByRole("textbox", { name: "テキスト内容", exact: true });
-  await expect(field).toBeVisible();
-  await field.fill(value);
-  await field.blur();
-}
+import {
+  test,
+  expect,
+  primary,
+  openWorkspace,
+  clickTool,
+  clickOverflowAction,
+  clickModelPoint,
+  moveModelPoint,
+  dragModelPoint,
+  drawLine,
+  acceptTextDialog,
+  setFreeTextContent,
+} from "./workspace-helpers.mjs";
 
 test.describe("Tauri React workspace through the real Core process", () => {
   // 起動直後にCore接続済みのドキュメントと、主要な作図画面の操作入口が表示されることを検証する。
@@ -114,58 +26,6 @@ test.describe("Tauri React workspace through the real Core process", () => {
     await expect(page.getByTestId("leather.toolbar.grid")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("leather.toolbar.a4-reference")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByText("未評価", { exact: true })).toHaveCount(0);
-  });
-
-  test("draws connected lines continuously and closes at the first point", async ({ page }) => {
-    await openWorkspace(page);
-    await clickTool(page, "線分");
-    await clickModelPoint(page, 0, 0);
-    await clickModelPoint(page, 40, 0);
-    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("1 図形");
-    await clickModelPoint(page, 40, 30);
-    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("2 図形");
-    await clickModelPoint(page, 0, 0);
-    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("3 図形");
-    await page.keyboard.press(`${primary}+z`);
-    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("2 図形");
-    await page.keyboard.press(`${primary}+Shift+z`);
-    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("3 図形");
-  });
-
-  test("right click and Escape end only the unfinished line", async ({ page }) => {
-    await openWorkspace(page);
-    await clickTool(page, "線分");
-    await clickModelPoint(page, 0, 0);
-    await clickModelPoint(page, 40, 0);
-    const status = page.getByTestId("leather.workspace.status-bar");
-    await expect(status).toContainText("1 図形");
-    await clickModelPoint(page, 40, 30);
-    await expect(status).toContainText("2 図形");
-    const box = await page.getByTestId("leather.workspace.canvas").boundingBox();
-    if (!box) throw new Error("CAD canvas has no layout box");
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button: "right" });
-    await clickModelPoint(page, 60, 40);
-    await expect(status).toContainText("2 図形");
-    await page.keyboard.press("Escape");
-    await clickModelPoint(page, 70, 40);
-    await expect(status).toContainText("2 図形");
-    await clickModelPoint(page, 90, 40);
-    await expect(status).toContainText("3 図形");
-  });
-
-  test("pans with the middle mouse button without editing geometry", async ({ page }) => {
-    await openWorkspace(page);
-    await drawLine(page, [0, 0], [30, 0]);
-    const canvas = page.getByTestId("leather.workspace.canvas");
-    const box = await canvas.boundingBox();
-    if (!box) throw new Error("CAD canvas has no layout box");
-    const before = await canvas.evaluate((element) => element.toDataURL());
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down({ button: "middle" });
-    await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 3 });
-    await page.mouse.up({ button: "middle" });
-    await expect.poll(() => canvas.evaluate((element) => element.toDataURL())).not.toBe(before);
-    await expect(page.getByTestId("leather.workspace.status-bar")).toContainText("1 図形");
   });
 
   // 実際に割り当てられた幅で表示密度を切り替え、代表的な画面幅で要素が画面外へはみ出さないことを検証する。

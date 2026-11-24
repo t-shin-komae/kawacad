@@ -59,8 +59,8 @@ extension LeatherCanvasView {
     var snapped = rawPoint
     if gridSnapEnabled {
       snapped = ModelPoint(
-        xMM: (snapped.xMM / 5.0).rounded() * 5.0,
-        yMM: (snapped.yMM / 5.0).rounded() * 5.0
+        xMM: (snapped.xMM / gridSpacingMM).rounded() * gridSpacingMM,
+        yMM: (snapped.yMM / gridSpacingMM).rounded() * gridSpacingMM
       )
     }
     if pointSnapEnabled,

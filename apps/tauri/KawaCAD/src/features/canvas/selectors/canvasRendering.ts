@@ -47,6 +47,7 @@ export type CanvasRenderOptions = {
   viewport: Viewport;
   outputPreview: boolean;
   gridVisible: boolean;
+  gridSpacingMm?: number;
   a4Visible: boolean;
   a4Landscape: boolean;
   outputPages: OutputPreviewPage[];
@@ -144,6 +145,7 @@ export function drawCanvasFrame(options: CanvasRenderOptions) {
     viewport,
     outputPreview,
     gridVisible,
+    gridSpacingMm = 5,
     a4Visible,
     a4Landscape,
     outputPages,
@@ -184,7 +186,7 @@ export function drawCanvasFrame(options: CanvasRenderOptions) {
     snapActive,
     snapSuppressed,
   } = options;
-  if (!outputPreview && gridVisible) drawGrid(context, width, height, viewport, a4Landscape);
+  if (!outputPreview && gridVisible) drawGrid(context, width, height, viewport, a4Landscape, gridSpacingMm);
   if (!outputPreview && a4Visible) drawA4(context, width, height, viewport, a4Landscape);
   if (!outputPreview) drawCoordinateReference(context, width, height, viewport);
   const visibleEntities = entities.filter((entity) => entityIsVisible(entity, layers));
@@ -422,10 +424,12 @@ function drawGrid(
   height: number,
   viewport: Viewport,
   landscape: boolean,
+  gridSpacingMm: number,
 ) {
-  const step = 5 * displayScale(viewport),
+  const step = gridSpacingMm * displayScale(viewport),
     origin = screenPoint({ xMm: 0, yMm: 0 }, width, height, viewport),
     bounds = a4GridScreenRect(width, height, viewport, landscape);
+  if (step <= 2) return;
   context.save();
   context.strokeStyle = canvasVisualHierarchy.gridStroke;
   context.lineWidth = canvasVisualHierarchy.gridLineWidth;

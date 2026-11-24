@@ -35,6 +35,7 @@ export type CanvasActionDependencies = {
   };
   render: {
     snapEnabled: boolean;
+    gridSpacingMm: number;
     pointSnapEnabled: boolean;
     visibleEntities: import("@/features/canvas/domain/cad").RawEntity[];
     canvasProjection: CanvasProjection;
@@ -111,6 +112,7 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
     documentInput;
   const {
     snapEnabled,
+    gridSpacingMm,
     pointSnapEnabled,
     visibleEntities,
     canvasProjection,
@@ -162,10 +164,10 @@ export function useCanvasActions(canvas: CanvasPresentation, dependencies: Canva
   );
   const snap = useCallback(
     (point: PointMm) => {
-      const gridPoint = snapToGrid(point, snapEnabled);
+      const gridPoint = snapToGrid(point, snapEnabled, gridSpacingMm);
       return pointSnapEnabled ? snapToEntityPoint(gridPoint, visibleEntities, viewport) : gridPoint;
     },
-    [pointSnapEnabled, snapEnabled, viewport, visibleEntities],
+    [gridSpacingMm, pointSnapEnabled, snapEnabled, viewport, visibleEntities],
   );
   const snapWithTarget = useCallback(
     (point: PointMm, enabled: boolean) => {

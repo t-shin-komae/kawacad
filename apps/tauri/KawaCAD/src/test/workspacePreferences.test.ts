@@ -23,3 +23,17 @@ describe("workspace tool palette visibility", () => {
     expect(workspacePreferencesAdapter.loadToolPaletteVisible()).toBe(true);
   });
 });
+
+describe("grid spacing preference", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("loads the last supported interval and resets to 5 mm", () => {
+    expect(workspacePreferencesAdapter.loadGridSpacingMm()).toBe(5);
+    workspacePreferencesAdapter.saveGridSpacingMm(2.5);
+    expect(workspacePreferencesAdapter.loadGridSpacingMm()).toBe(2.5);
+    workspacePreferencesAdapter.saveGridSpacingMm(3);
+    expect(workspacePreferencesAdapter.loadGridSpacingMm()).toBe(2.5);
+    workspacePreferencesAdapter.resetWorkspacePreferences();
+    expect(workspacePreferencesAdapter.loadGridSpacingMm()).toBe(5);
+  });
+});
