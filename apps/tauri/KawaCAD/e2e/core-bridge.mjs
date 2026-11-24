@@ -46,6 +46,7 @@ function adaptState(coreState, { path: projectPath, viewMode, orientation }) {
     settings: coreState.settings,
     viewMode,
     entities,
+    entityConstraintStatuses: coreState.entityConstraintStatuses,
     drawingEntityMetadata: entities
       .filter((entity) => entity.derivedElementId)
       .map((entity) => ({

@@ -50,6 +50,7 @@ export type ComparisonFixtureName =
   | "tool-palette-detailed"
   | "canvas-empty"
   | "canvas-geometry"
+  | "canvas-under-constrained"
   | "canvas-feedback"
   | "canvas-selected-circle"
   | "inspector-selection"
@@ -480,6 +481,20 @@ export function ComparisonFixture({ name }: { name: ComparisonFixtureName }) {
       return (
         <FixtureFrame className="comparison-fixture-canvas" width={800} height={520}>
           <CADCanvas renderModel={canvasRenderModel} interactionModel={canvasInteractionModel} events={canvasEvents} />
+        </FixtureFrame>
+      );
+    case "canvas-under-constrained":
+      return (
+        <FixtureFrame className="comparison-fixture-canvas" width={800} height={520}>
+          <CADCanvas
+            renderModel={{
+              ...canvasRenderModel,
+              showsUnderConstrained: true,
+              entityConstraintStatuses: [{ entityId: fixtureLine.id, status: "underConstrained", remainingDof: 4 }],
+            }}
+            interactionModel={canvasInteractionModel}
+            events={canvasEvents}
+          />
         </FixtureFrame>
       );
     case "canvas-feedback":

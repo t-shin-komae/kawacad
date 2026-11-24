@@ -29,4 +29,5 @@ export type MenuAction =
   | "reload"
   | "smoothArcTangencies"
   | "toggleA4Orientation"
+  | "toggleUnderConstrained"
   | "openLicenses";

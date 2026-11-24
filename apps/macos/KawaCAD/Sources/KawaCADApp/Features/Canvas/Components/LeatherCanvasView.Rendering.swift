@@ -558,6 +558,81 @@ extension LeatherCanvasView {
     {
       drawControlPointHandles(for: entity, in: pageRect)
     }
+    if !isOutputPreviewMode, showsUnderConstrained,
+      entity.constraintStatus == .underConstrained
+    {
+      drawUnderConstrainedMarker(for: entity, in: pageRect)
+    }
+  }
+
+  func drawUnderConstrainedMarker(for entity: CanvasEntity, in pageRect: CGRect) {
+    let color = NSColor.systemOrange
+    color.withAlphaComponent(0.85).setStroke()
+    let outline = NSBezierPath(
+      roundedRect: hitRect(for: entity, in: pageRect).insetBy(dx: -7, dy: -7),
+      xRadius: 7, yRadius: 7)
+    outline.lineWidth = 1.5
+    outline.setLineDash([3, 3], count: 2, phase: 0)
+    outline.stroke()
+
+    let fixedControls = Set(
+      documentConstraints.filter { $0.rawKind == "fixed" }
+        .flatMap { CoreConstraintTarget.decodeList(from: $0.targetsJSON) ?? [] }
+        .compactMap { target -> String? in
+          if case .controlPoint(let entityID, let point) = target, entityID == entity.id {
+            return point.rawValue
+          }
+          return nil
+        })
+    let radiusConstrained = documentConstraints.contains { constraint in
+      guard constraint.rawKind == "radius" || constraint.rawKind == "diameter" else {
+        return false
+      }
+      return (CoreConstraintTarget.decodeList(from: constraint.targetsJSON) ?? [])
+        .contains(.entity(entity.id))
+    }
+    let controls: [(ModelPoint, String)]
+    switch entity.geometry {
+    case .point(let point): controls = [(point, "center")]
+    case .line(let start, let end, _): controls = [(start, "start"), (end, "end")]
+    case .circle(let center, let radiusMM):
+      controls = [
+        (center, "center"),
+        (ModelPoint(xMM: center.xMM + radiusMM, yMM: center.yMM), "radius"),
+      ]
+    case .arc(let center, let radiusMM, let startAngleRad, let sweepAngleRad):
+      controls = [
+        (center, "center"),
+        (
+          ModelPoint(
+            xMM: center.xMM + radiusMM * cos(startAngleRad),
+            yMM: center.yMM + radiusMM * sin(startAngleRad)), "start"
+        ),
+        (
+          ModelPoint(
+            xMM: center.xMM + radiusMM * cos(startAngleRad + sweepAngleRad),
+            yMM: center.yMM + radiusMM * sin(startAngleRad + sweepAngleRad)), "end"
+        ),
+      ]
+    case .unsupported: controls = []
+    }
+    for (control, kind) in controls
+    where !fixedControls.contains(kind)
+      && !(kind == "radius" && radiusConstrained)
+    {
+      let position = canvasPoint(for: control, in: pageRect)
+      let diamond = NSBezierPath()
+      diamond.move(to: CGPoint(x: position.x, y: position.y + 5))
+      diamond.line(to: CGPoint(x: position.x + 5, y: position.y))
+      diamond.line(to: CGPoint(x: position.x, y: position.y - 5))
+      diamond.line(to: CGPoint(x: position.x - 5, y: position.y))
+      diamond.close()
+      NSColor.white.setFill()
+      diamond.fill()
+      color.setStroke()
+      diamond.lineWidth = 1.5
+      diamond.stroke()
+    }
   }
 
   func drawSelectionHighlight(around rect: CGRect) {

@@ -46,6 +46,7 @@ struct LeatherCanvasDraftDisplay {
 struct LeatherCanvasViewportDisplay {
   let viewMode: CanvasViewMode
   let gridVisible: Bool
+  var showsUnderConstrained = false
   let gridSpacingMM: Double
   let a4ReferenceVisible: Bool
   let a4ReferenceOrientation: OutputPrintOrientation
@@ -182,6 +183,7 @@ extension LeatherCanvasView {
   var draftCurrentPoint: ModelPoint? { renderInput.draft.draftCurrentPoint }
   var draftArcSweepAngleRad: Double? { renderInput.draft.draftArcSweepAngleRad }
   var gridVisible: Bool { renderInput.viewport.gridVisible }
+  var showsUnderConstrained: Bool { renderInput.viewport.showsUnderConstrained }
   var gridSpacingMM: Double { renderInput.viewport.gridSpacingMM }
   var a4ReferenceVisible: Bool { renderInput.viewport.a4ReferenceVisible }
   var a4ReferenceOrientation: OutputPrintOrientation { renderInput.viewport.a4ReferenceOrientation }

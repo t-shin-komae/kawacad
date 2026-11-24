@@ -5,6 +5,7 @@ import KawaCADOutput
 /// document and are the Swift counterpart of `useWorkspacePreferences`.
 final class WorkspacePreferencesState: ObservableObject {
   @Published private(set) var gridVisible = true
+  @Published private(set) var showsUnderConstrained = false
   @Published private(set) var gridSpacingMM = WorkspacePreferencesAdapter.gridSpacingMM()
   @Published private(set) var a4ReferenceVisible = true
   @Published private(set) var a4ReferenceOrientation: OutputPrintOrientation = .portrait
@@ -27,6 +28,7 @@ final class WorkspacePreferencesState: ObservableObject {
   }
 
   func setGridVisible(_ visible: Bool) { gridVisible = visible }
+  func setShowsUnderConstrained(_ visible: Bool) { showsUnderConstrained = visible }
   func setGridSpacingMM(_ value: Double) {
     guard WorkspacePreferencesAdapter.gridSpacingOptionsMM.contains(value) else { return }
     gridSpacingMM = value
@@ -70,6 +72,7 @@ final class WorkspacePreferencesState: ObservableObject {
 
   func resetStoredPreferences(groupDefaults: [String: Bool]) {
     WorkspacePreferencesAdapter.resetLayoutPreferences(groupIDs: Array(groupDefaults.keys))
+    showsUnderConstrained = false
     inspectorPanelVisible = WorkspacePreferencesAdapter.inspectorPanelVisible()
     detailedToolsVisible = WorkspacePreferencesAdapter.showsDetailedTools()
     collapsedToolGroupIDs = Set(

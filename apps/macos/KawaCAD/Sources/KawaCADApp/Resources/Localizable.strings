@@ -37,6 +37,8 @@
 "tool.select" = "選択";
 "tool.point" = "点";
 "tool.line" = "線分";
+"menu.show_under_constrained" = "拘束不足を表示";
+"canvas.under_constrained_tooltip" = "拘束不足: 残自由度 %d。制御点と寸法を確認してください";
 "tool.rectangle" = "矩形";
 "tool.circle" = "円";
 "tool.round_hole" = "丸穴";

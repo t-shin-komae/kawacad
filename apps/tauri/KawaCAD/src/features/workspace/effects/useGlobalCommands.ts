@@ -61,6 +61,7 @@ type GlobalPresentationCommandsInput = {
   setInspectorOpen: Dispatch<SetStateAction<boolean>>;
   setToolPaletteVisible: Dispatch<SetStateAction<boolean>>;
   setBottomWorkbenchVisible: Dispatch<SetStateAction<boolean>>;
+  setShowsUnderConstrained: Dispatch<SetStateAction<boolean>>;
   setCompactDrawer: Dispatch<SetStateAction<"tools" | "inspector" | undefined>>;
   setMessage: (message: string) => void;
   resetWorkspace: AppActionSurface["workspace"]["resetWorkspace"];
@@ -176,6 +177,7 @@ function useGlobalMenuCommands(input: GlobalMenuCommandsInput) {
     setInspectorOpen,
     setToolPaletteVisible,
     setBottomWorkbenchVisible,
+    setShowsUnderConstrained,
     setCompactDrawer,
     setMessage,
     resetWorkspace,
@@ -219,6 +221,7 @@ function useGlobalMenuCommands(input: GlobalMenuCommandsInput) {
       else if (action === "smoothArcTangencies") canvasActions.smoothSelectedArcTangencies();
       else if (action === "editDisplay" || action === "outputPreview") outputActions.setDocumentViewMode(action);
       else if (action === "toggleA4Orientation") setOutputOrientation(!a4Landscape);
+      else if (action === "toggleUnderConstrained") setShowsUnderConstrained((visible) => !visible);
       else if (action === "addLayer") documentActions.addLayer();
       else if (action === "openLicenses") setLicensesOpen(true);
       else canvasActions.selectTool(action);
