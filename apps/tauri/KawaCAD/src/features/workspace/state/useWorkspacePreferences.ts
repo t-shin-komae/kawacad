@@ -5,6 +5,7 @@ import { defaultCollapsedToolGroups } from "@/features/canvas/domain/workspaceTo
 export function useWorkspacePreferences() {
   const [gridVisible, setGridVisible] = useState(true);
   const [showsUnderConstrained, setShowsUnderConstrained] = useState(false);
+  const [gridSpacingMm, setGridSpacingMm] = useState<number>(workspacePreferencesAdapter.loadGridSpacingMm);
   const [a4Visible, setA4Visible] = useState(true);
   const [snapEnabled, setSnapEnabled] = useState(true);
   const [pointSnapEnabled, setPointSnapEnabled] = useState(true);
@@ -24,11 +25,15 @@ export function useWorkspacePreferences() {
   useEffect(() => {
     workspacePreferencesAdapter.saveInspectorOpen(inspectorOpen);
   }, [inspectorOpen]);
+  useEffect(() => {
+    workspacePreferencesAdapter.saveGridSpacingMm(gridSpacingMm);
+  }, [gridSpacingMm]);
 
   const resetWorkspacePreferences = useCallback(() => {
     workspacePreferencesAdapter.resetWorkspacePreferences();
     setGridVisible(true);
     setShowsUnderConstrained(false);
+    setGridSpacingMm(5);
     setA4Visible(true);
     setSnapEnabled(true);
     setPointSnapEnabled(true);
@@ -42,6 +47,8 @@ export function useWorkspacePreferences() {
     setGridVisible,
     showsUnderConstrained,
     setShowsUnderConstrained,
+    gridSpacingMm,
+    setGridSpacingMm,
     a4Visible,
     setA4Visible,
     snapEnabled,

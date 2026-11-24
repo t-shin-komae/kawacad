@@ -6,6 +6,7 @@ import KawaCADOutput
 final class WorkspacePreferencesState: ObservableObject {
   @Published private(set) var gridVisible = true
   @Published private(set) var showsUnderConstrained = false
+  @Published private(set) var gridSpacingMM = WorkspacePreferencesAdapter.gridSpacingMM()
   @Published private(set) var a4ReferenceVisible = true
   @Published private(set) var a4ReferenceOrientation: OutputPrintOrientation = .portrait
   @Published private(set) var gridSnapEnabled = true
@@ -28,6 +29,11 @@ final class WorkspacePreferencesState: ObservableObject {
 
   func setGridVisible(_ visible: Bool) { gridVisible = visible }
   func setShowsUnderConstrained(_ visible: Bool) { showsUnderConstrained = visible }
+  func setGridSpacingMM(_ value: Double) {
+    guard WorkspacePreferencesAdapter.gridSpacingOptionsMM.contains(value) else { return }
+    gridSpacingMM = value
+    WorkspacePreferencesAdapter.setGridSpacingMM(value)
+  }
   func setA4ReferenceVisible(_ visible: Bool) { a4ReferenceVisible = visible }
   func setA4ReferenceOrientation(_ orientation: OutputPrintOrientation) {
     a4ReferenceOrientation = orientation

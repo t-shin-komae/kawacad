@@ -39,6 +39,7 @@
 "tool.line" = "線分";
 "menu.show_under_constrained" = "拘束不足を表示";
 "canvas.under_constrained_tooltip" = "拘束不足: 残自由度 %d。制御点と寸法を確認してください";
+"tool.rectangle" = "矩形";
 "tool.circle" = "円";
 "tool.round_hole" = "丸穴";
 "tool.arc" = "円弧";
@@ -84,6 +85,7 @@
 "tool.idle.select" = "エンティティを選択します";
 "tool.idle.point" = "点をクリックして作成します";
 "tool.idle.line" = "線分の始点をクリックします";
+"tool.idle.rectangle" = "矩形の1点目をクリックします";
 "tool.idle.circle" = "円の中心をクリックします";
 "tool.idle.round_hole" = "丸穴の中心をクリックします";
 "tool.idle.arc" = "円弧の中心をクリックします";
@@ -120,6 +122,7 @@
 "tool.idle.measure_arc_sweep_angle" = "表示する掃引角の円弧をクリックします";
 
 "tool.continuation.line" = "線分の終点をクリックします";
+"tool.continuation.rectangle" = "矩形の対角点をクリックします";
 "tool.continuation.circle" = "半径を決める点をクリックします";
 "tool.continuation.arc" = "円弧の開始点をクリックします。";
 "tool.continuation.center_line" = "中心線の終点をクリックします";
@@ -330,6 +333,7 @@
 "toolbar.zoom_in" = "拡大";
 "toolbar.more_actions" = "その他の操作";
 "toolbar.grid" = "グリッド";
+"toolbar.grid_spacing" = "グリッド間隔";
 "toolbar.a4" = "A4";
 "toolbar.a4_orientation" = "A4向き";
 "toolbar.a4_landscape" = "A4横向き";
@@ -460,6 +464,7 @@
 "status.arc_start_must_differ_from_center" = "円弧の開始点は中心と異なる位置を指定してください";
 "status.arc_click_end_point" = "円弧の終点をクリックします。";
 "status.arc_end_must_differ_angle" = "円弧の終点は開始点と異なる角度を指定してください";
+"status.rectangle_requires_area" = "幅と高さがある矩形を指定してください";
 "status.document_disconnected" = "ドキュメントが未接続です";
 "status.stitch_start_point_requires_stitch_line" = "縫い始め点は縫い線上に配置してください";
 "status.arc_requires_distinct_start_and_sweep" = "円弧には中心と異なる開始点と、ゼロではない掃引角が必要です";

@@ -50,6 +50,7 @@ export type CanvasRenderOptions = {
   showsUnderConstrained?: boolean;
   entityConstraintStatuses?: Array<{ entityId: string; status: string; remainingDof: number }>;
   constraints?: Array<{ kind: string; targets?: unknown[] }>;
+  gridSpacingMm?: number;
   a4Visible: boolean;
   a4Landscape: boolean;
   outputPages: OutputPreviewPage[];
@@ -150,6 +151,7 @@ export function drawCanvasFrame(options: CanvasRenderOptions) {
     showsUnderConstrained = false,
     entityConstraintStatuses = [],
     constraints = [],
+    gridSpacingMm = 5,
     a4Visible,
     a4Landscape,
     outputPages,
@@ -190,7 +192,7 @@ export function drawCanvasFrame(options: CanvasRenderOptions) {
     snapActive,
     snapSuppressed,
   } = options;
-  if (!outputPreview && gridVisible) drawGrid(context, width, height, viewport, a4Landscape);
+  if (!outputPreview && gridVisible) drawGrid(context, width, height, viewport, a4Landscape, gridSpacingMm);
   if (!outputPreview && a4Visible) drawA4(context, width, height, viewport, a4Landscape);
   if (!outputPreview) drawCoordinateReference(context, width, height, viewport);
   const visibleEntities = entities.filter((entity) => entityIsVisible(entity, layers));
@@ -436,10 +438,12 @@ function drawGrid(
   height: number,
   viewport: Viewport,
   landscape: boolean,
+  gridSpacingMm: number,
 ) {
-  const step = 5 * displayScale(viewport),
+  const step = gridSpacingMm * displayScale(viewport),
     origin = screenPoint({ xMm: 0, yMm: 0 }, width, height, viewport),
     bounds = a4GridScreenRect(width, height, viewport, landscape);
+  if (step <= 2) return;
   context.save();
   context.strokeStyle = canvasVisualHierarchy.gridStroke;
   context.lineWidth = canvasVisualHierarchy.gridLineWidth;
@@ -1430,7 +1434,15 @@ function drawDraft(
   context.strokeStyle = "#0a70d8";
   context.setLineDash([5, 4]);
   context.beginPath();
-  if (tool === "circle") context.arc(first.x, first.y, Math.hypot(last.x - first.x, last.y - first.y), 0, Math.PI * 2);
+  if (tool === "rectangle")
+    context.rect(
+      Math.min(first.x, last.x),
+      Math.min(first.y, last.y),
+      Math.abs(last.x - first.x),
+      Math.abs(last.y - first.y),
+    );
+  else if (tool === "circle")
+    context.arc(first.x, first.y, Math.hypot(last.x - first.x, last.y - first.y), 0, Math.PI * 2);
   else if (tool === "arc" && points.length === 2) {
     context.moveTo(first.x, first.y);
     context.lineTo(last.x, last.y);
@@ -1445,5 +1457,15 @@ function drawDraft(
     context.lineTo(last.x, last.y);
   }
   context.stroke();
+  if (tool === "rectangle") {
+    context.setLineDash([]);
+    context.fillStyle = "#0a70d8";
+    context.font = "12px sans-serif";
+    context.fillText(
+      `${Math.abs(points[1].xMm - points[0].xMm).toFixed(1)} × ${Math.abs(points[1].yMm - points[0].yMm).toFixed(1)} mm`,
+      last.x + 8,
+      last.y - 8,
+    );
+  }
   context.restore();
 }

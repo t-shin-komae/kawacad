@@ -388,28 +388,54 @@ extension CanvasActionHandler {
         sweepReferenceRad: placement.sweepAngleRad
       )
 
-    case .line, .circle, .centerLine, .horizontalCenterLine, .verticalCenterLine:
+    case .line, .rectangle, .circle, .centerLine, .horizontalCenterLine, .verticalCenterLine:
       guard let start = canvasPresentation.draftStartPoint else {
         let placementPoint =
-          canvasPresentation.selectedTool == .line
+          canvasPresentation.selectedTool == .line || canvasPresentation.selectedTool == .rectangle
           ? linePlacementStartPoint(point, modifiers: modifiers) : point
         canvasPresentation.setDraftStartPoint(placementPoint)
+        if canvasPresentation.selectedTool == .line {
+          canvasPresentation.setLineChainOrigin(placementPoint)
+        }
         canvasPresentation.setDraftCurrentPoint(placementPoint)
         statusMessage = canvasPresentation.selectedTool.placementContinuationMessage
         return
       }
 
-      clearPlacementDraft()
-      if canvasPresentation.selectedTool == .line {
+      if canvasPresentation.selectedTool == .rectangle {
+        let end = drawingPlacementPoint(point, modifiers: modifiers)
+        guard abs(start.xMM - end.xMM) > 0.0001,
+          abs(start.yMM - end.yMM) > 0.0001
+        else {
+          statusMessage = AppStrings.tr("status.rectangle_requires_area")
+          return
+        }
+        if applyRectangleEntityCommand(
+          start: start, end: end, suppressesSnap: modifiers.suppressesSnap
+        ) {
+          clearPlacementDraft()
+        }
+      } else if canvasPresentation.selectedTool == .line {
         let assisted = linePlacementEndPoint(from: start, to: point, modifiers: modifiers)
-        applyLineEntityCommand(
+        let success = applyLineEntityCommand(
           start: start,
           end: assisted.point,
           startTarget: linePointTarget(at: start),
           endTarget: assisted.target,
           orientation: assisted.orientation
         )
+        guard success else { return }
+        if let origin = canvasPresentation.lineChainOrigin,
+          CanvasInteractionFeature.distance(origin, assisted.point) < 0.0001
+        {
+          clearPlacementDraft()
+        } else {
+          canvasPresentation.setDraftStartPoint(assisted.point)
+          canvasPresentation.setDraftCurrentPoint(assisted.point)
+          statusMessage = CanvasTool.line.placementContinuationMessage
+        }
       } else {
+        clearPlacementDraft()
         applyEntityCommand(for: canvasPresentation.selectedTool, start: start, end: point)
       }
 
@@ -432,6 +458,8 @@ extension CanvasActionHandler {
     if canvasPresentation.selectedTool == .line {
       canvasPresentation.setDraftCurrentPoint(
         linePlacementEndPoint(from: start, to: point, modifiers: modifiers).point)
+    } else if canvasPresentation.selectedTool == .rectangle {
+      canvasPresentation.setDraftCurrentPoint(drawingPlacementPoint(point, modifiers: modifiers))
     } else if canvasPresentation.selectedTool == .arc {
       if let arcStartPoint = canvasPresentation.draftArcStartPoint {
         let placement = arcPlacementEndPoint(

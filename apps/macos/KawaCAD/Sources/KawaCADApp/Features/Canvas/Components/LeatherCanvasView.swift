@@ -557,6 +557,12 @@ final class LeatherCanvasView: NSView {
     guard !isOutputPreviewMode else {
       return
     }
+    if selectedTool == .line, draftStartPoint != nil {
+      commandExecutor.execute(.cancelInteraction)
+      needsDisplay = true
+      updateCursor()
+      return
+    }
     window?.makeFirstResponder(self)
     let point = convert(event.locationInWindow, from: nil)
     let pageRect = pageRect(in: bounds)

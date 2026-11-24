@@ -257,6 +257,19 @@ struct CADToolbar: View {
     Button(AppStrings.tr("toolbar.grid")) {
       actions.setGridVisible(!state.gridVisible)
     }
+    Menu(AppStrings.tr("toolbar.grid_spacing")) {
+      ForEach(WorkspacePreferencesAdapter.gridSpacingOptionsMM, id: \.self) { spacing in
+        Button {
+          actions.setGridSpacingMM(spacing)
+        } label: {
+          if state.gridSpacingMM == spacing {
+            Label(String(format: "%g mm", spacing), systemImage: "checkmark")
+          } else {
+            Text(String(format: "%g mm", spacing))
+          }
+        }
+      }
+    }
     Button(AppStrings.tr("toolbar.a4")) {
       actions.setA4ReferenceVisible(!state.a4ReferenceVisible)
     }

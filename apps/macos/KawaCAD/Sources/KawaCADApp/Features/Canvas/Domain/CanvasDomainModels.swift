@@ -4,6 +4,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case select
   case point
   case line
+  case rectangle
   case circle
   case roundHole
   case stitchStartPoint
@@ -46,6 +47,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .select: return .system("cursorarrow")
     case .point: return .point
     case .line: return .line
+    case .rectangle: return .system("rectangle")
     case .circle: return .system("circle")
     case .roundHole: return .system("smallcircle.filled.circle")
     case .stitchStartPoint: return .system("mappin.and.ellipse")
@@ -91,6 +93,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .select: return AppStrings.tr("tool.select")
     case .point: return AppStrings.tr("tool.point")
     case .line: return AppStrings.tr("tool.line")
+    case .rectangle: return AppStrings.tr("tool.rectangle")
     case .circle: return AppStrings.tr("tool.circle")
     case .roundHole: return AppStrings.tr("tool.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.stitch_start_point")
@@ -130,7 +133,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var groupName: String {
     switch self {
-    case .select, .point, .line, .circle, .roundHole, .stitchStartPoint, .arc, .freeText,
+    case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
+      .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .offset, .fillet:
       return AppStrings.tr("tool.group.drawing")
     case .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent, .equalLength,
@@ -146,7 +150,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isBasicTool: Bool {
     switch self {
-    case .select, .line, .circle, .arc, .roundHole, .freeText, .stitchStartPoint, .offset, .fillet,
+    case .select, .line, .rectangle, .circle, .arc, .roundHole, .freeText, .stitchStartPoint,
+      .offset, .fillet,
       .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
       return true
     case .point, .centerLine, .horizontalCenterLine, .verticalCenterLine, .coincident, .horizontal,
@@ -169,6 +174,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .select: return AppStrings.tr("tool.idle.select")
     case .point: return AppStrings.tr("tool.idle.point")
     case .line: return AppStrings.tr("tool.idle.line")
+    case .rectangle: return AppStrings.tr("tool.idle.rectangle")
     case .circle: return AppStrings.tr("tool.idle.circle")
     case .roundHole: return AppStrings.tr("tool.idle.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.idle.stitch_start_point")
@@ -209,6 +215,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   var placementContinuationMessage: String {
     switch self {
     case .line: return AppStrings.tr("tool.continuation.line")
+    case .rectangle: return AppStrings.tr("tool.continuation.rectangle")
     case .circle: return AppStrings.tr("tool.continuation.circle")
     case .arc: return AppStrings.tr("tool.continuation.arc")
     case .centerLine: return AppStrings.tr("tool.continuation.center_line")
@@ -225,7 +232,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed:
       return true
-    case .select, .point, .line, .circle, .roundHole, .stitchStartPoint, .arc, .freeText,
+    case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
+      .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -271,7 +279,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .measureArcSweepAngle: return "arcSweepAngle"
     case .offset: return "offsetCurve"
     case .fillet: return "fillet"
-    case .select, .point, .line, .circle, .roundHole, .stitchStartPoint, .arc, .freeText,
+    case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
+      .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine:
       return rawValue
     }
