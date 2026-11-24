@@ -110,6 +110,15 @@ export function useCanvasPointerActionCallbacks(dependencies: CanvasPointerActio
 
   const canvasMove = useCallback(
     (event: React.PointerEvent<HTMLCanvasElement>, point: PointMm) => {
+      const currentPan = pan.current;
+      if (currentPan) {
+        setViewport({
+          ...currentPan.viewport,
+          panX: currentPan.viewport.panX + event.clientX - currentPan.screen.x,
+          panY: currentPan.viewport.panY + event.clientY - currentPan.screen.y,
+        });
+        return;
+      }
       setSnapSuppressed(event.ctrlKey);
       if (move.current) setDragDuplicating(event.altKey);
       const snappedPoint = event.ctrlKey ? point : snap(point);
@@ -265,13 +274,6 @@ export function useCanvasPointerActionCallbacks(dependencies: CanvasPointerActio
           appStrings.app.preview,
         );
       }
-      const current = pan.current;
-      if (current)
-        setViewport({
-          ...current.viewport,
-          panX: current.viewport.panX + event.clientX - current.screen.x,
-          panY: current.viewport.panY + event.clientY - current.screen.y,
-        });
       if (marquee.current && state)
         setMessage(
           appStrings.status.marqueeFeedback(
@@ -316,6 +318,10 @@ export function useCanvasPointerActionCallbacks(dependencies: CanvasPointerActio
       const currentPan = pan.current;
       const moveStarted = Boolean(move.current);
       pan.current = undefined;
+      if (currentPan) {
+        setMessage(appStrings.status.operationCompleted);
+        return;
+      }
       setSnapSuppressed(false);
       setSnapActive(false);
       setDragDuplicating(false);

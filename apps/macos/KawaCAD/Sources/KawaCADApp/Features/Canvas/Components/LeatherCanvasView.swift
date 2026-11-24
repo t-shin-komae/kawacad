@@ -32,6 +32,7 @@ final class LeatherCanvasView: NSView {
   private var pointerInsideCanvas = false
   private var hasCursorTarget = false
   private var lastPointerPoint: CGPoint?
+  private var middlePanLastPoint: CGPoint?
   private var registeredCursorKind: CanvasCursorKind?
 
   func interactionSnapshot() -> CanvasInteractionSnapshot {
@@ -138,7 +139,7 @@ final class LeatherCanvasView: NSView {
     case .marquee, nil:
       movingGeometry = false
     }
-    return movingGeometry || snapshot.measurementDragState != nil
+    return middlePanLastPoint != nil || movingGeometry || snapshot.measurementDragState != nil
       || snapshot.dimensionConstraintDragState != nil || snapshot.freeTextDragState != nil
   }
 
@@ -489,6 +490,39 @@ final class LeatherCanvasView: NSView {
     let point = convert(event.locationInWindow, from: nil)
     endSelectInteraction(
       at: point, in: pageRect(in: bounds), modifiers: CanvasPlacementModifiers(event: event))
+    updateCursor()
+  }
+
+  override func otherMouseDown(with event: NSEvent) {
+    guard !isOutputPreviewMode else {
+      super.otherMouseDown(with: event)
+      return
+    }
+    middlePanLastPoint = convert(event.locationInWindow, from: nil)
+    window?.makeFirstResponder(self)
+    updateCursor()
+  }
+
+  override func otherMouseDragged(with event: NSEvent) {
+    guard let previous = middlePanLastPoint else {
+      super.otherMouseDragged(with: event)
+      return
+    }
+    let current = convert(event.locationInWindow, from: nil)
+    middlePanLastPoint = current
+    if let command = CanvasInteractionController.panCommand(
+      delta: CGSize(width: current.x - previous.x, height: current.y - previous.y))
+    {
+      commandExecutor.execute(command)
+    }
+  }
+
+  override func otherMouseUp(with event: NSEvent) {
+    guard middlePanLastPoint != nil else {
+      super.otherMouseUp(with: event)
+      return
+    }
+    middlePanLastPoint = nil
     updateCursor()
   }
 
