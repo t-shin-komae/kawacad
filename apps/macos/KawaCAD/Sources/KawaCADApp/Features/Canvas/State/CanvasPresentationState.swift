@@ -40,6 +40,7 @@ final class CanvasPresentationState: ObservableObject {
   @Published private(set) var cursorModelPoint: ModelPoint?
   @Published private(set) var cursorCanvasPoint: CGPoint?
   @Published private(set) var draftStartPoint: ModelPoint?
+  private(set) var lineChainOrigin: ModelPoint?
   @Published private(set) var draftCurrentPoint: ModelPoint?
   @Published private(set) var draftArcStartPoint: ModelPoint?
   @Published private(set) var draftArcSweepAngleRad: Double?
@@ -152,6 +153,10 @@ final class CanvasPresentationState: ObservableObject {
     draftStartPoint = point
   }
 
+  func setLineChainOrigin(_ point: ModelPoint?) {
+    lineChainOrigin = point
+  }
+
   func setDraftCurrentPoint(_ point: ModelPoint?) {
     draftCurrentPoint = point
   }
@@ -262,6 +267,7 @@ final class CanvasPresentationState: ObservableObject {
 
   func clearPlacementDraft() {
     draftStartPoint = nil
+    lineChainOrigin = nil
     draftCurrentPoint = nil
     draftArcStartPoint = nil
     draftArcSweepAngleRad = nil

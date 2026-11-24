@@ -5,6 +5,32 @@ import Testing
 
 @testable import KawaCADApp
 
+@Test("連続線分は端点の一致を保って閉じ、1本ずつUndo/Redoできる")
+@MainActor
+func live_core_continuous_lines_close_and_undo() {
+  let appState = makeLiveCoreAppState(name: "Continuous Lines")
+  appState.actions.canvas.selectedTool = .line
+  for point in [
+    ModelPoint(xMM: 0, yMM: 0),
+    ModelPoint(xMM: 30, yMM: 0),
+    ModelPoint(xMM: 30, yMM: 20),
+    ModelPoint(xMM: 0, yMM: 20),
+    ModelPoint(xMM: 0, yMM: 0),
+  ] {
+    appState.actions.canvas.handleCanvasPlacement(point)
+  }
+
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 4)
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "coincident" }.count == 4)
+  #expect(appState.actions.canvas.draftStartPoint == nil)
+
+  appState.actions.document.undo()
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 3)
+  #expect(appState.actions.document.constraints.filter { $0.rawKind == "coincident" }.count == 2)
+  appState.actions.document.redo()
+  #expect(appState.actions.document.entities.filter { $0.kind == .lineSegment }.count == 4)
+}
+
 @Test("Live Core 意味境界は preflight・計測・数値編集・縫い始め・clipboard を Swift/Rust 間で往復する")
 func live_core_semantic_interface_round_trips_through_swift_and_rust() {
   let session = requireSuccess(
@@ -2387,6 +2413,7 @@ private func addLivePoint(_ appState: AppCoordinator, idHint: String, at point: 
 {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .point
+  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(point)
   return unwrap(
     appState.actions.document.entities.first { !existingIDs.contains($0.id) && $0.kind == .point },
@@ -2399,8 +2426,10 @@ private func addLiveLine(
 ) -> CanvasEntity {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .line
+  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(start)
   appState.actions.canvas.handleCanvasPlacement(end)
+  appState.actions.canvas.cancelCurrentInteraction()
   return unwrap(
     appState.actions.document.entities.first {
       !existingIDs.contains($0.id) && $0.kind == .lineSegment
@@ -2413,6 +2442,7 @@ private func addLiveCenterLine(
 ) -> CanvasEntity {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .centerLine
+  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(start)
   appState.actions.canvas.handleCanvasPlacement(end)
   return unwrap(
@@ -3037,6 +3067,7 @@ private func addLiveCircle(
 ) -> CanvasEntity {
   let existingIDs = Set(appState.actions.document.entities.map(\.id))
   appState.actions.canvas.selectedTool = .circle
+  appState.actions.canvas.clearPlacementDraft()
   appState.actions.canvas.handleCanvasPlacement(center)
   appState.actions.canvas.handleCanvasPlacement(edge)
   return unwrap(

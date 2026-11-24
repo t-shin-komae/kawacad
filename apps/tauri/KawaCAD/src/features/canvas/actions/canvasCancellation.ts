@@ -37,6 +37,7 @@ export type CanvasCancellationInput = {
   setPendingTargets: Setter<ConstraintTarget[]>;
   draft: PointMm[];
   setDraft: Setter<PointMm[]>;
+  clearLineChain?: () => void;
   selectedMeasurementId: string | undefined;
   clearSelectedMeasurement: () => void;
   selectedConstraintId: string | undefined;
@@ -85,8 +86,10 @@ export function cancelCanvasInteraction(input: CanvasCancellationInput) {
     input.clearCanvasPreview();
     input.setMessage(appStrings.status.movePreviewCancelled);
   } else if (input.pendingTargets.length) input.setPendingTargets([]);
-  else if (input.draft.length) input.setDraft([]);
-  else if (input.selectedMeasurementId) input.clearSelectedMeasurement();
+  else if (input.draft.length) {
+    input.setDraft([]);
+    input.clearLineChain?.();
+  } else if (input.selectedMeasurementId) input.clearSelectedMeasurement();
   else if (input.selectedConstraintId) input.clearSelectedConstraint();
   else if (input.selectedFreeTextId) input.clearSelectedFreeText();
   else if (input.selectedStitchStartPointId) input.clearSelectedStitchStartPoint();

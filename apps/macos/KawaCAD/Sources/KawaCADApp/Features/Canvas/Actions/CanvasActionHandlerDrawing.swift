@@ -109,16 +109,17 @@ extension CanvasActionHandler {
     }
   }
 
+  @discardableResult
   func applyLineEntityCommand(
     start: ModelPoint,
     end: ModelPoint,
     startTarget: CanvasSelectionTarget?,
     endTarget: CanvasSelectionTarget?,
     orientation: LinePlacementOrientation?
-  ) {
+  ) -> Bool {
     guard cadSession.hasDocument else {
       statusMessage = AppStrings.tr("status.document_disconnected")
-      return
+      return false
     }
     let preparedLine = commandFactory.makeCreateLineGestureCommand(
       start: start,
@@ -129,7 +130,7 @@ extension CanvasActionHandler {
       endTarget: endTarget?.constraintJSON,
       axis: orientation?.constraintKind
     )
-    executeDocumentCommand(preparedLine.request)
+    return executeDocumentCommand(preparedLine.request)
   }
 
   func drawingPlacementPoint(
