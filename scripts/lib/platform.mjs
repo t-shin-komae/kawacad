@@ -1,4 +1,4 @@
-export const supportedPlatforms = ["macos", "windows", "linux"];
+export const supportedPlatforms = ["macos"];
 
 export function currentPlatform(nodePlatform = process.platform) {
   switch (nodePlatform) {
@@ -15,8 +15,4 @@ export function currentPlatform(nodePlatform = process.platform) {
 
 export function isNativePlatform(platform, nodePlatform = process.platform) {
   return currentPlatform(nodePlatform) === platform;
-}
-
-export function nativePlatformCommand(name) {
-  return process.platform === "win32" ? `${name}.cmd` : name;
 }

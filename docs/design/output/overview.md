@@ -10,7 +10,7 @@
 
 1. Core が「何を、どのページの、どこへ出すか」を確定する。
 2. Output Engine は確定済みの中間表現を PDF または印刷用データへ描画する。
-3. Swift/macOS と Tauri/React の UI は設定・警告を扱い、図形配置を再判断しない。直接印刷はアプリ内のプリンタ選択を使い、OS の印刷設定ダイアログを表示しない。Tauri/React の直接印刷は Windows と CUPS/IPP を利用できる Linux に限り、Tauri/macOS は対象外とする。
+3. Swift/macOS UI は設定・警告を扱い、図形配置を再判断しない。直接印刷はアプリ内のプリンタ選択を使い、OS の印刷設定ダイアログを表示しない。
 
 PDF と直接印刷は、入口と出口だけが異なる。中央のページ配置と描画規則を共有することで、同じレイアウトにする。
 
@@ -150,9 +150,7 @@ participant "Output Engine" as Engine
 @enduml
 ```
 
-PDF出力と直接印刷は、同じ入力ドキュメント、同じ `OutputDocumentModel` 型、同じ Output Engine の描画規則を使う。Tauri/React の直接印刷では、準備済み印刷へ最終プレビュー、artifact、出力先、固定設定を結び付け、実行時の再確認に成功した場合だけ送信する。
-
-Tauri/React の共通 invoke 境界、準備済み印刷、排他制御、Windows/Linux adapter の前提は [Tauri 直接印刷設計](direct-print.md) を正とする。
+PDF 出力と直接印刷は、同じ入力ドキュメント、同じ `OutputDocumentModel` 型、同じ Output Engine の描画規則を使う。
 
 ## 8. Undo/Redo と保存対象
 

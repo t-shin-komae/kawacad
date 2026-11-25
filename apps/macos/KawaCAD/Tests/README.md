@@ -34,9 +34,7 @@ KAWACAD_CORE_PROCESS="$PWD/target/debug/kawacad-core-process" \
 
 ## Comparison screenshots
 
-`ComparisonScreenshotTests.swift` renders the SwiftUI/AppKit states paired with the
-Tauri visual verification. Run both variants and generate side-by-side images
-from the repository root:
+`ComparisonScreenshotTests.swift` renders SwiftUI/AppKit states. Capture screenshots with `scripts/capture-comparison-screenshots.mjs`.
 
 ```bash
 node scripts/capture-comparison-screenshots.mjs

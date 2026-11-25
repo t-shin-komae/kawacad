@@ -25,7 +25,7 @@ enum ToolPaletteMetrics {
   static let toolbarLabelWidth: CGFloat = 162
 }
 
-/// Shared dimensions mirrored by the Tauri design tokens in `styles.css`.
+/// Shared dimensions used by the macOS interface.
 ///
 /// These values describe the common visual vocabulary only. Feature-specific
 /// geometry (for example, canvas annotations) stays with the feature that owns

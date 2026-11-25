@@ -48,7 +48,6 @@ export function parseUiReviewArgs(args) {
     command,
     reviewRoot: defaultReviewRoot(),
     sourceRoot: repositoryRoot,
-    variant: "all",
   };
   for (let index = 1; index < args.length; index += 1) {
     const argument = args[index];
@@ -59,7 +58,6 @@ export function parseUiReviewArgs(args) {
       options.sourceRoot = resolve(value);
     else if (argument === "--review-root" && value)
       options.reviewRoot = resolve(value);
-    else if (argument === "--variant" && value) options.variant = value;
     else throw new Error(`Unknown or incomplete argument: ${argument}`);
     index += 1;
   }
@@ -68,9 +66,6 @@ export function parseUiReviewArgs(args) {
   }
   if (command === "capture" && !["before", "after"].includes(options.side)) {
     throw new Error("capture requires --side before or --side after");
-  }
-  if (!["all", "swift", "tauri"].includes(options.variant)) {
-    throw new Error("--variant must be one of: all, swift, tauri");
   }
   return options;
 }
@@ -91,7 +86,6 @@ function captureMetadata(options) {
   return {
     pr: Number(options.pr),
     side: options.side,
-    variant: options.variant,
     sourceRoot: options.sourceRoot,
     commit: gitOutput(options.sourceRoot, ["rev-parse", "HEAD"]),
     branch: gitOutput(options.sourceRoot, ["branch", "--show-current"]),
@@ -110,8 +104,6 @@ export function captureUiReview(options) {
     destination,
     "--source-root",
     options.sourceRoot,
-    "--variant",
-    options.variant,
   ]);
   captureComparisonScreenshots(captureOptions);
   mkdirSync(destination, { recursive: true });

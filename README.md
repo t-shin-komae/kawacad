@@ -2,7 +2,7 @@
 
 > **WIP:** KawaCADは現在開発中で、実用段階にはありません。仕様や実装は今後変更される可能性があります。
 
-KawaCADは、レザークラフトの型紙制作を目的としたmacOS中心のパラメトリック2D CADです。
+KawaCADは、レザークラフトの型紙制作を目的としたmacOS向けのパラメトリック2D CADです。
 
 現在の製品は、拘束付き自由作図、派生ジオメトリ、レザークラフトの意味情報、複数パーツの型紙管理、`.kawa`永続化、A4実寸PDF出力およびmacOS直接印刷を提供します。
 
@@ -24,7 +24,7 @@ KAWACAD_CORE_PROCESS="$PWD/target/debug/kawacad-core-process" \
 実行可能なアプリケーションバンドルを作成するには、次を実行します。
 
 ```sh
-node scripts/kawacad.mjs release --platform macos --variant all
+node scripts/kawacad.mjs release --platform macos
 ```
 
 releaseパッケージの作成方法と、実際のCoreを使った結合テストについては[`scripts/README.md`](scripts/README.md)を参照してください。

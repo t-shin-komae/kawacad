@@ -2,7 +2,7 @@ import Combine
 
 /// The persisted part-library entries exposed to the workspace. Storage I/O
 /// stays behind `PartLibraryAdapter`, just as the web hook owns its displayed
-/// entries while Tauri commands own persistence.
+/// entries through the macOS adapter.
 final class PartLibraryState: ObservableObject {
   @Published private(set) var entries: [PartLibraryEntry]
   private let adapter: any PartLibraryAdapting

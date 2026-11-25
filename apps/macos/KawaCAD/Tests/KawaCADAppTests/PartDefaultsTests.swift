@@ -2,7 +2,7 @@ import Testing
 
 @testable import KawaCADApp
 
-@Test("#130 パーツ既定名とライブラリ自動配置をSwift/Tauri共通条件で計算する")
+@Test("#130 パーツ既定名とライブラリ自動配置を共通条件で計算する")
 func part_defaults_match_cross_platform_rules() {
   #expect(PartDefaults.name(number: 3) == "パーツ 3")
   #expect(
