@@ -341,6 +341,7 @@
 "toolbar.point_snap" = "点スナップ";
 "toolbar.view_mode" = "表示モード";
 
+"sidebar.tool_settings" = "作図ツール設定";
 "sidebar.tools" = "ツール";
 "sidebar.utility_palette" = "補助パレット";
 "sidebar.pattern_line_style" = "型紙線種";

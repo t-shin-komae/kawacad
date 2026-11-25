@@ -13,20 +13,7 @@ final class WorkspacePreferencesState: ObservableObject {
   @Published private(set) var pointSnapEnabled = true
   @Published private(set) var inspectorPanelVisible =
     WorkspacePreferencesAdapter.inspectorPanelVisible()
-  @Published private(set) var detailedToolsVisible =
-    WorkspacePreferencesAdapter.showsDetailedTools()
-  @Published private(set) var collapsedToolGroupIDs: Set<String> = []
   @Published private(set) var bottomWorkbenchVisible = false
-  init() {
-    collapsedToolGroupIDs = Set(
-      ToolPalette.allToolGroups.compactMap { group in
-        WorkspacePreferencesAdapter.isToolGroupCollapsed(
-          group.id,
-          defaultExpanded: group.defaultExpanded
-        ) ? group.id : nil
-      })
-  }
-
   func setGridVisible(_ visible: Bool) { gridVisible = visible }
   func setShowsUnderConstrained(_ visible: Bool) { showsUnderConstrained = visible }
   func setGridSpacingMM(_ value: Double) {
@@ -56,31 +43,8 @@ final class WorkspacePreferencesState: ObservableObject {
     WorkspacePreferencesAdapter.setInspectorPanelVisible(visible)
   }
 
-  func setDetailedToolsVisible(_ visible: Bool) {
-    detailedToolsVisible = visible
-    WorkspacePreferencesAdapter.setShowsDetailedTools(visible)
-  }
-
-  func setToolGroupCollapsed(_ collapsed: Bool, groupID: String) {
-    if collapsed {
-      collapsedToolGroupIDs.insert(groupID)
-    } else {
-      collapsedToolGroupIDs.remove(groupID)
-    }
-    WorkspacePreferencesAdapter.setToolGroupCollapsed(collapsed, groupID: groupID)
-  }
-
-  func resetStoredPreferences(groupDefaults: [String: Bool]) {
-    WorkspacePreferencesAdapter.resetLayoutPreferences(groupIDs: Array(groupDefaults.keys))
-    showsUnderConstrained = false
+  func resetStoredLayout() {
+    WorkspacePreferencesAdapter.resetLayoutPreferences()
     inspectorPanelVisible = WorkspacePreferencesAdapter.inspectorPanelVisible()
-    detailedToolsVisible = WorkspacePreferencesAdapter.showsDetailedTools()
-    collapsedToolGroupIDs = Set(
-      groupDefaults.compactMap { groupID, defaultExpanded in
-        WorkspacePreferencesAdapter.isToolGroupCollapsed(
-          groupID,
-          defaultExpanded: defaultExpanded
-        ) ? groupID : nil
-      })
   }
 }

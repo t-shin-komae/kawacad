@@ -20,11 +20,6 @@ enum LeatherColors {
   static let canvas = Color(nsColor: canvasBackground)
 }
 
-enum ToolPaletteMetrics {
-  static let width: CGFloat = 176
-  static let toolbarLabelWidth: CGFloat = 162
-}
-
 /// Shared dimensions used by the macOS interface.
 ///
 /// These values describe the common visual vocabulary only. Feature-specific
@@ -154,112 +149,6 @@ struct CanvasToolButton: View {
     }
     .buttonStyle(.borderless)
     .help(tool.displayName)
-  }
-}
-
-struct LabeledToolButton: View {
-  let tool: CanvasTool
-  let isSelected: Bool
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        ToolIcon(tool: tool, size: LeatherDesignMetrics.Icon.tool - 1, color: LeatherColors.ink)
-          .frame(width: 20)
-        Text(tool.displayName)
-          .font(.system(size: LeatherDesignMetrics.Typography.section))
-          .lineLimit(1)
-        Spacer(minLength: 0)
-      }
-      .foregroundStyle(isSelected ? LeatherColors.ink : LeatherColors.ink)
-      .padding(.horizontal, LeatherDesignMetrics.Spacing.large)
-      .frame(height: LeatherDesignMetrics.Control.toolButton)
-      .background(isSelected ? LeatherColors.selectedFill : .clear)
-      .clipShape(
-        RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.tool, style: .continuous)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.tool, style: .continuous)
-          .stroke(
-            isSelected ? LeatherColors.selectedStroke : .clear,
-            lineWidth: LeatherDesignMetrics.Border.selected
-          )
-      )
-    }
-    .buttonStyle(.borderless)
-    .help(tool.idleMessage)
-  }
-}
-
-struct PaletteToolButton: View {
-  let tool: CanvasTool
-  let isSelected: Bool
-  let action: () -> Void
-  @State private var isHovered = false
-  @FocusState private var isFocused: Bool
-
-  var body: some View {
-    Button(action: action) {
-      HStack(alignment: .top, spacing: 6) {
-        ToolIcon(
-          tool: tool,
-          size: LeatherDesignMetrics.Icon.palette,
-          color: isSelected ? LeatherColors.accent : LeatherColors.ink
-        )
-        .frame(
-          width: LeatherDesignMetrics.Icon.paletteFrame,
-          height: LeatherDesignMetrics.Icon.paletteFrame
-        )
-        Text(tool.displayName)
-          .font(
-            .system(
-              size: LeatherDesignMetrics.Typography.section,
-              weight: isSelected ? .semibold : .medium
-            )
-          )
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        if isSelected {
-          Image(systemName: "checkmark.circle.fill")
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(LeatherColors.accent)
-            .accessibilityHidden(true)
-        }
-      }
-      .foregroundStyle(LeatherColors.ink)
-      .padding(.horizontal, LeatherDesignMetrics.Spacing.small)
-      .padding(.vertical, LeatherDesignMetrics.Spacing.small)
-      .frame(
-        maxWidth: .infinity,
-        minHeight: LeatherDesignMetrics.Control.paletteToolHeight,
-        alignment: .leading
-      )
-      .background(
-        isSelected
-          ? LeatherColors.selectedFill
-          : (isHovered || isFocused ? LeatherColors.selectedFill.opacity(0.55) : .clear)
-      )
-      .clipShape(
-        RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.control, style: .continuous)
-      )
-      .overlay(
-        RoundedRectangle(
-          cornerRadius: LeatherDesignMetrics.Radius.control,
-          style: .continuous
-        )
-        .stroke(
-          isSelected || isFocused ? LeatherColors.selectedStroke : .clear,
-          lineWidth: isSelected
-            ? LeatherDesignMetrics.Border.selected : LeatherDesignMetrics.Border.hairline
-        )
-      )
-    }
-    .buttonStyle(.borderless)
-    .focused($isFocused)
-    .onHover { isHovered = $0 }
-    .help(tool.idleMessage)
   }
 }
 

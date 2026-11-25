@@ -37,11 +37,6 @@ extension CanvasActionHandler {
       statusMessage = AppStrings.tr("status.part_origin_setting_cancelled")
       return
     }
-    if workspaceLayout.compactDrawer != nil {
-      workspaceLayout.setCompactDrawer(nil)
-      statusMessage = canvasPresentation.selectedTool.idleMessage
-      return
-    }
     if canvasPresentation.pendingConstraintValueDraft != nil {
       if cancelPendingFilletCollectionStep() {
         return
@@ -75,6 +70,11 @@ extension CanvasActionHandler {
         ? CanvasInteractionFeature.initialConstraintSelectionMessage(
           for: canvasPresentation.selectedTool)
         : canvasPresentation.selectedTool.idleMessage
+      return
+    }
+    if workspaceLayout.overlayInspectorVisible {
+      workspaceLayout.setOverlayInspectorVisible(false)
+      statusMessage = canvasPresentation.selectedTool.idleMessage
       return
     }
     if selectedEntityID != nil || !selectedEntityIDs.isEmpty {
@@ -211,10 +211,6 @@ extension CanvasActionHandler {
     canvasPresentation.setPendingConstraintTargets([])
     canvasPresentation.setPendingConstraintValueDraft(nil)
 
-    if tool.isDetailedTool { setDetailedToolsVisible(true) }
-    if workspaceLayout.compactDrawer == .tools {
-      workspaceLayout.setCompactDrawer(nil)
-    }
     canvasPresentation.setSelectedTool(tool)
     canvasPresentation.setConstraintID(nil)
     canvasPresentation.setMeasurementAnnotationID(nil)
@@ -496,6 +492,6 @@ extension CanvasActionHandler {
     else {
       return
     }
-    workspaceLayout.setCompactDrawer(.inspector)
+    workspaceLayout.setOverlayInspectorVisible(true)
   }
 }

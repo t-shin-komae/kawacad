@@ -1,32 +1,19 @@
 import Combine
 import CoreGraphics
 
-enum CompactDrawer: String, Equatable {
-  case tools
-  case inspector
-}
-
-/// Ephemeral window arrangement state. This is the Swift counterpart of
-/// `useWorkspaceLayout`; it never represents document content.
 final class WorkspaceLayoutState: ObservableObject {
-  @Published private(set) var toolPanelWidth: CGFloat = WorkspacePreferencesAdapter.toolPanelWidth()
   @Published private(set) var inspectorPanelWidth: CGFloat =
     WorkspacePreferencesAdapter.inspectorPanelWidth()
   @Published private(set) var toolPaletteVisible = WorkspacePreferencesAdapter.toolPaletteVisible()
-  @Published private(set) var compactDrawer: CompactDrawer?
+  @Published private(set) var overlayInspectorVisible = false
   @Published private(set) var windowLayoutMode: WindowLayoutMode = .wide
 
-  func setCompactDrawer(_ drawer: CompactDrawer?) {
-    compactDrawer = drawer
+  func setOverlayInspectorVisible(_ visible: Bool) {
+    overlayInspectorVisible = visible
   }
 
   func setWindowLayoutMode(_ mode: WindowLayoutMode) {
     windowLayoutMode = mode
-  }
-
-  func setToolPanelWidth(_ width: CGFloat) {
-    toolPanelWidth = width
-    WorkspacePreferencesAdapter.setToolPanelWidth(width)
   }
 
   func setToolPaletteVisible(_ visible: Bool) {
@@ -39,8 +26,7 @@ final class WorkspaceLayoutState: ObservableObject {
     WorkspacePreferencesAdapter.setInspectorPanelWidth(width)
   }
 
-  func resetStoredPanelWidths() {
-    toolPanelWidth = WorkspacePreferencesAdapter.toolPanelWidth()
+  func resetStoredLayout() {
     inspectorPanelWidth = WorkspacePreferencesAdapter.inspectorPanelWidth()
     toolPaletteVisible = WorkspacePreferencesAdapter.toolPaletteVisible()
   }

@@ -38,10 +38,6 @@ extension AppActionHandlerRouting {
     actions.document.cancelMovePreview()
   }
 
-  func setDetailedToolsVisible(_ visible: Bool) {
-    actions.workspace.setDetailedToolsVisible(visible)
-  }
-
   func handleConstraintTargetSelection(_ target: CanvasSelectionTarget?) {
     actions.constraints.handleConstraintTargetSelection(target)
   }

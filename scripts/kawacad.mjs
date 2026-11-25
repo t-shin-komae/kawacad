@@ -151,7 +151,7 @@ export function infoPlistContents({ release = false } = {}) {
 <key>CFBundleShortVersionString</key><string>${xmlEscape(productInfo.version)}</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>KawaCADBuildChannel</key><string>${release ? "release" : "development"}</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSMinimumSystemVersion</key><string>27.0</string>
 <key>NSHumanReadableCopyright</key><string>${xmlEscape(productInfo.copyright)}</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>

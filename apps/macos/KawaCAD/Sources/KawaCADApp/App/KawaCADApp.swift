@@ -65,9 +65,7 @@ final class KawaCADAppDelegate: NSObject, NSApplicationDelegate {
   }
 
   var activateApplication: () -> Void = {
-    NSRunningApplication.current.activate(options: [
-      .activateAllWindows, .activateIgnoringOtherApps,
-    ])
+    NSRunningApplication.current.activate(options: .activateAllWindows)
   }
 
   func applicationDidFinishLaunching(_ notification: Notification) {

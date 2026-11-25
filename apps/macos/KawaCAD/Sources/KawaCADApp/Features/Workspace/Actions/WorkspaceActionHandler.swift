@@ -77,10 +77,6 @@ extension WorkspaceActionHandler {
       visible ? AppStrings.tr("status.visible") : AppStrings.tr("status.hidden"))
   }
 
-  func setToolPanelWidth(_ width: CGFloat) {
-    workspaceLayout.setToolPanelWidth(width)
-  }
-
   func setToolPaletteVisible(_ visible: Bool) {
     workspaceLayout.setToolPaletteVisible(visible)
   }
@@ -89,39 +85,24 @@ extension WorkspaceActionHandler {
     workspaceLayout.setInspectorPanelWidth(width)
   }
 
-  func setDetailedToolsVisible(_ visible: Bool) {
-    workspacePreferences.setDetailedToolsVisible(visible)
-  }
-
-  func setToolGroupCollapsed(_ collapsed: Bool, groupID: String) {
-    workspacePreferences.setToolGroupCollapsed(collapsed, groupID: groupID)
-  }
-
-  func showCompactDrawer(_ drawer: CompactDrawer?) {
-    workspaceLayout.setCompactDrawer(
-      workspaceLayout.compactDrawer == drawer ? nil : drawer
-    )
+  func setInspectorVisibleInCurrentLayout(_ visible: Bool) {
+    if workspaceLayout.windowLayoutMode == .compact {
+      workspaceLayout.setOverlayInspectorVisible(visible)
+    } else {
+      setInspectorPanelVisible(visible)
+    }
   }
 
   func updateWindowLayoutMode(_ mode: WindowLayoutMode) {
-    guard workspaceLayout.windowLayoutMode != mode else {
-      return
-    }
-    let previousMode = workspaceLayout.windowLayoutMode
+    guard workspaceLayout.windowLayoutMode != mode else { return }
     workspaceLayout.setWindowLayoutMode(mode)
-    if mode == .compact || previousMode == .compact {
-      workspaceLayout.setCompactDrawer(nil)
-    }
+    workspaceLayout.setOverlayInspectorVisible(false)
   }
 
   func resetLayoutPreferences() {
-    workspacePreferences.resetStoredPreferences(
-      groupDefaults: Dictionary(
-        uniqueKeysWithValues: ToolPalette.allToolGroups.map { ($0.id, $0.defaultExpanded) }
-      )
-    )
-    workspaceLayout.resetStoredPanelWidths()
-    workspaceLayout.setCompactDrawer(nil)
+    workspacePreferences.resetStoredLayout()
+    workspaceLayout.resetStoredLayout()
+    workspaceLayout.setOverlayInspectorVisible(false)
     statusMessage = AppStrings.tr("status.layout_reset")
   }
 

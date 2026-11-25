@@ -90,12 +90,14 @@ struct OutputDialog: View {
               actions.cancel()
             }
             .buttonStyle(.bordered)
+            .keyboardShortcut(.cancelAction)
             .leatherControlHeight()
 
             Button(draft.confirmationTitle) {
               actions.confirm()
             }
             .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
             .leatherControlHeight()
             .disabled(state.disabledReason != nil)
           }

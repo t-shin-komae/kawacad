@@ -1,9 +1,5 @@
-import AppKit
+import SwiftUI
 
-/// Coordinates the AppKit text editor overlaid on the canvas.
-///
-/// The canvas supplies geometry and domain callbacks, while this object owns
-/// editor lifecycle, delegate events, and committing user input.
 struct CanvasInlineTextEditorContext {
   let freeTexts: [ProjectFreeText]
   let isOutputPreviewMode: Bool
@@ -14,108 +10,107 @@ struct CanvasInlineTextEditorContext {
   let requestHandled: (String) -> Void
 }
 
-final class CanvasInlineTextEditorController: NSObject, NSTextViewDelegate {
-  private var editor: NSTextView?
-  private(set) var editingID: String?
+final class CanvasInlineTextEditorController: ObservableObject {
+  struct Draft {
+    let id: String
+    var text: String
+    var frame: CGRect
+    let fontSize: CGFloat
+  }
+
+  @Published private(set) var draft: Draft?
+  var onEditingChanged: () -> Void = {}
   private var context: CanvasInlineTextEditorContext?
 
-  var isEditing: Bool { editor != nil }
+  var editingID: String? { draft?.id }
+  var isEditing: Bool { draft != nil }
 
-  func sync(context: CanvasInlineTextEditorContext, in hostView: NSView) {
+  func sync(context: CanvasInlineTextEditorContext) {
     self.context = context
     guard !context.isOutputPreviewMode,
       let requestedID = context.requestedFreeTextID,
       editingID != requestedID,
       let freeText = context.freeTexts.first(where: { $0.id == requestedID })
-    else {
-      return
-    }
-    beginEditing(freeText, context: context, in: hostView)
+    else { return }
+
+    beginEditing(freeText, context: context)
     context.requestHandled(requestedID)
   }
 
-  func reconcile(context: CanvasInlineTextEditorContext, in hostView: NSView) {
+  func reconcile(context: CanvasInlineTextEditorContext) {
     self.context = context
     guard let editingID else { return }
     if context.isOutputPreviewMode {
-      endEditing(commit: true, in: hostView)
+      endEditing(commit: true)
     } else if !context.freeTexts.contains(where: { $0.id == editingID }) {
-      endEditing(commit: false, in: hostView)
+      endEditing(commit: false)
     }
   }
 
-  func beginEditing(
-    _ freeText: ProjectFreeText,
-    context: CanvasInlineTextEditorContext,
-    in hostView: NSView
-  ) {
-    endEditing(commit: true, in: hostView)
+  func beginEditing(_ freeText: ProjectFreeText, context: CanvasInlineTextEditorContext) {
+    if editingID == freeText.id { return }
+    endEditing(commit: true)
     self.context = context
-
-    let editor = NSTextView(frame: context.editorFrame(freeText))
-    editor.string = freeText.content
-    editor.font = NSFont.systemFont(ofSize: context.fontSize(freeText))
-    editor.textColor = NSColor(LeatherColors.ink)
-    editor.backgroundColor = NSColor.textBackgroundColor.withAlphaComponent(0.94)
-    editor.drawsBackground = true
-    editor.isRichText = false
-    editor.isAutomaticQuoteSubstitutionEnabled = false
-    editor.isAutomaticDashSubstitutionEnabled = false
-    editor.allowsUndo = true
-    editor.delegate = self
-    editor.textContainerInset = NSSize(width: 4, height: 3)
-    editor.textContainer?.widthTracksTextView = true
-    editor.textContainer?.containerSize = NSSize(
-      width: editor.bounds.width - 8, height: .greatestFiniteMagnitude)
-    editor.minSize = NSSize(width: 80, height: editor.bounds.height)
-    editor.maxSize = NSSize(width: hostView.bounds.width, height: .greatestFiniteMagnitude)
-    editor.isHorizontallyResizable = false
-    editor.isVerticallyResizable = true
-    editor.autoresizingMask = []
-    editor.wantsLayer = true
-    editor.layer?.cornerRadius = 4
-    editor.layer?.borderColor = NSColor.systemBlue.withAlphaComponent(0.75).cgColor
-    editor.layer?.borderWidth = 1
-
-    editingID = freeText.id
-    self.editor = editor
-    hostView.addSubview(editor)
-    hostView.window?.makeFirstResponder(editor)
-    editor.selectAll(nil)
-    hostView.needsDisplay = true
+    draft = Draft(
+      id: freeText.id, text: freeText.content, frame: context.editorFrame(freeText),
+      fontSize: context.fontSize(freeText))
+    onEditingChanged()
   }
 
-  func endEditing(commit: Bool, in hostView: NSView) {
-    guard let editor, let editingID else { return }
-    let freeText = context?.freeTexts.first(where: { $0.id == editingID })
-    self.editor = nil
-    self.editingID = nil
-    editor.delegate = nil
-    editor.removeFromSuperview()
-    if commit, let freeText, editor.string != freeText.content {
-      _ = context?.updateFreeText(freeText.withContent(editor.string))
-    }
-    hostView.needsDisplay = true
+  func setText(_ text: String) {
+    guard var draft, let context,
+      let freeText = context.freeTexts.first(where: { $0.id == draft.id })
+    else { return }
+    draft.text = text
+    draft.frame = context.editorFrame(freeText.withContent(text))
+    self.draft = draft
   }
 
-  func textDidChange(_ notification: Notification) {
-    guard let editor = notification.object as? NSTextView,
-      editor == self.editor,
-      let editingID,
-      let context,
-      let freeText = context.freeTexts.first(where: { $0.id == editingID })
-    else {
-      return
+  func endEditing(commit: Bool) {
+    guard let draft else { return }
+    self.draft = nil
+    if commit, let context,
+      let freeText = context.freeTexts.first(where: { $0.id == draft.id }),
+      draft.text != freeText.content
+    {
+      _ = context.updateFreeText(freeText.withContent(draft.text))
     }
-    editor.frame = context.editorFrame(freeText.withContent(editor.string))
+    onEditingChanged()
   }
+}
 
-  func textDidEndEditing(_ notification: Notification) {
-    guard notification.object as? NSTextView == editor,
-      let hostView = editor?.superview
-    else {
-      return
+struct CanvasInlineTextEditor: View {
+  @ObservedObject var controller: CanvasInlineTextEditorController
+  @FocusState private var isFocused: Bool
+  @State private var selection: TextSelection?
+
+  var body: some View {
+    if let draft = controller.draft {
+      TextEditor(
+        text: Binding(get: { controller.draft?.text ?? "" }, set: controller.setText),
+        selection: $selection
+      )
+      .font(.system(size: draft.fontSize))
+      .textEditorStyle(.plain)
+      .padding(3)
+      .background(.background, in: .rect(cornerRadius: 5))
+      .overlay {
+        RoundedRectangle(cornerRadius: 5).strokeBorder(Color.accentColor)
+      }
+      .focused($isFocused)
+      .task(id: draft.id) {
+        isFocused = true
+        selection = TextSelection(range: draft.text.startIndex..<draft.text.endIndex)
+      }
+      .onChange(of: isFocused) { _, focused in
+        if !focused { controller.endEditing(commit: true) }
+      }
+      .onKeyPress(.escape) {
+        controller.endEditing(commit: false)
+        return .handled
+      }
+      .frame(width: draft.frame.width, height: draft.frame.height)
+      .position(x: draft.frame.midX, y: draft.frame.midY)
     }
-    endEditing(commit: true, in: hostView)
   }
 }

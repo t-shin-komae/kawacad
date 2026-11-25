@@ -35,26 +35,19 @@ struct WorkspaceViewPropsFactory {
   private var aggregatedConstraintStatus: ConstraintStatus { handler.aggregatedConstraintStatus }
   private var outputPreviewSummaryText: String? { handler.outputPreviewSummaryText }
   private var statusMessage: String { handler.statusMessage }
-  private func setToolPanelWidth(_ value: CGFloat) { handler.setToolPanelWidth(value) }
   private func setToolPaletteVisible(_ visible: Bool) { handler.setToolPaletteVisible(visible) }
   private func setInspectorPanelWidth(_ value: CGFloat) { handler.setInspectorPanelWidth(value) }
-  private func showCompactDrawer(_ drawer: CompactDrawer?) { handler.showCompactDrawer(drawer) }
   private func updateWindowLayoutMode(_ mode: WindowLayoutMode) {
     handler.updateWindowLayoutMode(mode)
   }
   private func setBottomWorkbenchVisible(_ visible: Bool) {
     handler.setBottomWorkbenchVisible(visible)
   }
-  private func setDetailedToolsVisible(_ visible: Bool) { handler.setDetailedToolsVisible(visible) }
-  private func setToolGroupCollapsed(_ collapsed: Bool, groupID: String) {
-    handler.setToolGroupCollapsed(collapsed, groupID: groupID)
-  }
   var workspaceViewState: WorkspaceViewState {
     WorkspaceViewState(
-      toolPanelWidth: workspaceLayout.toolPanelWidth,
       inspectorPanelWidth: workspaceLayout.inspectorPanelWidth,
       inspectorPanelVisible: workspacePreferences.inspectorPanelVisible,
-      compactDrawer: workspaceLayout.compactDrawer,
+      overlayInspectorVisible: workspaceLayout.overlayInspectorVisible,
       windowLayoutMode: workspaceLayout.windowLayoutMode,
       toolbarState: toolbarState,
       toolPaletteState: toolPaletteState,
@@ -62,6 +55,7 @@ struct WorkspaceViewPropsFactory {
       canvasInteractionInput: actions.canvas.canvasInteractionInput,
       constraintEntryHUDState: constraintEntryHUDState,
       canvasStatusBarState: canvasStatusBarState,
+      canvasCursorLocation: canvasPresentation.cursorCanvasPoint,
       bottomWorkbenchState: bottomWorkbenchState,
       inspectorPanelModel: InspectorFeatureModelFactory.make(
         actionHandlers: actions,
@@ -93,9 +87,7 @@ struct WorkspaceViewPropsFactory {
       outputRequestSheetActions: outputRequestSheetActions,
       documentSaveConfirmationActions: documentSaveConfirmationActions,
       recoveryChooserActions: recoveryChooserActions,
-      setToolPanelWidth: { [self] in setToolPanelWidth($0) },
       setInspectorPanelWidth: { [self] in setInspectorPanelWidth($0) },
-      showCompactDrawer: { [self] in showCompactDrawer($0) },
       updateWindowLayoutMode: { [self] in updateWindowLayoutMode($0) },
       dismissAlert: { [self] in documentPresentation.setAlertMessage(nil) },
       dismissOutputRequest: { [self] in outputPresentation.setRequestDraft(nil) },
@@ -126,28 +118,19 @@ struct WorkspaceViewPropsFactory {
       pointSnapEnabled: workspacePreferences.pointSnapEnabled,
       inspectorPanelVisible: workspacePreferences.inspectorPanelVisible,
       toolPaletteVisible: workspaceLayout.toolPaletteVisible,
-      compactDrawer: workspaceLayout.compactDrawer
+      overlayInspectorVisible: workspaceLayout.overlayInspectorVisible
     )
   }
 
   var toolbarActions: CADToolbarActions {
     let bindings = KawaCADUIBindings(handler: actions)
     return CADToolbarActions(
-      toggleToolPalette: { [self] mode in
-        if mode == .compact {
-          showCompactDrawer(.tools)
-        } else {
-          setToolPaletteVisible(!workspaceLayout.toolPaletteVisible)
-        }
-      },
-      toggleInspector: { [self] mode in
-        if mode == .compact {
-          showCompactDrawer(.inspector)
-        } else {
-          bindings.toolbar.setInspectorPanelVisible(
-            !workspacePreferences.inspectorPanelVisible
-          )
-        }
+      toggleToolPalette: { [self] in setToolPaletteVisible(!workspaceLayout.toolPaletteVisible) },
+      toggleInspector: { [self] in
+        let visible =
+          workspaceLayout.windowLayoutMode == .compact
+          ? workspaceLayout.overlayInspectorVisible : workspacePreferences.inspectorPanelVisible
+        handler.setInspectorVisibleInCurrentLayout(!visible)
       },
       setActiveLayer: bindings.toolbar.setActiveLayer,
       setViewMode: bindings.menu.setViewMode,
@@ -202,8 +185,6 @@ struct WorkspaceViewPropsFactory {
       selectedEntityCount: selectedEntities.count,
       activeRoundHoleKind: canvasPresentation.activeRoundHoleKind,
       activeRoundHoleDiameterMM: canvasPresentation.activeRoundHoleDiameterMM,
-      showsDetailedTools: workspacePreferences.detailedToolsVisible,
-      collapsedGroupIDs: workspacePreferences.collapsedToolGroupIDs
     )
   }
 
@@ -220,8 +201,6 @@ struct WorkspaceViewPropsFactory {
       setActiveRoundHoleDiameterInputValid: { [self] in
         actions.canvas.setActiveRoundHoleDiameterInputValid($0)
       },
-      setShowsDetailedTools: { [self] in setDetailedToolsVisible($0) },
-      setGroupCollapsed: { [self] in setToolGroupCollapsed($0, groupID: $1) }
     )
   }
 

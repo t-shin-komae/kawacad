@@ -176,19 +176,9 @@ extension WorkspaceActionHandler {
     set { workspacePreferences.setInspectorPanelVisible(newValue) }
   }
 
-  var detailedToolsVisible: Bool {
-    get { workspacePreferences.detailedToolsVisible }
-    set { workspacePreferences.setDetailedToolsVisible(newValue) }
-  }
-
   var bottomWorkbenchVisible: Bool {
     get { workspacePreferences.bottomWorkbenchVisible }
     set { workspacePreferences.setBottomWorkbenchVisible(newValue) }
-  }
-
-  var toolPanelWidth: CGFloat {
-    get { workspaceLayout.toolPanelWidth }
-    set { workspaceLayout.setToolPanelWidth(newValue) }
   }
 
   var inspectorPanelWidth: CGFloat {
@@ -196,10 +186,7 @@ extension WorkspaceActionHandler {
     set { workspaceLayout.setInspectorPanelWidth(newValue) }
   }
 
-  var compactDrawer: CompactDrawer? {
-    get { workspaceLayout.compactDrawer }
-    set { workspaceLayout.setCompactDrawer(newValue) }
-  }
+  var overlayInspectorVisible: Bool { workspaceLayout.overlayInspectorVisible }
 
   var windowLayoutMode: WindowLayoutMode {
     get { workspaceLayout.windowLayoutMode }

@@ -145,8 +145,8 @@ final class CanvasPresentationState: ObservableObject {
   }
 
   func setCursor(modelPoint: ModelPoint?, canvasPoint: CGPoint?) {
-    cursorModelPoint = modelPoint
-    cursorCanvasPoint = canvasPoint
+    if cursorModelPoint != modelPoint { cursorModelPoint = modelPoint }
+    if cursorCanvasPoint != canvasPoint { cursorCanvasPoint = canvasPoint }
   }
 
   func setDraftStartPoint(_ point: ModelPoint?) {

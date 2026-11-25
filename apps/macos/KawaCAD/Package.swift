@@ -10,7 +10,7 @@ let package = Package(
     name: "KawaCAD",
     defaultLocalization: "ja",
     platforms: [
-        .macOS(.v13)
+        .macOS("27.0")
     ],
     products: [
         .executable(name: "KawaCAD", targets: ["KawaCADApp"])
@@ -48,7 +48,7 @@ let package = Package(
             ],
             path: "Tests/KawaCADAppTests",
             exclude: includeLiveCoreTests ? [] : [
-                "LiveCoreConstraintIntegrationTests.swift"
+                "EditorLiveTests.swift"
             ]
         )
     ]

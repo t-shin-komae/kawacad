@@ -2,9 +2,7 @@ import AppKit
 import KawaCADOutput
 import SwiftUI
 
-/// Rendering responsibilities extracted from the input-oriented canvas view.
-/// The view still owns lifecycle and callbacks; this extension owns the
-/// projection of the current immutable canvas snapshot into AppKit drawing.
+/// Drawing commands shared by the Canvas render passes.
 extension LeatherCanvasView {
   func drawDraftPreview(in pageRect: CGRect) {
     guard let draftStartPoint else {
@@ -210,7 +208,7 @@ extension LeatherCanvasView {
     path.stroke()
 
     let candidateIDs = marqueeCandidateIDs(startPoint: startPoint, currentPoint: currentPoint)
-    let currentPageRect = pageRect(in: bounds)
+    let currentPageRect = pageRect(in: drawingBounds)
     for entity in visibleEntities where candidateIDs.contains(entity.id) {
       let entityRect = hitRect(for: entity, in: currentPageRect)
       drawMarqueeCandidateHighlight(around: entityRect, color: color)
@@ -272,7 +270,7 @@ extension LeatherCanvasView {
   }
 
   func drawDragBadge(_ label: String, near modelPoint: ModelPoint, duplicating: Bool) {
-    let pageRect = pageRect(in: bounds)
+    let pageRect = pageRect(in: drawingBounds)
     let point = canvasPoint(for: modelPoint, in: pageRect)
     let text = NSAttributedString(
       string: label,
@@ -302,18 +300,9 @@ extension LeatherCanvasView {
   }
 
   func drawEntities(in pageRect: CGRect) {
-    if shouldDrawEmptyState {
-      drawEmptyState(in: pageRect)
-      return
-    }
-
     for entity in visibleEntities {
       drawEntity(entity, in: pageRect)
     }
-  }
-
-  var shouldDrawEmptyState: Bool {
-    !isOutputPreviewMode && entities.isEmpty && freeTexts.isEmpty
   }
 
   func drawFreeTexts(in pageRect: CGRect) {
@@ -456,7 +445,7 @@ extension LeatherCanvasView {
       return
     }
 
-    let pageRects = outputPreviewPageRects(in: bounds)
+    let pageRects = outputPreviewPageRects(in: drawingBounds)
     let borderColor = NSColor.systemBlue.withAlphaComponent(0.78)
     let fillColor = NSColor.systemBlue.withAlphaComponent(0.045)
     let labelAttributes: [NSAttributedString.Key: Any] = [
@@ -935,36 +924,6 @@ extension LeatherCanvasView {
       path.fill()
       path.stroke()
     }
-  }
-
-  static func emptyStateGuideCenter(in visibleBounds: CGRect) -> CGPoint {
-    // Use the visible view rather than the zoomed/panned page rectangle so the
-    // first-use message remains reachable in every canvas viewport.
-    let preferredY = visibleBounds.minY + visibleBounds.height * 0.24
-    let lowerBound = visibleBounds.minY + min(44, visibleBounds.height / 2)
-    let upperBound = max(lowerBound, visibleBounds.maxY - min(12, visibleBounds.height / 2))
-    return CGPoint(
-      x: visibleBounds.midX,
-      y: min(max(preferredY, lowerBound), upperBound)
-    )
-  }
-
-  func drawEmptyState(in _: CGRect) {
-    let guideCenter = Self.emptyStateGuideCenter(in: bounds)
-
-    let titleAttributes: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: 14, weight: .semibold),
-      .foregroundColor: NSColor(calibratedRed: 0.090, green: 0.125, blue: 0.165, alpha: 1.0),
-    ]
-    let bodyAttributes: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: 11, weight: .regular),
-      .foregroundColor: NSColor(calibratedRed: 0.392, green: 0.439, blue: 0.490, alpha: 1.0),
-    ]
-
-    NSAttributedString(string: AppStrings.tr("canvas.empty.title"), attributes: titleAttributes)
-      .draw(at: CGPoint(x: guideCenter.x - 96, y: guideCenter.y + 14))
-    NSAttributedString(string: AppStrings.tr("canvas.empty.body"), attributes: bodyAttributes)
-      .draw(at: CGPoint(x: guideCenter.x - 132, y: guideCenter.y + 36))
   }
 
   func layerStyle(for layerID: String?, in pageRect: CGRect) -> CanvasLineStyle {
