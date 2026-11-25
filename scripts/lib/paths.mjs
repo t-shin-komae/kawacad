@@ -9,8 +9,6 @@ export const paths = {
   scriptsDirectory,
   appsDirectory: path.join(repositoryRoot, "apps"),
   macosPackage: path.join(repositoryRoot, "apps", "macos", "KawaCAD"),
-  tauriPackage: path.join(repositoryRoot, "apps", "tauri", "KawaCAD"),
-  tauriRustPackage: path.join(repositoryRoot, "apps", "tauri", "KawaCAD", "src-tauri"),
   coverageDirectory: path.join(repositoryRoot, "coverage"),
   distributionDirectory: path.join(repositoryRoot, "dist"),
   rustReleaseDirectory: path.join(repositoryRoot, "target", "release"),

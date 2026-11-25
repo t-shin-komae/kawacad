@@ -15,12 +15,6 @@ const stringLiteral = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/gu;
 const jsxTextNode = />([^<]*[ぁ-んァ-ヶ一-龯][^<]*)</gu;
 const sourceRoots = [
   {
-    directory: "apps/tauri/KawaCAD/src",
-    shouldScan(relativePath) {
-      return !relativePath.startsWith("localization/") && !relativePath.startsWith("test/");
-    },
-  },
-  {
     directory: "apps/macos/KawaCAD/Sources/KawaCADApp",
     shouldScan(relativePath) {
       return !relativePath.startsWith("Resources/");

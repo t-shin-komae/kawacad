@@ -9,9 +9,6 @@ import {
   copyDirectory,
   copyFile,
   ensureDirectory,
-  findExisting,
-  localBinary,
-  npmCommand,
   removeDirectory,
   runCommand,
 } from "./lib/command.mjs";
@@ -34,7 +31,7 @@ const prePushSwiftEnvironment = {
 
 export function parseArgs(argv) {
   const [commandName = "help", ...tokens] = argv;
-  const options = { command: commandName === "--help" || commandName === "-h" ? "help" : commandName, platform: currentPlatform(), variant: undefined, scope: "all", dryRun: false, fix: false, liveCore: false, e2e: false };
+  const options = { command: commandName === "--help" || commandName === "-h" ? "help" : commandName, platform: currentPlatform(), scope: "all", dryRun: false, fix: false, liveCore: false };
   if (commandName === "--help" || commandName === "-h") options.help = true;
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
@@ -42,8 +39,7 @@ export function parseArgs(argv) {
     else if (token === "--dry-run") options.dryRun = true;
     else if (token === "--fix") options.fix = true;
     else if (token === "--live-core") options.liveCore = true;
-    else if (token === "--e2e") options.e2e = true;
-    else if (token === "--platform" || token === "--variant" || token === "--scope") {
+    else if (token === "--platform" || token === "--scope") {
       const value = tokens[index + 1];
       if (!value || value.startsWith("--")) throw new Error(`${token} requires a value`);
       options[token.slice(2)] = value;
@@ -52,7 +48,6 @@ export function parseArgs(argv) {
       throw new Error(`Unknown option: ${token}`);
     }
   }
-  if (options.command === "release" && !options.variant) options.variant = options.platform === "macos" ? "all" : "tauri";
   return options;
 }
 
@@ -66,10 +61,6 @@ export function preCommitPlan({ fix = false, nodePlatform = process.platform } =
     if (fix) specs.push(command("swift", ["format", "format", "--recursive", "--in-place", swiftSourceDirectory, swiftTestDirectory], { cwd: paths.repositoryRoot }));
     specs.push(command("swift", ["format", "lint", "--recursive", "--strict", swiftSourceDirectory, swiftTestDirectory], { cwd: paths.repositoryRoot }));
   }
-  specs.push(
-    npmCommand(["run", fix ? "format" : "format:check"], { cwd: paths.tauriPackage }),
-    command(localBinary(paths.tauriPackage, "tsc"), ["--noEmit"], { cwd: paths.tauriPackage }),
-  );
   return specs;
 }
 
@@ -90,7 +81,7 @@ export function prePushPlan() {
   ];
 }
 
-export function testPlan(scope, { liveCore = false, e2e = false, nodePlatform = process.platform } = {}) {
+export function testPlan(scope, { liveCore = false, nodePlatform = process.platform } = {}) {
   const specs = [];
   if (scope === "core" || scope === "all") {
     specs.push(command("cargo", ["test", "-p", "kawacad-core", "-p", "kawacad-core-process", "-p", "kawacad-output-engine"], { cwd: paths.repositoryRoot }));
@@ -105,61 +96,28 @@ export function testPlan(scope, { liveCore = false, e2e = false, nodePlatform = 
       throw new Error("Swift tests require macOS");
     }
   }
-  if (scope === "tauri" || scope === "all") {
-    specs.push(
-      npmCommand(["test"], { cwd: paths.tauriPackage }),
-      command("cargo", ["test", "-p", "kawa-cad-tauri"], { cwd: paths.repositoryRoot }),
-    );
-    if (e2e) {
-      specs.push(command(localBinary(paths.tauriPackage, "playwright"), ["install", "chromium"], { cwd: paths.tauriPackage }));
-      specs.push(npmCommand(["run", "test:e2e"], { cwd: paths.tauriPackage }));
-    }
-  }
-  if (!["core", "swift", "tauri", "all"].includes(scope)) throw new Error(`Unknown test scope: ${scope}`);
+  if (!["core", "swift", "all"].includes(scope)) throw new Error(`Unknown test scope: ${scope}`);
   return specs;
 }
 
-export function releasePlan(platform, variant = platform === "macos" ? "all" : "tauri") {
+export function releasePlan(platform) {
   if (!supportedPlatforms.includes(platform)) throw new Error(`Unsupported release platform: ${platform}`);
-  if (platform === "macos") {
-    if (!["swift", "tauri", "all"].includes(variant)) throw new Error(`Unsupported macOS release variant: ${variant}`);
-    const specs = [];
-    if (variant === "swift" || variant === "all") {
-      specs.push(
-        command("cargo", ["build", "-p", "kawacad-core-process", "--release"], {
-          cwd: paths.repositoryRoot,
-          env: releaseEnvironment,
-        }),
-        command("node", ["scripts/generate-licenses.mjs"], { cwd: paths.repositoryRoot }),
-        command("swift", ["build", "--package-path", paths.macosPackage, "--configuration", "release"], {
-          cwd: paths.repositoryRoot,
-          env: releaseEnvironment,
-        }),
-      );
-    }
-    if (variant === "tauri" || variant === "all") {
-      specs.push(
-        npmCommand(["run", "tauri", "--", "build", "--bundles", "app", "--no-sign"], {
-          cwd: paths.tauriPackage,
-          env: releaseEnvironment,
-        }),
-      );
-    }
-    return specs;
-  }
-  if (variant !== "tauri") throw new Error(`${platform} release only supports the Tauri variant`);
   return [
-    npmCommand(["run", "tauri", "--", "build", "--no-bundle"], {
-      cwd: paths.tauriPackage,
+    command("cargo", ["build", "-p", "kawacad-core-process", "--release"], {
+      cwd: paths.repositoryRoot,
+      env: releaseEnvironment,
+    }),
+    command("node", ["scripts/generate-licenses.mjs"], { cwd: paths.repositoryRoot }),
+    command("swift", ["build", "--package-path", paths.macosPackage, "--configuration", "release"], {
+      cwd: paths.repositoryRoot,
       env: releaseEnvironment,
     }),
   ];
 }
 
-export function releaseArtifactPath(platform, variant) {
-  if (platform === "macos") return distributionPath("macos", variant, "KawaCAD.app");
-  const extension = platform === "windows" ? ".exe" : "";
-  return path.join(paths.distributionDirectory, platform, `KawaCAD${extension}`);
+export function releaseArtifactPath(platform) {
+  if (!supportedPlatforms.includes(platform)) throw new Error(`Unsupported release platform: ${platform}`);
+  return distributionPath("macos", "swift", "KawaCAD.app");
 }
 
 function executeSpecs(specs, { dryRun = false } = {}) {
@@ -219,33 +177,29 @@ function filesBelow(directory) {
   });
 }
 
-export function verifyMacAppArtifact(appPath, variant) {
+export function verifyMacAppArtifact(appPath) {
   const contents = path.join(appPath, "Contents");
   const plist = path.join(contents, "Info.plist");
-  if (plistValue(plist, "CFBundleName") !== productInfo.name) throw new Error(`${variant} app has an invalid product name`);
-  if (plistValue(plist, "CFBundleShortVersionString") !== productInfo.version) throw new Error(`${variant} app has an invalid marketing version`);
+  if (plistValue(plist, "CFBundleName") !== productInfo.name) throw new Error("Swift app has an invalid product name");
+  if (plistValue(plist, "CFBundleShortVersionString") !== productInfo.version) throw new Error("Swift app has an invalid marketing version");
 
   const iconName = plistValue(plist, "CFBundleIconFile");
   const iconPath = path.join(contents, "Resources", iconName.endsWith(".icns") ? iconName : `${iconName}.icns`);
   const icon = fs.readFileSync(iconPath);
-  if (icon.subarray(0, 4).toString("ascii") !== "icns" || icon.length < 100_000) throw new Error(`${variant} app icon is missing or invalid`);
+  if (icon.subarray(0, 4).toString("ascii") !== "icns" || icon.length < 100_000) throw new Error("Swift app icon is missing or invalid");
 
   const executable = path.join(contents, "MacOS", plistValue(plist, "CFBundleExecutable"));
-  assertExecutable(executable, `${variant} app executable`);
-  if (variant === "swift") {
+  assertExecutable(executable, "Swift app executable");
     if (plistValue(plist, "KawaCADBuildChannel") !== "release") throw new Error("Swift app is not marked as release");
     if (plistValue(plist, "NSHumanReadableCopyright") !== productInfo.copyright) throw new Error("Swift app has invalid copyright metadata");
     const notice = filesBelow(contents).find((item) => item.endsWith("ThirdPartyNotices.generated.md"));
     if (!notice) throw new Error("Swift app does not contain generated third-party notices");
     const text = fs.readFileSync(notice, "utf8");
-    if (!text.startsWith("# Third-party notices") || /Generated by scripts|^## .*tauri/imu.test(text)) throw new Error("Swift app contains invalid third-party notices");
-  } else if (!fs.readFileSync(executable).includes(Buffer.from("/ThirdPartyNotices.json"))) {
-    throw new Error("Tauri app does not embed its offline third-party notices");
-  }
+    if (!text.startsWith("# Third-party notices") || /Generated by scripts/imu.test(text)) throw new Error("Swift app contains invalid third-party notices");
 }
 
 function stageSwiftApp({ dryRun = false, env = {} } = {}) {
-  const destination = releaseArtifactPath("macos", "swift");
+  const destination = releaseArtifactPath("macos");
   const coreProcess = path.join(paths.rustReleaseDirectory, "kawacad-core-process");
   if (dryRun) {
     console.log(`[stage] Swift app -> ${destination}`);
@@ -272,52 +226,15 @@ function stageSwiftApp({ dryRun = false, env = {} } = {}) {
     release: env.KAWACAD_RELEASE === "1",
   });
   runCommand(command("plutil", ["-lint", path.join(destination, "Contents", "Info.plist")]), { cwd: paths.repositoryRoot });
-  verifyMacAppArtifact(destination, "swift");
-  console.log(`[artifact] ${destination}`);
-}
-
-function stageTauriMacApp({ dryRun = false } = {}) {
-  const destination = releaseArtifactPath("macos", "tauri");
-  if (dryRun) {
-    console.log(`[stage] Tauri macOS app -> ${destination}`);
-    return;
-  }
-  const source = findExisting([
-    path.join(paths.rustReleaseDirectory, "bundle", "macos", "KawaCAD.app"),
-    path.join(paths.tauriRustPackage, "target", "release", "bundle", "macos", "KawaCAD.app"),
-    path.join(paths.tauriPackage, "src-tauri", "target", "release", "bundle", "macos", "KawaCAD.app"),
-  ], "Tauri macOS app");
-  copyDirectory(source, destination);
-  verifyMacAppArtifact(destination, "tauri");
-  console.log(`[artifact] ${destination}`);
-}
-
-function stageTauriBinary(platform, { dryRun = false } = {}) {
-  const extension = platform === "windows" ? ".exe" : "";
-  const destination = releaseArtifactPath(platform, "tauri");
-  if (dryRun) {
-    console.log(`[stage] Tauri ${platform} binary -> ${destination}`);
-    return;
-  }
-  const source = findExisting([
-    path.join(paths.rustReleaseDirectory, `kawa-cad-tauri${extension}`),
-    path.join(paths.rustReleaseDirectory, `kawa_cad_tauri${extension}`),
-    path.join(paths.tauriRustPackage, "target", "release", `kawa-cad-tauri${extension}`),
-    path.join(paths.tauriRustPackage, "target", "release", `kawa_cad_tauri${extension}`),
-  ], `Tauri ${platform} binary`);
-  copyFile(source, destination);
-  if (platform !== "windows") fs.chmodSync(destination, 0o755);
+  verifyMacAppArtifact(destination);
   console.log(`[artifact] ${destination}`);
 }
 
 function runRelease(options) {
-  const { platform, variant, dryRun } = options;
+  const { platform, dryRun } = options;
   assertNative(platform, dryRun);
-  executeSpecs(releasePlan(platform, variant), { dryRun });
-  if (platform === "macos") {
-    if (variant === "swift" || variant === "all") stageSwiftApp({ dryRun, env: releaseEnvironment });
-    if (variant === "tauri" || variant === "all") stageTauriMacApp({ dryRun });
-  } else stageTauriBinary(platform, { dryRun });
+  executeSpecs(releasePlan(platform), { dryRun });
+  stageSwiftApp({ dryRun, env: releaseEnvironment });
 }
 
 function runTests(options) {
@@ -343,7 +260,7 @@ function runPrePush(options) {
 }
 
 function printHelp() {
-  console.log(`KawaCAD project automation\n\nUsage:\n  node scripts/kawacad.mjs <command> [options]\n\nCommands:\n  pre-commit                 Run formatters and lint checks\n  pre-push                   Verify the Swift application on macOS\n  test --scope <scope>      Run core, swift, tauri, or all tests\n  coverage --scope <scope>  Generate native coverage artifacts\n  release                   Build a native release artifact\n\nOptions:\n  --platform <macos|windows|linux>\n  --variant <swift|tauri|all>\n  --scope <core|swift|tauri|all>\n  --live-core               Include Swift tests using the real Core process\n  --e2e                     Include Tauri Playwright tests\n  --fix                     Apply formatters during pre-commit\n  --dry-run                 Print commands without running them\n  --help                    Show this help\n`);
+  console.log(`KawaCAD project automation\n\nUsage:\n  node scripts/kawacad.mjs <command> [options]\n\nCommands:\n  pre-commit                 Run formatters and lint checks\n  pre-push                   Verify the Swift application on macOS\n  test --scope <scope>      Run core, swift, or all tests\n  coverage --scope <scope>  Generate native coverage artifacts\n  release                   Build a native release artifact\n\nOptions:\n  --platform <macos>\n  --scope <core|swift|all>\n  --live-core               Include Swift tests using the real Core process\n  --fix                     Apply formatters during pre-commit\n  --dry-run                 Print commands without running them\n  --help                    Show this help\n`);
 }
 
 export async function main(argv = process.argv.slice(2)) {

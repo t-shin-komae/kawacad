@@ -22,38 +22,21 @@ import {
   reviewDirectory,
 } from "../ui-review.mjs";
 
-test("comparison screenshot arguments accept isolated source and output roots", () => {
-  const options = parseComparisonScreenshotArgs([
-    "--source-root",
-    "/tmp/source",
-    "--output-dir",
-    "/tmp/output",
-    "--variant",
-    "tauri",
-  ]);
+test("screenshot arguments accept isolated source and output roots", () => {
+  const options = parseComparisonScreenshotArgs(["--source-root", "/tmp/source", "--output-dir", "/tmp/output"]);
   assert.equal(options.sourceRoot, "/tmp/source");
   assert.equal(options.outputDirectory, "/tmp/output");
-  assert.equal(options.variant, "tauri");
 });
 
-test("comparison capture clears only screenshots for the selected variant", () => {
+test("screenshot capture clears old Swift images", () => {
   const root = mkdtempSync(join(tmpdir(), "kawacad-ui-capture-"));
   try {
     const screenshots = join(root, "screenshots");
     mkdirSync(screenshots, { recursive: true });
     writeFileSync(join(screenshots, "swift-removed.png"), "old");
-    writeFileSync(join(screenshots, "tauri-retained.jpg"), "old");
     writeFileSync(join(screenshots, "custom-component.png"), "keep");
-
-    clearComparisonScreenshots(root, "swift");
-
+    clearComparisonScreenshots(root);
     assert.equal(existsSync(join(screenshots, "swift-removed.png")), false);
-    assert.equal(existsSync(join(screenshots, "tauri-retained.jpg")), true);
-    assert.equal(existsSync(join(screenshots, "custom-component.png")), true);
-
-    clearComparisonScreenshots(root, "all");
-
-    assert.equal(existsSync(join(screenshots, "tauri-retained.jpg")), false);
     assert.equal(existsSync(join(screenshots, "custom-component.png")), true);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -70,7 +53,7 @@ test("recapture cleanup exposes a removed screenshot in the review", () => {
     writeFileSync(join(before, "swift-removed.png"), "same stale image");
     writeFileSync(join(after, "swift-removed.png"), "same stale image");
 
-    clearComparisonScreenshots(join(root, "after"), "swift");
+    clearComparisonScreenshots(join(root, "after"));
 
     assert.deepEqual(buildReviewEntries(root), [
       {
@@ -92,12 +75,9 @@ test("UI review arguments isolate captures by PR and side", () => {
     "123",
     "--side",
     "before",
-    "--variant",
-    "swift",
   ]);
   assert.equal(options.pr, "123");
   assert.equal(options.side, "before");
-  assert.equal(options.variant, "swift");
   assert.match(reviewDirectory(options.reviewRoot, options.pr), /pr-123$/u);
   assert.match(defaultReviewRoot(), /test-results[\\/]ui-reviews$/u);
 });

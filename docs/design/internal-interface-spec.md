@@ -2,7 +2,7 @@
 
 ## 1. 目的と正本
 
-本書は、Swift/macOS UI と Tauri/React UI が Rust Core と交わす境界について、責務、メッセージの意味、セッションの扱い、成功・失敗時の保証を定義する。UI 内部の状態管理、Core 内部のアルゴリズム、保存形式の詳細は扱わない。
+本書は、Swift/macOS UI が Rust Core と交わす境界について、責務、メッセージの意味、セッションの扱い、成功・失敗時の保証を定義する。UI 内部の状態管理、Core 内部のアルゴリズム、保存形式の詳細は扱わない。
 
 境界仕様の正本は、内容によって次のように分かれる。
 
@@ -45,7 +45,7 @@ Core はドキュメントの正本と意味を扱う。
 - 失敗した変更は、直前のドキュメント状態と Undo/Redo 履歴を変えない。
 - UI は Core の最後に確認できた状態を表示し、独自の永続状態を正本にしない。
 
-Swift/macOS UI と Tauri/React UI は同じ意味契約を利用する。Swift/macOS は macOS 13 以降のファイル、PDF、印刷 adapter を持つ。Tauri/React は Windows・Linux・macOS の編集、出力プレビュー、PDF 保存を扱い、Windows と CUPS/IPP 対応 Linux では直接印刷 adapter を持つ。
+Swift/macOS UI は macOS 13 以降のファイル、PDF、印刷 adapter を持つ。
 
 ```mermaid
 flowchart LR
@@ -59,7 +59,7 @@ flowchart LR
 
 ## 3. セッションとトランスポート
 
-Swift/macOS と Tauri/React は、Core へ渡す要求、Core から受け取る応答、エラー、原子性、Core の状態所有に関する意味契約を共有する。接続形態だけが異なり、Swift/macOS は `kawacad-core-process` を別プロセスとして起動する一方、Tauri/React は Tauri backend と同じプロセス内で `kawacad-core` を直接呼び出す。以下の 3.1 から 3.3 は Swift/macOS のプロセス接続について記述する。
+Swift/macOS は `kawacad-core-process` を別プロセスとして起動する。以下の 3.1 から 3.3 はプロセス接続について記述する。
 
 ### 3.1 プロセスの起動
 
@@ -102,9 +102,7 @@ UI による transport の違いは接続方法に限り、request、response、
 | UI | Core 接続 | OS 固有の境界 | 出力境界 |
 | --- | --- | --- | --- |
 | Swift/macOS | `kawacad-core-process` の標準入力/標準出力。1行1 JSON、1セッション1ドキュメント | Swift adapter がプロセス起動、ファイル選択、PDF 保存、macOS 印刷を担当 | Core の Output Document Model → Output Engine → Swift/macOS adapter |
-| Tauri/React | React から Tauri の `invoke` adapter を経由し、Tauri backend と同じプロセス内で `kawacad-core` を直接呼び出す | Tauri adapter がダイアログ、ウィンドウ、ローカルデータ、PDF 保存を担当 | Core の Output Document Model を出力プレビューへ渡し、同じモデルを Output Engine で PDF 化する。直接印刷は提供しない |
 
-Tauri/React は `kawacad-core-process` を起動せず、Tauri backend が Core のセッションを保持する。invoke 名や adapter 内部の transport は、この文書で定める Core の request/response 意味を変更しない。直接 Core 境界を使う場合も、React の feature が Core の内部型や永続状態を直接所有してはならない。
 
 ## 4. JSON 共通規則
 
@@ -151,7 +149,7 @@ request は次の envelope を持つ。現行 request はすべて object の `p
 | `writeKawaFile` | `{ "written": true }` | 現在ドキュメントを指定パスへ書き出す |
 | `buildOutputDocumentModel` | `BuildOutputDocumentModelResponse` | 出力用中間表現と警告を生成する |
 | `renderPdf` | `RenderPdfResponse` | 出力用中間表現を PDF byte 列へ変換する |
-| `renderPrint` | `PrintRenderData` | 出力用中間表現を Swift/macOS と Tauri/Windows の印刷用描画データへ変換する |
+| `renderPrint` | `PrintRenderData` | 出力用中間表現を Swift/macOS の印刷用描画データへ変換する |
 
 `loadDocument`、`previewCommand`、`applyCommand`、`undo`、`redo` の `viewMode` は省略時 `editDisplay` とする。`documentState` の `viewMode` は必須である。
 
@@ -309,22 +307,8 @@ Core は `buildOutputDocumentModel` で、A4、100% 実寸、指定向きと印�
 - グリッド、A4 基準表示、拘束マークは含めない。
 - 貼り合わせガイドとページ番号は保存図形ではなく出力時の補助要素である。
 
-PDF と直接印刷は同じ `OutputDocumentModel` 型を入力にする。PDF用と選択プリンタ用では印刷可能領域が異なるため、同じ中間表現の個体を共有する必要はない。`renderPdf` は `pdfHex` に PDF byte 列の16進表現を返す。`renderPrint` は各ページの寸法、回転、印刷可能領域、clip 領域、描画 command を返し、Swift/macOS と Tauri/Windows の OS adapter が同じ clip 領域で描画する。
+PDF と直接印刷は同じ `OutputDocumentModel` 型を入力にする。PDF用と選択プリンタ用では印刷可能領域が異なるため、同じ中間表現の個体を共有する必要はない。`renderPdf` は `pdfHex` に PDF byte 列の16進表現を返す。`renderPrint` は各ページの寸法、回転、印刷可能領域、clip 領域、描画 command を返し、Swift/macOS の OS adapter が同じ clip 領域で描画する。
 
-Tauri backend は `prepare_pdf_output` で PDF 用の印刷可能領域を使って中間表現と警告を返す。React は警告確認後、返された同一の中間表現を `save_prepared_pdf` へ渡す。backend は Output Engine で PDF byte 列を生成し、選択済みパスへ保存する。これらの invoke は Tauri 固有の adapter 境界であり、`kawacad-core-process` の request 一覧には含めない。
-
-Tauri の直接印刷には、次の invoke を置く。いずれも Tauri 固有の adapter 境界であり、Core の request 一覧には含めない。
-
-| invoke | 入力 | 出力 | 制約 |
-| --- | --- | --- | --- |
-| `direct_print_availability` | なし | 対応状態と理由 | Windows と CUPS/IPP を利用できる Linux 以外では直接印刷を利用不可とする。 |
-| `list_printers` | なし | 選択可能なプリンタ一覧 | 列挙中に CadSession をロックしない。 |
-| `inspect_printer` | プリンタ ID、出力設定 | 必須設定の可否、印刷可能領域、能力 fingerprint、理由 | A4、片面、N-up 無効、縮小なしを確認できない場合は印刷不可とする。 |
-| `prepare_direct_print` | プリンタ ID、出力設定、window 内で単調増加する generation | `preparedPrintId`、model、warnings、固定設定、印刷可能領域 | model、artifact、出力先、設定、fingerprint を immutable な準備済み印刷として関連付ける。古い generation の完了結果は保管しない。 |
-| `run_prepared_direct_print` | `preparedPrintId` | ジョブ受付または `stale` を含む失敗 | ID 以外の描画内容・印刷設定を受け取らず、単回使用とする。 |
-| `discard_prepared_direct_print` | `preparedPrintId` | なし | 設定変更または出力シート終了時に未使用artifactを破棄する。 |
-
-`prepare_direct_print` は、文書 snapshot と文書/出力設定 fingerprint を短時間だけ CadSession から取得してから、lock 外で model と artifact を生成する。保管時には作成元 Webview window ごとに最新 generation の1件だけを残し、遅延した古い generation は artifact を破棄して `superseded` とする。件数とartifact総量の固定上限を超える新規準備は `busy` とする。`run_prepared_direct_print` と `discard_prepared_direct_print` は作成元と同じ Webview window の ID だけを受け付ける。実行は、準備済み ID を原子的に使用済みにし、文書/出力設定とプリンタ能力を再確認する。期限切れ、使用済み、fingerprint の不一致は `stale` としてジョブを送信しない。プリンタ列挙、能力照会、Windows の GDI ジョブ、CUPS/IPP の検証・送信はすべて lock 外の worker で行う。
 
 ## 9. エラー
 

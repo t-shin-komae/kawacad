@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { nativePlatformCommand } from "./platform.mjs";
 
 export class CommandFailure extends Error {
   constructor(command, result) {
@@ -45,14 +44,6 @@ export function runCommand(spec, { dryRun = false, env = {}, cwd, capture = fals
   return result;
 }
 
-export function localBinary(directory, name) {
-  return path.join(directory, "node_modules", ".bin", nativePlatformCommand(name));
-}
-
-export function npmCommand(args, options = {}) {
-  return command(nativePlatformCommand("npm"), args, options);
-}
-
 export function ensureDirectory(directory) {
   fs.mkdirSync(directory, { recursive: true });
 }
@@ -77,10 +68,4 @@ export function assertExecutable(filePath, label = filePath) {
   if (process.platform !== "win32" && (fs.statSync(filePath).mode & 0o111) === 0) {
     throw new Error(`${label} is not executable: ${filePath}`);
   }
-}
-
-export function findExisting(candidates, label) {
-  const found = candidates.find((candidate) => fs.existsSync(candidate));
-  if (!found) throw new Error(`${label} was not found. Checked:\n${candidates.join("\n")}`);
-  return found;
 }

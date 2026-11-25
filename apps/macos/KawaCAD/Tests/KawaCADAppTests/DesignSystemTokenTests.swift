@@ -4,8 +4,8 @@ import Testing
 @testable import KawaCADApp
 
 struct DesignSystemTokenTests {
-  @Test("共通デザイントークンはTauri側の基準値と対応する")
-  func shared_metrics_match_cross_platform_values() {
+  @Test("デザイントークンは基準値を保つ")
+  func metrics_match_baseline_values() {
     #expect(LeatherDesignMetrics.Spacing.panel == 16)
     #expect(LeatherDesignMetrics.Radius.control == 6)
     #expect(LeatherDesignMetrics.Radius.card == 8)

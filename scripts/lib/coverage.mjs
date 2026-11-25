@@ -1,11 +1,13 @@
 import fs from "node:fs";
-import { command, npmCommand, runCommand, ensureDirectory, removeDirectory } from "./command.mjs";
+import { command, runCommand, ensureDirectory, removeDirectory } from "./command.mjs";
 import { coveragePath, paths } from "./paths.mjs";
 
-export const coverageScopes = ["core", "swift", "tauri"];
+export const coverageScopes = ["core", "swift"];
 
 export function coverageOutputDirectory(scope) {
-  return scope === "core" ? coveragePath("rust-core") : scope === "swift" ? coveragePath("swiftui") : coveragePath("tauri");
+  if (scope === "core") return coveragePath("rust-core");
+  if (scope === "swift") return coveragePath("swiftui");
+  throw new Error(`Unknown coverage scope: ${scope}`);
 }
 
 export function coveragePlan(scope, { liveCore = false } = {}) {
@@ -20,10 +22,6 @@ export function coveragePlan(scope, { liveCore = false } = {}) {
         command("swift", ["test", "--package-path", paths.macosPackage, "--enable-code-coverage", "--show-codecov-path"], {
           env: liveCore ? { LEATHER_ENABLE_LIVE_CORE_TESTS: "1" } : {},
         }),
-      ];
-    case "tauri":
-      return [
-        npmCommand(["run", "test:coverage", "--", `--coverage.reportsDirectory=${coveragePath("tauri")}`]),
       ];
     default:
       throw new Error(`Unknown coverage scope: ${scope}`);
@@ -45,11 +43,6 @@ export function runCoverage(scope, { dryRun = false, liveCore = false } = {}) {
   const cleanupSpecs = scope === "core" ? [command("cargo", ["llvm-cov", "clean", "--workspace"])] : [];
   if (dryRun) {
     [...cleanupSpecs, ...specs].forEach((spec) => console.log(`[dry-run] ${spec.program} ${spec.args.join(" ")}`));
-    return;
-  }
-
-  if (scope === "tauri") {
-    runCommand(specs[0], { cwd: paths.tauriPackage });
     return;
   }
 

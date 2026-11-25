@@ -54,15 +54,6 @@ package "別プロセス" as ProcessBoundary {
   component "kawacad-core-process\n1行1 JSON・要求の振り分け" as CoreProcess
 }
 
-package "Tauri/React アプリ" as TauriApp {
-  component "React UI\n表示・入力・操作中状態" as ReactUI
-  component "invoke adapter\n要求応答" as InvokeAdapter
-  component "Tauri backend\nCore セッション・OS 連携・直接印刷" as TauriBackend
-
-  ReactUI -down- InvokeAdapter
-  InvokeAdapter -down- TauriBackend
-}
-
 package "共通の OS 非依存 Rust" as Rust {
   component "kawacad-core\n図形 / 拘束 / 履歴 / 保存" as Core
   component "Output Document Model\nページ分割済みの共通出力表現" as OutputModel
@@ -75,30 +66,23 @@ package "共通の OS 非依存 Rust" as Rust {
 artifact ".kawa" as Kawa
 artifact "PDF" as PDF
 node "macOS 印刷" as MacPrinter
-node "Windows / Linux 印刷" as TauriPrinter
 
 User -down-> SwiftUI
-User -down-> ReactUI
 SwiftCoreAdapter <--> CoreProcess : 標準入出力 JSON
 CoreProcess <--> Core : コマンド / 状態
-TauriBackend <--> Core : 同一プロセス内で直接呼び出し
 Core <--> Kawa : 保存 / 読み込み
 Engine -down-> SwiftOSAdapter
 SwiftOSAdapter -down-> PDF
 SwiftOSAdapter -down-> MacPrinter
-TauriBackend -up-> Engine : PDF 生成
-TauriBackend -down-> PDF : 保存
-TauriBackend -down-> TauriPrinter : Windows / Linux 直接印刷
 @enduml
 ```
 
-図の `kawacad-core` は両アプリが利用する共通実装を表し、実行時に同じセッションを共有することを意味しない。Swift/macOS は `kawacad-core-process` を別プロセスとして起動する。Tauri/React は別プロセスを起動せず、Tauri backend が同じアプリプロセス内で `kawacad-core` を呼び出す。両経路で要求・応答データの意味契約を共有する。
+Swift/macOS は `kawacad-core-process` を別プロセスとして起動し、Rust Core を呼び出す。
 
 | 境界 | UI 側が決めること | 境界の先が決めること |
 | --- | --- | --- |
 | UI ↔ Core | 操作意図、表示方法、確定前状態 | 操作の成立可否、確定済み状態、履歴 |
 | Swift adapter ↔ Core process | プロセスのライフサイクル、要求送信、応答受信 | JSON メッセージの解釈と Core 呼び出し |
-| React UI ↔ Tauri backend | invoke の開始と応答の表示 | セッション保持、Core 呼び出し、OS 連携 |
 | Core ↔ `.kawa` | 保存・読み込みの意味 | JSON の検証可能な形状は Schema |
 | Core ↔ Output Engine | 出力対象、ページ、位置、警告 | PDF / 印刷用データへの描画 |
 | UI ↔ OS adapter | アプリ上の導線と判断 | ダイアログ、ウィンドウ、PDF 保存、端末内データなどの副作用 |
@@ -328,7 +312,7 @@ participant "ProjectDocument" as Doc
 @enduml
 ```
 
-`Core adapter` は共通の意味上の境界を表す。Swift/macOS では標準入出力で別プロセスへ要求し、Tauri/React では invoke を経由して同一プロセス内の Core を呼び出す。
+`Core adapter` は標準入出力で別プロセスへ要求する。
 
 ### 4.2 保存と読み込み
 
@@ -377,7 +361,7 @@ participant ".kawa" as File
 
 ### 4.3 PDF 出力・直接印刷
 
-Swift/macOS と Tauri/React は、Output Document Model から PDF を生成する。直接印刷は Swift/macOS と、Tauri/React の Windows・CUPS/IPP 対応 Linux に適用する。Tauri/macOS は直接印刷の対象外である。
+Swift/macOS は Output Document Model から PDF と直接印刷用の描画データを生成する。
 
 ```plantuml
 @startuml
@@ -402,7 +386,7 @@ participant "OS adapter" as OS
         UI-->User: はみ出し・境界またぎなどを表示
         User->UI: 続行または中止
     end
-    alt PDF（Swift/macOS / Tauri/React）
+    alt PDF
         UI->Engine: renderPdf(model)
         Engine-->UI: PDF データ
         UI->OS: 保存
@@ -498,18 +482,16 @@ top to bottom direction
 
 ## 7. 技術境界と UI 構成
 
-KawaCAD は、OS 依存の UI / adapter と OS 非依存の Rust Core を分離する。Swift/macOS と Tauri/React は同じ Core の意味と保存形式を利用し、表示・一時操作・OS 連携だけをそれぞれの環境で担う。
+KawaCAD は、macOS の UI / adapter と OS 非依存の Rust Core を分離する。
 
 | 領域 | 方針 |
 | --- | --- |
 | Swift/macOS | SwiftUI、AppKit、Core Graphics。macOS 13 以降の UI、ファイルダイアログ、PDF 保存、直接印刷を担当 |
-| Tauri/React | Tauri、React、TypeScript。Windows・Linux・macOS の編集 UI、出力プレビュー、PDF 保存を担当する。直接印刷は Windows と CUPS/IPP 対応 Linux だけで提供し、Tauri/macOS には導線を出さない |
 | Rust Core | 図形、拘束、派生要素、パラメータ、パーツ、履歴、保存、表示状態、出力中間表現を担当 |
 | `kawacad-core-process` | macOS UI と Core の標準入出力 JSON 境界を担当 |
-| Tauri adapter | React UI の invoke を受け、同じプロセス内の Core を直接呼び出す。直接印刷では、CadSession と分離した準備済み印刷を所有し、OS 固有処理を lock 外の worker へ委譲する。UI から OS や Core の内部実装を直接参照させない |
 | Output Engine | Core が確定した出力中間表現を PDF または印刷用描画データへ変換 |
 
-両 UI は feature-first の責務分割を採用する。macOS は `Features/<Feature>/<Layer>`、Tauri/React は `features/<feature>/<layer>` を基本とし、entry point、adapter、共有語彙、UI 文言の責務を別に保つ。UI は選択、ドラッグ中の候補、viewport、パネル表示などの一時状態を所有し、ドキュメントの確定状態は Core が所有する。
+macOS UI は `Features/<Feature>/<Layer>` を基本とし、entry point、adapter、共有語彙、UI 文言の責務を別に保つ。UI は選択、ドラッグ中の候補、viewport、パネル表示などの一時状態を所有し、ドキュメントの確定状態は Core が所有する。
 
 ## 8. 保存と主要フロー
 
@@ -542,7 +524,7 @@ sequenceDiagram
 
 ## 9. 検証境界
 
-Rust Core と Output Engine は OS 非依存の自動テストで、Swift/macOS と Tauri/React は UI、adapter、OS 連携、通常の境界で検証する。ここでの責務分担はテスト一覧を定義するものではなく、変更時に影響範囲を判断するための境界である。
+Rust Core と Output Engine は OS 非依存の自動テストで、Swift/macOS は UI、adapter、OS 連携、通常の境界で検証する。ここでの責務分担はテスト一覧を定義するものではなく、変更時に影響範囲を判断するための境界である。
 
 ## 10. 機能別設計への案内
 

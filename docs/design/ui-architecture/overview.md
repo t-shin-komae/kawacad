@@ -2,7 +2,7 @@
 
 ## 1. 目的
 
-本書は、Swift/macOS UI と Tauri/React UI に共通する責務分割、状態所有、adapter 境界を定義する。個別の画面構成、クラス名、関数名、ファイル一覧は扱わない。現行実装のコンポーネントを相互に探す場合は [`component-correspondence.md`](component-correspondence.md) を、共通の視覚基準を変更する場合は [`design-tokens.md`](design-tokens.md) を参照する。
+本書は、Swift/macOS UI の責務分割、状態所有、adapter 境界を定義する。個別の画面構成、クラス名、関数名、ファイル一覧は扱わない。共通の視覚基準を変更する場合は [`design-tokens.md`](design-tokens.md) を参照する。
 
 外部から観測できる振る舞いは `docs/spec/ui-ux-spec.md`、UI と Core が交換するデータの意味は `docs/design/internal-interface-spec.md` を正とする。UI 実装はこれらの正本を独自に複製しない。
 
@@ -54,7 +54,7 @@ PlatformAdapter --> Action : 結果
 
 ## 3. feature-first の境界
 
-両 UI は、フレームワークや言語の違いにかかわらず、次の論理境界を保つ。
+UI は、フレームワークや言語の違いにかかわらず、次の論理境界を保つ。
 
 | 境界 | 配置する責務 |
 | --- | --- |
@@ -114,14 +114,13 @@ UI は Core 応答を表示のために保持してよいが、図形、拘束�
 
 ### 5.1 Core 接続
 
-要求・応答データの意味は両 UI で共通とし、接続方法だけを adapter に閉じ込める。
+要求・応答データの扱いは adapter に閉じ込める。
 
 | UI | 接続方法 | adapter の責務 |
 | --- | --- | --- |
 | Swift/macOS | `kawacad-core-process` と標準入力・標準出力で通信する | プロセスの起動と終了、要求の直列化、応答と transport 失敗の処理 |
-| Tauri/React | React から invoke し、Tauri backend が同一プロセス内の `kawacad-core` を呼び出す | invoke の変換、Core セッション保持、応答と呼び出し失敗の処理 |
 
-feature はプロセス起動、標準入出力、Tauri invoke を直接扱わない。接続方法の違いを条件分岐として表示や feature action へ持ち込まず、共通の意味を持つ要求と結果だけを利用する。
+feature はプロセス起動や標準入出力を直接扱わず、adapter が返す結果を利用する。
 
 ### 5.2 OS と端末内データ
 
@@ -130,7 +129,6 @@ feature はプロセス起動、標準入出力、Tauri invoke を直接扱わ�
 - ファイル選択、ウィンドウ状態、アプリケーション情報
 - UI 設定、復旧スナップショット、ローカルライブラリの保存
 - Swift/macOS の PDF 保存と直接印刷
-- Tauri が提供するダイアログとローカルデータ操作
 
 adapter は UI の表示状態を所有しない。例えばダイアログの表示可否や警告確認中かどうかは feature が持ち、adapter はダイアログの実行結果や保存結果を返す。
 
@@ -140,7 +138,7 @@ adapter は UI の表示状態を所有しない。例えばダイアログの�
 - Core に送る前の入力補助と、Core による最終的な意味検証を区別する。
 - preview は確定状態と履歴を変更せず、確定要求の成功を予約しない。
 - Core 操作の失敗時は最後に確認できた表示用スナップショットを維持する。
-- OS API、プロセス通信、Tauri invoke、端末内保存は adapter の外へ漏らさない。
+- OS API、プロセス通信、端末内保存は adapter の外へ漏らさない。
 - 表示導出は副作用を持たず、同じ入力から同じ結果を返す。
 - `.kawa` と interface JSON の変更は、それぞれの仕様書と Schema を正本にする。
 - アクセシビリティ識別子と利用者向け文言は、表示実装へ散在させず共通の入口から利用する。
@@ -151,4 +149,3 @@ adapter は UI の表示状態を所有しない。例えばダイアログの�
 - [`docs/design/internal-interface-spec.md`](../internal-interface-spec.md)
 - [`docs/spec/ui-ux-spec.md`](../../spec/ui-ux-spec.md)
 - [`docs/design/interaction/selection-targets.md`](../interaction/selection-targets.md)
-- [`Swift / Tauri UI コンポーネント対応表`](component-correspondence.md)

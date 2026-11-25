@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Generate the notices shown by both desktop frontends.
+ * Generate the notices shown by the macOS application.
  *
  * The input is the resolved dependency graph, not the package manifests:
  * this keeps dev-only tools out of the shipped notice while retaining
@@ -11,7 +11,6 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
-  mkdirSync,
   readdirSync,
   readFileSync,
   writeFileSync,
@@ -20,13 +19,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const tauriDir = join(root, "apps/tauri/KawaCAD");
-const packageLockPath = join(tauriDir, "package-lock.json");
-const cargoManifestPath = join(tauriDir, "src-tauri/Cargo.toml");
 const swiftPackagePath = join(root, "apps/macos/KawaCAD/Package.swift");
 const swiftResolvedPath = join(root, "apps/macos/KawaCAD/Package.resolved");
 const swiftBuildPath = join(root, "apps/macos/KawaCAD/.build");
-const tauriOutputPath = join(tauriDir, "public/ThirdPartyNotices.json");
 const swiftOutputPath = join(
   root,
   "apps/macos/KawaCAD/Sources/KawaCADApp/Resources/ThirdPartyNotices.generated.md",
@@ -54,46 +49,12 @@ function licenseText(directory, expression) {
     .join("\n\n");
 }
 
-function nodePackages() {
-  const lock = JSON.parse(readFileSync(packageLockPath, "utf8"));
-  return Object.entries(lock.packages)
-    .filter(([path, item]) => path && item.dev !== true)
-    .map(([path, item]) => {
-      const directory = join(tauriDir, path);
-      const packageJsonPath = join(directory, "package.json");
-      const packageJson = existsSync(packageJsonPath)
-        ? JSON.parse(readFileSync(packageJsonPath, "utf8"))
-        : {};
-      return {
-        name: packageJson.name ?? path.slice(path.lastIndexOf("/") + 1),
-        version: packageJson.version ?? item.version ?? "unknown",
-        license: packageJson.license ?? item.license ?? "unknown",
-        source: item.resolved ?? `npm:${packageJson.name ?? path}`,
-        text: licenseText(directory, item.license),
-      };
-    });
-}
-
 function cargoMetadata() {
-  const metadata = JSON.parse(
-    execFileSync(
-      "cargo",
-      [
-        "metadata",
-        "--format-version",
-        "1",
-        "--locked",
-        "--manifest-path",
-        cargoManifestPath,
-      ],
-      {
-        cwd: root,
-        encoding: "utf8",
-        maxBuffer: 32 * 1024 * 1024,
-      },
-    ),
-  );
-  return metadata;
+  return JSON.parse(execFileSync("cargo", ["metadata", "--format-version", "1", "--locked"], {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  }));
 }
 
 function rustPackages(metadata, rootPackageName) {
@@ -178,20 +139,10 @@ function uniquePackages(packages) {
 
 export function generateLicenseNotices() {
   const metadata = cargoMetadata();
-  const tauriPackages = uniquePackages([
-    ...nodePackages(),
-    ...rustPackages(metadata, "kawa-cad-tauri"),
-  ]);
   const swiftPackagesForDisplay = uniquePackages([
     ...rustPackages(metadata, "kawacad-core-process"),
     ...swiftPackages(),
   ]);
-  mkdirSync(dirname(tauriOutputPath), { recursive: true });
-  writeFileSync(
-    tauriOutputPath,
-    `${JSON.stringify({ schemaVersion: 1, components: tauriPackages }, null, 2)}\n`,
-  );
-
   const swiftSource = `# Third-party notices\n\n${swiftPackagesForDisplay
     .map(
       (item) =>
@@ -201,9 +152,7 @@ export function generateLicenseNotices() {
   writeFileSync(swiftOutputPath, swiftSource);
 
   return {
-    tauriPackages,
     swiftPackages: swiftPackagesForDisplay,
-    tauriOutputPath,
     swiftOutputPath,
   };
 }
@@ -214,6 +163,6 @@ if (
 ) {
   const result = generateLicenseNotices();
   console.log(
-    `Generated ${result.tauriPackages.length} Tauri and ${result.swiftPackages.length} macOS third-party license entries.`,
+    `Generated ${result.swiftPackages.length} macOS third-party license entries.`,
   );
 }
