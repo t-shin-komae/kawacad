@@ -182,15 +182,7 @@ struct ToolPalette: View {
             }
           },
           font: .system(size: 12, weight: .medium),
-          onValidate: CommonFieldValidators.optionalDecimalSyntax,
-          onDraftValueChange: { text in
-            switch CommonFieldParsers.decimalValue(text) {
-            case .success(let value):
-              actions.setActiveRoundHoleDiameterInputValid(value > 0)
-            case .failure:
-              actions.setActiveRoundHoleDiameterInputValid(false)
-            }
-          }
+          onValidate: CommonFieldValidators.optionalDecimalSyntax
         )
       }
     }

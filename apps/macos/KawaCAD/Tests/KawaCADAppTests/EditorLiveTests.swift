@@ -163,6 +163,85 @@ struct EditorLiveTests {
     #expect(next.cadSession.documentURL == nil)
   }
 
+  @Test("狭い画面で拘束ツールを選ぶと、インスペクタの背後にあった線分を指定できる")
+  func compactInspectorReleasesCanvasForConstraintInput() throws {
+    let editor = makeEditor()
+    let originalVisibility = editor.workspacePreferences.inspectorPanelVisible
+    editor.workspacePreferences.setInspectorPanelVisible(true)
+    defer { editor.workspacePreferences.setInspectorPanelVisible(originalVisibility) }
+
+    let menu = editor.actions.uiBindings.menu
+    let target = ModelPoint(xMM: 65, yMM: 0)
+    menu.activateTool(.line)
+    editor.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 45, yMM: 0))
+    editor.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 85, yMM: 0))
+    menu.activateTool(.select)
+
+    let bounds = CGRect(x: 0, y: 0, width: 1024, height: 740)
+    let host = NSHostingView(rootView: MainWindowView().environmentObject(editor))
+    host.frame = bounds
+    let window = NSWindow(
+      contentRect: bounds, styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = host
+    defer { window.close() }
+    func layout() {
+      host.layoutSubtreeIfNeeded()
+      RunLoop.main.run(until: Date().addingTimeInterval(0.04))
+      host.layoutSubtreeIfNeeded()
+    }
+    layout()
+
+    let canvas = try #require(findCanvas(in: host))
+    let point = canvas.canvasPoint(for: target, in: canvas.pageRect(in: canvas.bounds))
+    let inWindow = canvas.convert(point, to: nil)
+    func hitView() -> NSView? {
+      host.hitTest(host.superview?.convert(inWindow, from: nil) ?? inWindow)
+    }
+    func clickThroughWindow() throws {
+      let receiver = try #require(hitView() as? LeatherCanvasView)
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = try #require(
+          NSEvent.mouseEvent(
+            with: type, location: inWindow, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        if type == .leftMouseDown {
+          receiver.mouseDown(with: event)
+        } else {
+          receiver.mouseUp(with: event)
+        }
+      }
+    }
+
+    try clickThroughWindow()
+    layout()
+    #expect(editor.workspaceLayout.overlayInspectorVisible)
+    #expect(!(hitView() is LeatherCanvasView))
+    menu.activateTool(.segmentLength)
+    layout()
+    #expect(!editor.workspaceLayout.overlayInspectorVisible)
+    try clickThroughWindow()
+    #expect(editor.canvasPresentation.pendingConstraintValueDraft != nil)
+    let input = workspace(editor).constraintEntryHUDActions
+    input.updateValueText("50")
+    input.commit()
+    #expect(editor.actions.document.constraints.contains { $0.valueMM == 50 })
+  }
+
+  @Test("直径の変更が拒否された後も確定済みの直径で丸穴を作図できる")
+  func rejectedRoundHoleDiameterDoesNotBlockPlacement() throws {
+    let editor = makeEditor()
+    let actions = workspace(editor).toolPaletteActions
+    #expect(actions.setActiveRoundHoleDiameter(8))
+    #expect(!actions.setActiveRoundHoleDiameter(0))
+    actions.activateTool(.roundHole)
+    try click(ModelPoint(xMM: 10, yMM: 10), in: editor)
+    let hole = try #require(editor.actions.document.roundHoles.first)
+    let geometry = editor.actions.document.entities.first { $0.id == hole.entityID }?.geometry
+    #expect(geometry == .circle(center: ModelPoint(xMM: 10, yMM: 10), radiusMM: 4))
+  }
+
   private func makeEditor(desktop: TestDesktop = TestDesktop()) -> AppCoordinator {
     AppCoordinator(desktopEnvironment: desktop)
   }

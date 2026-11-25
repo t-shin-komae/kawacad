@@ -60,7 +60,7 @@ enum CanvasVisualHierarchy {
 /// Rendering responsibilities extracted from the input-oriented canvas view.
 /// The view still owns lifecycle and callbacks; this extension owns the
 /// projection of the current immutable canvas snapshot into AppKit drawing.
-extension LeatherCanvasView {
+extension CanvasDrawing {
   func drawGrid(in rect: NSRect, pageRect: CGRect) {
     guard let context = NSGraphicsContext.current?.cgContext else {
       return

@@ -5,7 +5,7 @@ import SwiftUI
 /// Rendering responsibilities extracted from the input-oriented canvas view.
 /// The view still owns lifecycle and callbacks; this extension owns the
 /// projection of the current immutable canvas snapshot into AppKit drawing.
-extension LeatherCanvasView {
+extension CanvasDrawing {
   func drawMeasurementAnnotations(in pageRect: CGRect) {
     guard !isOutputPreviewMode else {
       return
@@ -96,19 +96,9 @@ extension LeatherCanvasView {
       )
     ).draw(in: pageRect)
   }
+}
 
-  typealias MeasurementLineLayout = CanvasAnnotationLayout.Line
-
-  struct MeasurementAnnotationHit {
-    let annotation: ProjectMeasurementAnnotation
-    let labelOnly: Bool
-  }
-
-  struct DimensionConstraintAnnotationHit {
-    let constraint: ProjectConstraint
-    let labelOnly: Bool
-  }
-
+extension CanvasGeometrySource {
   func dimensionConstraintDisplayAnnotation(for constraintID: String)
     -> ProjectDimensionConstraintAnnotation
   {
@@ -143,7 +133,7 @@ extension LeatherCanvasView {
     labelOffsetMM: ModelPoint,
     overallOffsetMM: ModelPoint,
     in pageRect: CGRect
-  ) -> MeasurementLineLayout? {
+  ) -> CanvasAnnotationLayout.Line? {
     CanvasAnnotationLayout.line(
       start: start,
       end: end,

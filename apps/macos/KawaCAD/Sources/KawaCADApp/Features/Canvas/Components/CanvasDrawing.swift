@@ -2,8 +2,28 @@ import AppKit
 import KawaCADOutput
 import SwiftUI
 
-/// Drawing commands shared by the Canvas render passes.
-extension LeatherCanvasView {
+struct CanvasDrawing: CanvasGeometrySource, CanvasRenderPassDrawing {
+  let renderInput: LeatherCanvasRenderInput
+  let viewportBounds: CGRect
+  let interaction: CanvasInteractionSnapshot
+  let editingFreeTextID: String?
+  let isSettingPartOrigin: Bool
+
+  func interactionSnapshot() -> CanvasInteractionSnapshot { interaction }
+
+  func draw() {
+    CanvasRenderer().draw(
+      plan: CanvasRenderPlan(gridVisible: gridVisible, outputPreview: isOutputPreviewMode),
+      pageRect: pageRect(in: viewportBounds),
+      dirtyRect: viewportBounds,
+      canvasBounds: viewportBounds,
+      on: self
+    )
+  }
+}
+
+/// Drawing commands for the Canvas render passes.
+extension CanvasDrawing {
   func drawDraftPreview(in pageRect: CGRect) {
     guard let draftStartPoint else {
       return
@@ -208,7 +228,7 @@ extension LeatherCanvasView {
     path.stroke()
 
     let candidateIDs = marqueeCandidateIDs(startPoint: startPoint, currentPoint: currentPoint)
-    let currentPageRect = pageRect(in: drawingBounds)
+    let currentPageRect = pageRect(in: viewportBounds)
     for entity in visibleEntities where candidateIDs.contains(entity.id) {
       let entityRect = hitRect(for: entity, in: currentPageRect)
       drawMarqueeCandidateHighlight(around: entityRect, color: color)
@@ -270,7 +290,7 @@ extension LeatherCanvasView {
   }
 
   func drawDragBadge(_ label: String, near modelPoint: ModelPoint, duplicating: Bool) {
-    let pageRect = pageRect(in: drawingBounds)
+    let pageRect = pageRect(in: viewportBounds)
     let point = canvasPoint(for: modelPoint, in: pageRect)
     let text = NSAttributedString(
       string: label,
@@ -310,7 +330,7 @@ extension LeatherCanvasView {
       return
     }
     for freeText in freeTexts {
-      if freeText.id == inlineFreeTextEditor.editingID {
+      if freeText.id == editingFreeTextID {
         continue
       }
       let displayFreeText = displayFreeText(freeText)
@@ -348,28 +368,6 @@ extension LeatherCanvasView {
       let path = NSBezierPath(ovalIn: rect.insetBy(dx: 2, dy: 2))
       path.lineWidth = selected ? 2 : 1.4
       path.stroke()
-    }
-  }
-
-  func stitchStartPointPosition(_ stitchStartPoint: ProjectStitchStartPoint) -> ModelPoint? {
-    canvasProjection.stitchStartPoints.first {
-      $0.id == stitchStartPoint.id && $0.visible
-    }?.positionMM
-  }
-
-  func stitchStartPoint(at point: CGPoint, in pageRect: CGRect) -> ProjectStitchStartPoint? {
-    stitchStartPoints.reversed().first { stitchStartPoint in
-      guard let position = stitchStartPointPosition(stitchStartPoint) else {
-        return false
-      }
-      let canvasPoint = canvasPoint(for: position, in: pageRect)
-      let tolerance = CanvasMetrics.stitchStartPointHitTolerancePx
-      return CGRect(
-        x: canvasPoint.x - tolerance,
-        y: canvasPoint.y - tolerance,
-        width: tolerance * 2,
-        height: tolerance * 2
-      ).contains(point)
     }
   }
 
@@ -445,7 +443,7 @@ extension LeatherCanvasView {
       return
     }
 
-    let pageRects = outputPreviewPageRects(in: drawingBounds)
+    let pageRects = outputPreviewPageRects(in: viewportBounds)
     let borderColor = NSColor.systemBlue.withAlphaComponent(0.78)
     let fillColor = NSColor.systemBlue.withAlphaComponent(0.045)
     let labelAttributes: [NSAttributedString.Key: Any] = [
@@ -994,5 +992,174 @@ extension LeatherCanvasView {
     )
     apply(style: style, to: path)
     path.stroke()
+  }
+}
+
+extension CanvasDrawing {
+  func outputPreviewPageRects(in rect: CGRect) -> [CGRect] {
+    guard isOutputPreviewMode,
+      let outputPreviewModel
+    else {
+      return []
+    }
+    let pageRect = pageRect(in: rect)
+    let coordinateSpace = coordinateSpace(in: pageRect)
+    return outputPreviewModel.pages.map { page in
+      let pageCenter = ModelPoint(
+        xMM: Double(page.gridColumn) * page.widthMm,
+        yMM: Double(page.gridRow) * page.heightMm
+      )
+      let topLeft = coordinateSpace.canvasPoint(
+        for: ModelPoint(
+          xMM: pageCenter.xMM - page.widthMm / 2.0,
+          yMM: pageCenter.yMM + page.heightMm / 2.0
+        ))
+      return CGRect(
+        x: topLeft.x,
+        y: topLeft.y,
+        width: page.widthMm * coordinateSpace.scale,
+        height: page.heightMm * coordinateSpace.scale
+      )
+    }
+  }
+
+  func drawSelectedPartOrigin(in pageRect: CGRect) {
+    guard !isOutputPreviewMode, let selectedPartOrigin else { return }
+    let point = coordinateSpace(in: pageRect).canvasPoint(for: selectedPartOrigin)
+    let radius =
+      isSettingPartOrigin
+      ? CanvasVisualHierarchy.originRadius
+      : CanvasVisualHierarchy.originRadius - 2
+    let marker = NSBezierPath(
+      ovalIn: CGRect(
+        x: point.x - radius,
+        y: point.y - radius,
+        width: radius * 2,
+        height: radius * 2
+      ))
+    CanvasVisualHierarchy.originFill.setFill()
+    marker.fill()
+    CanvasVisualHierarchy.originStroke.setStroke()
+    marker.lineWidth = CanvasVisualHierarchy.originLineWidth
+    marker.stroke()
+    let path = NSBezierPath()
+    path.move(to: CGPoint(x: point.x - radius, y: point.y))
+    path.line(to: CGPoint(x: point.x + radius, y: point.y))
+    path.move(to: CGPoint(x: point.x, y: point.y - radius))
+    path.line(to: CGPoint(x: point.x, y: point.y + radius))
+    path.lineWidth =
+      isSettingPartOrigin
+      ? CanvasVisualHierarchy.originLineWidth + 1
+      : CanvasVisualHierarchy.originLineWidth
+    CanvasVisualHierarchy.originStroke.setStroke()
+    path.stroke()
+
+    let ring = NSBezierPath(
+      ovalIn: CGRect(
+        x: point.x - radius / 2,
+        y: point.y - radius / 2,
+        width: radius,
+        height: radius
+      ))
+    CanvasVisualHierarchy.originStroke.setStroke()
+    ring.lineWidth = CanvasVisualHierarchy.originLineWidth
+    ring.stroke()
+  }
+
+  func drawCanvasBackground(dirtyRect: CGRect, canvasBounds: CGRect) {
+    LeatherColors.canvasBackground.setFill()
+    dirtyRect.fill()
+    drawA4Page(in: canvasBounds)
+  }
+
+  func displayFreeText(_ freeText: ProjectFreeText) -> ProjectFreeText {
+    guard let dragState = interactionSnapshot().freeTextDragState,
+      dragState.freeTextID == freeText.id
+    else {
+      return freeText
+    }
+    let delta = CanvasInteractionState.delta(from: dragState.startPoint, to: dragState.currentPoint)
+    return freeText.withPosition(freeText.positionMM.translatedBy(dxMM: delta.xMM, dyMM: delta.yMM))
+  }
+
+  func drawSnapIndicator(in pageRect: CGRect) {
+    if let snapSuppressionPoint = interactionSnapshot().snapSuppressionPoint,
+      gridSnapEnabled || pointSnapEnabled
+    {
+      drawSnapSuppressionBadge(at: snapSuppressionPoint, in: pageRect)
+      return
+    }
+    guard let snapIndicatorPoint = interactionSnapshot().snapIndicatorPoint,
+      gridSnapEnabled || pointSnapEnabled
+    else {
+      return
+    }
+    let point = canvasPoint(for: snapIndicatorPoint, in: pageRect)
+    CanvasVisualHierarchy.snapStroke.setStroke()
+    let path = NSBezierPath()
+    path.move(to: CGPoint(x: point.x - CanvasVisualHierarchy.snapCrossSize, y: point.y))
+    path.line(to: CGPoint(x: point.x + CanvasVisualHierarchy.snapCrossSize, y: point.y))
+    path.move(to: CGPoint(x: point.x, y: point.y - CanvasVisualHierarchy.snapCrossSize))
+    path.line(to: CGPoint(x: point.x, y: point.y + CanvasVisualHierarchy.snapCrossSize))
+    path.lineWidth = CanvasVisualHierarchy.snapLineWidth
+    path.stroke()
+    let ring = NSBezierPath(
+      ovalIn: CGRect(
+        x: point.x - CanvasVisualHierarchy.snapRingRadius,
+        y: point.y - CanvasVisualHierarchy.snapRingRadius,
+        width: CanvasVisualHierarchy.snapRingRadius * 2,
+        height: CanvasVisualHierarchy.snapRingRadius * 2
+      ))
+    ring.lineWidth = CanvasVisualHierarchy.snapLineWidth
+    ring.stroke()
+  }
+
+  func drawSnapSuppressionBadge(at modelPoint: ModelPoint, in pageRect: CGRect) {
+    let point = canvasPoint(for: modelPoint, in: pageRect)
+    let text = NSAttributedString(
+      string: "SNAP OFF",
+      attributes: [
+        .font: NSFont.monospacedSystemFont(ofSize: 9, weight: .bold),
+        .foregroundColor: NSColor(calibratedRed: 0.984, green: 0.961, blue: 0.894, alpha: 1.0),
+      ]
+    )
+    let size = text.size()
+    let rect = CGRect(
+      x: point.x + 10,
+      y: point.y + 10,
+      width: size.width + 12,
+      height: size.height + 7
+    )
+    NSColor(calibratedRed: 0.290, green: 0.322, blue: 0.365, alpha: 0.88).setFill()
+    NSColor(calibratedRed: 0.984, green: 0.961, blue: 0.894, alpha: 0.92).setStroke()
+    let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)
+    path.lineWidth = 1.0
+    path.fill()
+    path.stroke()
+    text.draw(at: CGPoint(x: rect.minX + 6, y: rect.minY + 3))
+  }
+}
+
+extension CanvasGeometrySource {
+  func stitchStartPointPosition(_ stitchStartPoint: ProjectStitchStartPoint) -> ModelPoint? {
+    canvasProjection.stitchStartPoints.first {
+      $0.id == stitchStartPoint.id && $0.visible
+    }?.positionMM
+  }
+
+  func stitchStartPoint(at point: CGPoint, in pageRect: CGRect) -> ProjectStitchStartPoint? {
+    stitchStartPoints.reversed().first { stitchStartPoint in
+      guard let position = stitchStartPointPosition(stitchStartPoint) else {
+        return false
+      }
+      let canvasPoint = canvasPoint(for: position, in: pageRect)
+      let tolerance = CanvasMetrics.stitchStartPointHitTolerancePx
+      return CGRect(
+        x: canvasPoint.x - tolerance,
+        y: canvasPoint.y - tolerance,
+        width: tolerance * 2,
+        height: tolerance * 2
+      ).contains(point)
+    }
   }
 }

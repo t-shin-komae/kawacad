@@ -128,7 +128,13 @@ struct LeatherCanvasEditingActions {
   let duplicateSelection: () -> Void
 }
 
-extension LeatherCanvasView {
+protocol CanvasGeometrySource {
+  var renderInput: LeatherCanvasRenderInput { get }
+  var viewportBounds: CGRect { get }
+  func interactionSnapshot() -> CanvasInteractionSnapshot
+}
+
+extension CanvasGeometrySource {
   var entities: [CanvasEntity] { renderInput.document.entities }
   var canvasProjection: LeatherCanvasProjection { renderInput.document.canvasProjection }
   var documentConstraints: [ProjectConstraint] { renderInput.document.constraints }
@@ -170,8 +176,6 @@ extension LeatherCanvasView {
   var highlightedPartStitchStartPointIDs: Set<String> {
     renderInput.selection.highlightedPartStitchStartPointIDs
   }
-  var isSettingPartOrigin: Bool { interactionInput.isSettingPartOrigin }
-  var freeTextInlineEditRequestID: String? { interactionInput.freeTextInlineEditRequestID }
   var hoveredConstraintID: String? { renderInput.selection.hoveredConstraintID }
   var pendingConstraintTargets: [CanvasSelectionTarget] {
     renderInput.selection.pendingConstraintTargets
@@ -192,4 +196,9 @@ extension LeatherCanvasView {
   var outputPreviewModel: OutputDocumentModel? { renderInput.viewport.outputPreviewModel }
   var zoomScale: Double { renderInput.viewport.zoomScale }
   var panOffset: CGSize { renderInput.viewport.panOffset }
+}
+
+extension LeatherCanvasView {
+  var isSettingPartOrigin: Bool { interactionInput.isSettingPartOrigin }
+  var freeTextInlineEditRequestID: String? { interactionInput.freeTextInlineEditRequestID }
 }

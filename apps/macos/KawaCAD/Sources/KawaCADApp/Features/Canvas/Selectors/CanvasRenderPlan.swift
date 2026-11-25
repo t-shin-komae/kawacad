@@ -22,7 +22,7 @@ enum CanvasRenderPass: Equatable {
   case snapIndicator
 }
 
-/// Purely describes the draw order. AppKit drawing remains an execution detail of the view.
+/// Describes the draw order independently of the drawing primitives.
 struct CanvasRenderPlan: Equatable {
   let passes: [CanvasRenderPass]
 
@@ -60,11 +60,8 @@ struct CanvasRenderPlan: Equatable {
   }
 }
 
-/// Drawing surface consumed by `CanvasRenderer`.
-///
-/// The AppKit view implements these primitives, while ordering and mode-specific
-/// pass selection remain independently testable here.
-protocol CanvasRenderPassDrawing: AnyObject {
+/// Drawing primitives used by `CanvasRenderer`.
+protocol CanvasRenderPassDrawing {
   func drawCanvasBackground(dirtyRect: CGRect, canvasBounds: CGRect)
   func drawGrid(in canvasBounds: CGRect, pageRect: CGRect)
   func drawCoordinateReference(in pageRect: CGRect)

@@ -42,10 +42,6 @@ extension CanvasActionHandler {
     set { canvasPresentation.setActiveRoundHole(diameterMM: newValue) }
   }
 
-  func setActiveRoundHoleDiameterInputValid(_ valid: Bool) {
-    canvasPresentation.setActiveRoundHoleDiameterInputValid(valid)
-  }
-
   var pendingConstraintTargets: [CanvasSelectionTarget] {
     get { canvasPresentation.pendingConstraintTargets }
     set { canvasPresentation.setPendingConstraintTargets(newValue) }

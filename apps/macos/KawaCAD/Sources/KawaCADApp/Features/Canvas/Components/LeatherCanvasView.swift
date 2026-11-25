@@ -22,14 +22,14 @@ struct FreeTextDragState {
   var currentPoint: ModelPoint
 }
 
-final class LeatherCanvasView: NSView {
+final class LeatherCanvasView: NSView, CanvasGeometrySource {
   private(set) var renderInput: LeatherCanvasRenderInput
   private(set) var interactionInput: LeatherCanvasInteractionInput
   var commandExecutor: CanvasInteractionCommandExecutor
   var interactionController = CanvasInteractionController()
   var trackingArea: NSTrackingArea?
   var onDrawingInvalidated: (() -> Void)?
-  private(set) var drawingBounds: CGRect = .zero
+  var viewportBounds: CGRect { bounds }
   let inlineFreeTextEditor = CanvasInlineTextEditorController()
   private var pointerInsideCanvas = false
   private var hasCursorTarget = false
@@ -241,49 +241,8 @@ final class LeatherCanvasView: NSView {
     trackingArea = area
   }
 
-  func drawCanvas(in canvasBounds: CGRect, renderInput: LeatherCanvasRenderInput) {
-    let previousInput = self.renderInput
-    self.renderInput = renderInput
-    defer { self.renderInput = previousInput }
-    drawingBounds = canvasBounds
-    CanvasRenderer().draw(
-      plan: CanvasRenderPlan(gridVisible: gridVisible, outputPreview: isOutputPreviewMode),
-      pageRect: pageRect(in: canvasBounds),
-      dirtyRect: canvasBounds,
-      canvasBounds: canvasBounds,
-      on: self
-    )
-  }
-
   func invalidateDrawing() {
     onDrawingInvalidated?()
-  }
-
-  func outputPreviewPageRects(in rect: CGRect) -> [CGRect] {
-    guard isOutputPreviewMode,
-      let outputPreviewModel
-    else {
-      return []
-    }
-    let pageRect = pageRect(in: rect)
-    let coordinateSpace = coordinateSpace(in: pageRect)
-    return outputPreviewModel.pages.map { page in
-      let pageCenter = ModelPoint(
-        xMM: Double(page.gridColumn) * page.widthMm,
-        yMM: Double(page.gridRow) * page.heightMm
-      )
-      let topLeft = coordinateSpace.canvasPoint(
-        for: ModelPoint(
-          xMM: pageCenter.xMM - page.widthMm / 2.0,
-          yMM: pageCenter.yMM + page.heightMm / 2.0
-        ))
-      return CGRect(
-        x: topLeft.x,
-        y: topLeft.y,
-        width: page.widthMm * coordinateSpace.scale,
-        height: page.heightMm * coordinateSpace.scale
-      )
-    }
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -291,7 +250,7 @@ final class LeatherCanvasView: NSView {
       return
     }
     if inlineFreeTextEditor.isEditing, event.clickCount < 2 {
-      inlineFreeTextEditor.endEditing(commit: true)
+      guard inlineFreeTextEditor.endEditing(commit: true) else { return }
     }
     window?.makeFirstResponder(self)
     let pointerInput = CanvasInteraction.pointerInput(for: event, in: self)
@@ -388,49 +347,6 @@ final class LeatherCanvasView: NSView {
       selectedEntityIDs: selectedEntityIDs,
       selectedConstraintID: selectedConstraintID
     )
-  }
-
-  func drawSelectedPartOrigin(in pageRect: CGRect) {
-    guard !isOutputPreviewMode, let selectedPartOrigin else { return }
-    let point = coordinateSpace(in: pageRect).canvasPoint(for: selectedPartOrigin)
-    let radius =
-      isSettingPartOrigin
-      ? CanvasVisualHierarchy.originRadius
-      : CanvasVisualHierarchy.originRadius - 2
-    let marker = NSBezierPath(
-      ovalIn: CGRect(
-        x: point.x - radius,
-        y: point.y - radius,
-        width: radius * 2,
-        height: radius * 2
-      ))
-    CanvasVisualHierarchy.originFill.setFill()
-    marker.fill()
-    CanvasVisualHierarchy.originStroke.setStroke()
-    marker.lineWidth = CanvasVisualHierarchy.originLineWidth
-    marker.stroke()
-    let path = NSBezierPath()
-    path.move(to: CGPoint(x: point.x - radius, y: point.y))
-    path.line(to: CGPoint(x: point.x + radius, y: point.y))
-    path.move(to: CGPoint(x: point.x, y: point.y - radius))
-    path.line(to: CGPoint(x: point.x, y: point.y + radius))
-    path.lineWidth =
-      isSettingPartOrigin
-      ? CanvasVisualHierarchy.originLineWidth + 1
-      : CanvasVisualHierarchy.originLineWidth
-    CanvasVisualHierarchy.originStroke.setStroke()
-    path.stroke()
-
-    let ring = NSBezierPath(
-      ovalIn: CGRect(
-        x: point.x - radius / 2,
-        y: point.y - radius / 2,
-        width: radius,
-        height: radius
-      ))
-    CanvasVisualHierarchy.originStroke.setStroke()
-    ring.lineWidth = CanvasVisualHierarchy.originLineWidth
-    ring.stroke()
   }
 
   override func mouseDragged(with event: NSEvent) {
@@ -994,14 +910,6 @@ final class LeatherCanvasView: NSView {
     updateCursor()
   }
 
-}
-
-extension LeatherCanvasView: CanvasRenderPassDrawing {
-  func drawCanvasBackground(dirtyRect: CGRect, canvasBounds: CGRect) {
-    LeatherColors.canvasBackground.setFill()
-    dirtyRect.fill()
-    drawA4Page(in: canvasBounds)
-  }
 }
 
 extension CGPoint {

@@ -62,8 +62,7 @@ extension CanvasActionHandler {
       statusMessage = AppStrings.tr("status.document_disconnected")
       return
     }
-    guard canvasPresentation.activeRoundHoleDiameterInputValid,
-      canvasPresentation.activeRoundHoleDiameterMM.isFinite,
+    guard canvasPresentation.activeRoundHoleDiameterMM.isFinite,
       canvasPresentation.activeRoundHoleDiameterMM > 0
     else {
       statusMessage = AppStrings.tr("status.round_hole_diameter_positive")

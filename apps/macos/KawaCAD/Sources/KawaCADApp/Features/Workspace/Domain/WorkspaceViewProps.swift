@@ -63,7 +63,6 @@ struct ToolPaletteActions {
   let applyActivePatternLineStyleToSelection: () -> Void
   let setActiveRoundHoleKind: (ProjectRoundHoleKind) -> Void
   let setActiveRoundHoleDiameter: (Double) -> Bool
-  let setActiveRoundHoleDiameterInputValid: (Bool) -> Void
 }
 
 struct ConstraintEntryHUDState {

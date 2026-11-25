@@ -211,6 +211,9 @@ extension CanvasActionHandler {
     canvasPresentation.setPendingConstraintTargets([])
     canvasPresentation.setPendingConstraintValueDraft(nil)
 
+    if tool.isConstraintTool || tool.isMeasurementTool {
+      workspaceLayout.setOverlayInspectorVisible(false)
+    }
     canvasPresentation.setSelectedTool(tool)
     canvasPresentation.setConstraintID(nil)
     canvasPresentation.setMeasurementAnnotationID(nil)

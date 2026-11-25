@@ -35,20 +35,6 @@ extension LeatherCanvasView {
       context: inlineTextEditorContext(in: pageRect(in: bounds)))
   }
 
-  func endInlineFreeTextEditing(commit: Bool) {
-    inlineFreeTextEditor.endEditing(commit: commit)
-  }
-
-  func displayFreeText(_ freeText: ProjectFreeText) -> ProjectFreeText {
-    guard let dragState = interactionSnapshot().freeTextDragState,
-      dragState.freeTextID == freeText.id
-    else {
-      return freeText
-    }
-    let delta = CanvasInteractionState.delta(from: dragState.startPoint, to: dragState.currentPoint)
-    return freeText.withPosition(freeText.positionMM.translatedBy(dxMM: delta.xMM, dyMM: delta.yMM))
-  }
-
   var selectedFreeText: ProjectFreeText? {
     selectedFreeTextID.flatMap { selectedID in
       freeTexts.first(where: { $0.id == selectedID })

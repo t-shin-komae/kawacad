@@ -25,9 +25,24 @@ struct CADCanvas: View {
   }
 
   var body: some View {
-    Canvas { [revision = surface.revision] context, size in
+    Canvas {
+      [
+        revision = surface.revision,
+        interaction = surface.view.interactionSnapshot(),
+        editingFreeTextID = surface.view.inlineFreeTextEditor.editingID
+      ] context, size in
       _ = revision
-      surface.draw(context: context, size: size, renderInput: renderInput)
+      let drawing = CanvasDrawing(
+        renderInput: renderInput, viewportBounds: CGRect(origin: .zero, size: size),
+        interaction: interaction, editingFreeTextID: editingFreeTextID,
+        isSettingPartOrigin: interactionInput.isSettingPartOrigin)
+      context.withCGContext { graphics in
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: graphics, flipped: true)
+        defer { NSGraphicsContext.current = previous }
+        // The drafting sheet stays white in both window appearances.
+        NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { drawing.draw() }
+      }
     }
     .overlay {
       if renderInput.viewport.viewMode == .editDisplay,
@@ -100,22 +115,6 @@ private final class CanvasSurface: ObservableObject {
     }
   }
 
-  func draw(
-    context: GraphicsContext,
-    size: CGSize,
-    renderInput: LeatherCanvasRenderInput
-  ) {
-    context.withCGContext { graphics in
-      let previous = NSGraphicsContext.current
-      NSGraphicsContext.current = NSGraphicsContext(cgContext: graphics, flipped: true)
-      defer { NSGraphicsContext.current = previous }
-      // The drafting sheet stays white in both window appearances.
-      let appearance = NSAppearance(named: .aqua)
-      appearance?.performAsCurrentDrawingAppearance {
-        view.drawCanvas(in: CGRect(origin: .zero, size: size), renderInput: renderInput)
-      }
-    }
-  }
 }
 
 private struct CanvasPointerSurface: NSViewRepresentable {

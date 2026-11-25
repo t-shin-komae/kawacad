@@ -31,6 +31,9 @@ func inlineTextCommitsOnlyTheAcceptedDraft() throws {
     editorFrame: { _ in CGRect(x: 150, y: 170, width: 200, height: 36) },
     fontSize: { _ in 13 },
     updateFreeText: {
+      guard !$0.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+        return false
+      }
       committed.append($0)
       return true
     },
@@ -47,7 +50,14 @@ func inlineTextCommitsOnlyTheAcceptedDraft() throws {
   #expect(committed.isEmpty)
 
   controller.beginEditing(text, context: context)
+  controller.setText("  ")
+  #expect(!controller.endEditing(commit: true))
+  #expect(controller.draft?.text == "  ")
+  #expect(controller.draft?.error != nil)
+  #expect(committed.isEmpty)
+
   controller.setText("縫い代 4 mm")
+  #expect(controller.draft?.error == nil)
   controller.endEditing(commit: true)
   #expect(committed == [text.withContent("縫い代 4 mm")])
 }

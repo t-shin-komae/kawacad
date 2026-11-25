@@ -290,7 +290,7 @@ struct CanvasConstraintMarkerRenderer {
 
 }
 
-extension LeatherCanvasView {
+extension CanvasDrawing {
   func drawConstraintMarkers(in pageRect: CGRect) {
     guard !isOutputPreviewMode else {
       return
@@ -306,6 +306,9 @@ extension LeatherCanvasView {
     ).draw(in: pageRect)
   }
 
+}
+
+extension CanvasGeometrySource {
   func dimensionLabel(for constraint: ProjectConstraint) -> String? {
     func axisLabel(_ base: String) -> String {
       switch constraint.rawKind {

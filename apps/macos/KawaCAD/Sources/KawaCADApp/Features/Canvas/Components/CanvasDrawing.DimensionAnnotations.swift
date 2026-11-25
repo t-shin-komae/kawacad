@@ -5,7 +5,7 @@ import SwiftUI
 /// Rendering responsibilities extracted from the input-oriented canvas view.
 /// The view still owns lifecycle and callbacks; this extension owns the
 /// projection of the current immutable canvas snapshot into AppKit drawing.
-extension LeatherCanvasView {
+extension CanvasDrawing {
   func drawDimensionConstraints(in pageRect: CGRect) {
     guard !isOutputPreviewMode else {
       return
@@ -172,10 +172,4 @@ extension LeatherCanvasView {
       )
     ).draw(in: pageRect)
   }
-
-  enum AxisDistanceDimensionAxis {
-    case horizontal
-    case vertical
-  }
-
 }

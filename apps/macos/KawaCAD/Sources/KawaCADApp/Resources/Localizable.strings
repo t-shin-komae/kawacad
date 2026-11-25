@@ -197,7 +197,6 @@
 "menu.drawing" = "作図";
 "menu.constraint" = "拘束";
 "menu.measurement" = "計測";
-"menu.view" = "表示";
 "licenses.unavailable" = "ライセンス情報を読み込めませんでした。";
 "menu.reset_layout" = "レイアウトを初期状態に戻す";
 "menu.find_in_inspector" = "インスペクタ内を検索";

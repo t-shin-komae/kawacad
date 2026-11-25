@@ -34,7 +34,6 @@ final class CanvasPresentationState: ObservableObject {
   @Published private(set) var activePatternLineStyleID = "style:outer-cut-line"
   @Published private(set) var activeRoundHoleKind: ProjectRoundHoleKind = .keyRing
   @Published private(set) var activeRoundHoleDiameterMM = 5.0
-  @Published private(set) var activeRoundHoleDiameterInputValid = true
   @Published private(set) var pendingConstraintTargets: [CanvasSelectionTarget] = []
   @Published private(set) var pendingConstraintValueDraft: PendingConstraintValueDraft?
   @Published private(set) var cursorModelPoint: ModelPoint?
@@ -112,11 +111,6 @@ final class CanvasPresentationState: ObservableObject {
 
   func setActiveRoundHole(diameterMM: Double) {
     activeRoundHoleDiameterMM = diameterMM
-    activeRoundHoleDiameterInputValid = diameterMM.isFinite && diameterMM > 0
-  }
-
-  func setActiveRoundHoleDiameterInputValid(_ valid: Bool) {
-    activeRoundHoleDiameterInputValid = valid
   }
 
   func setPendingConstraintTargets(_ targets: [CanvasSelectionTarget]) {
@@ -281,7 +275,6 @@ final class CanvasPresentationState: ObservableObject {
     pendingConstraintValueDraft = nil
     activeLayerID = "layer:cut-line"
     activePatternLineStyleID = "style:outer-cut-line"
-    activeRoundHoleDiameterInputValid = true
     clearPlacementDraft()
   }
 }

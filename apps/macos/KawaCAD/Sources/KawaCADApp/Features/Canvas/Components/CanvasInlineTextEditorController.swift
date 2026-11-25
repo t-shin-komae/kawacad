@@ -16,6 +16,7 @@ final class CanvasInlineTextEditorController: ObservableObject {
     var text: String
     var frame: CGRect
     let fontSize: CGFloat
+    var error: String?
   }
 
   @Published private(set) var draft: Draft?
@@ -40,16 +41,16 @@ final class CanvasInlineTextEditorController: ObservableObject {
   func reconcile(context: CanvasInlineTextEditorContext) {
     self.context = context
     guard let editingID else { return }
-    if context.isOutputPreviewMode {
-      endEditing(commit: true)
-    } else if !context.freeTexts.contains(where: { $0.id == editingID }) {
+    if !context.freeTexts.contains(where: { $0.id == editingID }) {
       endEditing(commit: false)
+    } else if context.isOutputPreviewMode, draft?.error == nil {
+      endEditing(commit: true)
     }
   }
 
   func beginEditing(_ freeText: ProjectFreeText, context: CanvasInlineTextEditorContext) {
     if editingID == freeText.id { return }
-    endEditing(commit: true)
+    guard endEditing(commit: true) else { return }
     self.context = context
     draft = Draft(
       id: freeText.id, text: freeText.content, frame: context.editorFrame(freeText),
@@ -62,20 +63,28 @@ final class CanvasInlineTextEditorController: ObservableObject {
       let freeText = context.freeTexts.first(where: { $0.id == draft.id })
     else { return }
     draft.text = text
+    draft.error = nil
     draft.frame = context.editorFrame(freeText.withContent(text))
     self.draft = draft
   }
 
-  func endEditing(commit: Bool) {
-    guard let draft else { return }
-    self.draft = nil
+  @discardableResult
+  func endEditing(commit: Bool) -> Bool {
+    guard var draft else { return true }
     if commit, let context,
       let freeText = context.freeTexts.first(where: { $0.id == draft.id }),
-      draft.text != freeText.content
+      draft.text != freeText.content,
+      !context.updateFreeText(freeText.withContent(draft.text))
     {
-      _ = context.updateFreeText(freeText.withContent(draft.text))
+      if draft.error == nil {
+        draft.error = AppStrings.tr("field.error.invalid_value")
+        self.draft = draft
+      }
+      return false
     }
+    self.draft = nil
     onEditingChanged()
+    return true
   }
 }
 
@@ -103,13 +112,24 @@ struct CanvasInlineTextEditor: View {
         selection = TextSelection(range: draft.text.startIndex..<draft.text.endIndex)
       }
       .onChange(of: isFocused) { _, focused in
-        if !focused { controller.endEditing(commit: true) }
+        if !focused, !controller.endEditing(commit: true) { isFocused = true }
       }
       .onKeyPress(.escape) {
         controller.endEditing(commit: false)
         return .handled
       }
       .frame(width: draft.frame.width, height: draft.frame.height)
+      .overlay(alignment: .bottomLeading) {
+        if let error = draft.error {
+          Text(error)
+            .font(.callout)
+            .foregroundStyle(LeatherColors.destructive)
+            .padding(4)
+            .background(.regularMaterial, in: .rect(cornerRadius: 4))
+            .alignmentGuide(.bottom) { $0[.top] - 4 }
+            .allowsHitTesting(false)
+        }
+      }
       .position(x: draft.frame.midX, y: draft.frame.midY)
     }
   }

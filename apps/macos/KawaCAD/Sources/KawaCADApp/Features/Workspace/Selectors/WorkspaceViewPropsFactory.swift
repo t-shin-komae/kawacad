@@ -198,9 +198,6 @@ struct WorkspaceViewPropsFactory {
       },
       setActiveRoundHoleKind: { [self] in actions.document.setActiveRoundHoleKind($0) },
       setActiveRoundHoleDiameter: { [self] in actions.document.setActiveRoundHoleDiameter($0) },
-      setActiveRoundHoleDiameterInputValid: { [self] in
-        actions.canvas.setActiveRoundHoleDiameterInputValid($0)
-      },
     )
   }
 

@@ -263,7 +263,7 @@ struct KawaCADCommands: Commands {
       Button(InspectorTab.parts.title) { showInspector(.parts) }
     }
 
-    CommandMenu(AppStrings.tr("menu.view")) {
+    CommandGroup(after: .toolbar) {
       Toggle(
         AppStrings.tr("menu.show_under_constrained"),
         isOn: Binding(
