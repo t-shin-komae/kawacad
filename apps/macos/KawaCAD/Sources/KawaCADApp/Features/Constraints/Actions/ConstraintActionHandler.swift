@@ -129,7 +129,9 @@ extension ConstraintActionHandler {
       } else if let pointTarget = ConstraintTargetPreflight.pointTarget(
         from: target, fallbackEntity: entity)
       {
-        collectConstraintTarget(pointTarget, requiredCount: 2) { targets in
+        collectConstraintTarget(
+          pointTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+        ) { targets in
           applyConstraintUsingCoreNormalization(
             kind: canvasPresentation.selectedTool.constraintKind,
             targets: targets.map(\.constraintJSON)
@@ -162,7 +164,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.dimension_point_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(distanceTarget, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        distanceTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(
@@ -193,7 +197,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.dimension_point_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(pointTarget, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        pointTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(
@@ -221,7 +227,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.line_constraint_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(target, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        target, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(
@@ -352,7 +360,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.line_constraint_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(target, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        target, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         if canvasPresentation.selectedTool == .angle {
           let targetPayloads = targets.map(\.constraintJSON)
           guard
@@ -386,7 +396,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.tangent_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(pointTarget, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        pointTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(
@@ -412,7 +424,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.point_on_line_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(selectedTarget, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        selectedTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(
@@ -439,7 +453,9 @@ extension ConstraintActionHandler {
           statusMessage = AppStrings.tr("status.symmetric_point_target_not_supported", entity.label)
           return
         }
-        collectConstraintTarget(pointTarget, requiredCount: 3) { _ in }
+        collectConstraintTarget(
+          pointTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+        ) { _ in }
         if canvasPresentation.pendingConstraintTargets.count < 2 {
           statusMessage = AppStrings.tr(
             "status.symmetric_select_points_remaining",
@@ -469,7 +485,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.coincident_point_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(pointTarget, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        pointTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         applyConstraintUsingCoreNormalization(
           kind: canvasPresentation.selectedTool.constraintKind,
           targets: targets.map(\.constraintJSON)

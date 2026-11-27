@@ -292,29 +292,6 @@ enum CanvasInteractionFeature {
     return selectedEntityIDs.allSatisfy(fillet.sourceEntityIDs.contains)
   }
 
-  static func persistentMeasurementSelection(
-    target: CanvasSelectionTarget,
-    entity: CanvasEntity,
-    entities: [CanvasEntity]
-  ) -> (target: CanvasSelectionTarget, entity: CanvasEntity) {
-    guard target.isLineTarget,
-      let sourceID = entity.sourceEntityID,
-      let sourceEntity = entities.first(where: { $0.id == sourceID })
-    else {
-      return (target, entity)
-    }
-    return (
-      CanvasSelectionTarget(
-        entityID: sourceEntity.id,
-        entityLabel: sourceEntity.label,
-        entityKind: sourceEntity.kind,
-        controlPoint: nil,
-        point: target.point
-      ),
-      sourceEntity
-    )
-  }
-
   static func existingLayerID(
     preferredID: String,
     fallback: String,

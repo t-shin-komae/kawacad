@@ -2,8 +2,8 @@ import SwiftUI
 
 struct WorkspaceCanvasSurface: View {
   let state: WorkspaceCanvasSurfaceState
+  @Binding var isPointerInsideCanvas: Bool
   let actions: WorkspaceCanvasSurfaceActions
-  @State private var isPointerInsideCanvas = false
 
   var body: some View {
     ZStack(alignment: .topLeading) {

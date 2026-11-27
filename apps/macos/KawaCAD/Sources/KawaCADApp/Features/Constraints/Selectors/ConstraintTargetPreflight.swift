@@ -4,8 +4,22 @@ struct ConstraintTargetPreflight {
     entity: CanvasEntity,
     entities: [CanvasEntity]
   ) -> (target: CanvasSelectionTarget, entity: CanvasEntity) {
-    CanvasInteractionFeature.persistentMeasurementSelection(
-      target: target, entity: entity, entities: entities)
+    guard target.isLineTarget,
+      let sourceID = entity.sourceEntityID,
+      let sourceEntity = entities.first(where: { $0.id == sourceID })
+    else {
+      return (target, entity)
+    }
+    return (
+      CanvasSelectionTarget(
+        entityID: sourceEntity.id,
+        entityLabel: sourceEntity.label,
+        entityKind: sourceEntity.kind,
+        controlPoint: nil,
+        point: target.point
+      ),
+      sourceEntity
+    )
   }
 
   static func acceptsMeasurementTarget(

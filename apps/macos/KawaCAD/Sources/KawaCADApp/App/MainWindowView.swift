@@ -63,6 +63,8 @@ private struct ObservedWorkspaceRoot: View {
 struct WorkspaceView: View {
   let state: WorkspaceViewState
   let actions: WorkspaceViewActions
+  @State private var isPointerInsideCanvas = false
+
   var body: some View {
     GeometryReader { geometry in
       let policy = WindowLayoutPolicy(
@@ -79,12 +81,14 @@ struct WorkspaceView: View {
             workspaceLayoutMode: policy.mode,
             density: .expanded
           )
+          .onHover(perform: clearCanvasHoverOutsideCanvas)
           CADToolbar(
             state: state.toolbarState,
             actions: actions.toolbarActions,
             workspaceLayoutMode: policy.mode,
             density: .condensed
           )
+          .onHover(perform: clearCanvasHoverOutsideCanvas)
         }
         Divider()
         HStack(spacing: 0) {
@@ -93,6 +97,7 @@ struct WorkspaceView: View {
               state: state.toolPaletteState,
               actions: actions.toolPaletteActions
             )
+            .onHover(perform: clearCanvasHoverOutsideCanvas)
             Divider()
           }
 
@@ -168,6 +173,7 @@ struct WorkspaceView: View {
           constraintEntryHUDState: state.constraintEntryHUDState,
           pasteOptionsPresentation: state.pasteOptionsPresentation
         ),
+        isPointerInsideCanvas: $isPointerInsideCanvas,
         actions: WorkspaceCanvasSurfaceActions(
           canvasActionGroups: actions.canvasActionGroups,
           constraintEntryHUDActions: actions.constraintEntryHUDActions,
@@ -179,9 +185,11 @@ struct WorkspaceView: View {
 
       if state.bottomWorkbenchVisible, state.toolbarState.viewMode == .editDisplay {
         BottomWorkbench(state: state.bottomWorkbenchState)
+          .onHover(perform: clearCanvasHoverOutsideCanvas)
       }
 
       CanvasStatusBar(state: state.canvasStatusBarState, actions: actions.canvasStatusBarActions)
+        .onHover(perform: clearCanvasHoverOutsideCanvas)
     }
   }
 
@@ -213,6 +221,7 @@ struct WorkspaceView: View {
       OutputPreviewSummaryPanel(state: state.outputPreviewPanelState)
         .frame(width: width)
         .background(.regularMaterial)
+        .onHover(perform: clearCanvasHoverOutsideCanvas)
     } else {
       VStack(spacing: 0) {
         if state.inspectorPanelModel.inspectorTab == .selection {
@@ -227,7 +236,12 @@ struct WorkspaceView: View {
       }
       .frame(width: width)
       .background(.regularMaterial)
+      .onHover(perform: clearCanvasHoverOutsideCanvas)
     }
+  }
+
+  private func clearCanvasHoverOutsideCanvas(_ isHovering: Bool) {
+    if isHovering { isPointerInsideCanvas = false }
   }
 
   private var alertBinding: Binding<UserAlertMessage?> {
