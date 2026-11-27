@@ -18,7 +18,7 @@ struct KawaCADApp: App {
             appState?.actions.document.requestWindowClose() ?? true
           }
           appDelegate.documentLifecycleController.requestApplicationQuit = { [weak appState] in
-            appState?.actions.document.requestApplicationQuit() ?? true
+            appState?.actions.document.requestApplicationQuit() ?? .proceed
           }
           appDelegate.didResignActive = { [weak appState] in
             appState?.actions.recovery.handleApplicationWillResignActive()

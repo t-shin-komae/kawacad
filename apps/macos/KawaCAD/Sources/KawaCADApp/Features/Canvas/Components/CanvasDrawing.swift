@@ -506,6 +506,16 @@ extension CanvasDrawing {
       path.line(to: endPoint)
       let lineStyle = style.distinguished(for: entity)
       apply(style: lineStyle, to: path)
+      if !isOutputPreviewMode, isEntitySelected(entity) {
+        let selectedPath = NSBezierPath()
+        selectedPath.move(to: startPoint)
+        selectedPath.line(to: endPoint)
+        selectedPath.lineCapStyle = .round
+        apply(style: lineStyle, to: selectedPath)
+        selectedPath.lineWidth = lineStyle.lineWidth + 3
+        CanvasVisualHierarchy.selectionStroke.withAlphaComponent(0.36).setStroke()
+        selectedPath.stroke()
+      }
       lineStyle.color.setStroke()
       path.stroke()
 
@@ -1005,20 +1015,15 @@ extension CanvasDrawing {
     let pageRect = pageRect(in: rect)
     let coordinateSpace = coordinateSpace(in: pageRect)
     return outputPreviewModel.pages.map { page in
-      let pageCenter = ModelPoint(
-        xMM: Double(page.gridColumn) * page.widthMm,
-        yMM: Double(page.gridRow) * page.heightMm
-      )
+      let modelRect = CanvasLayout.outputPreviewPageModelRect(page)
       let topLeft = coordinateSpace.canvasPoint(
         for: ModelPoint(
-          xMM: pageCenter.xMM - page.widthMm / 2.0,
-          yMM: pageCenter.yMM + page.heightMm / 2.0
-        ))
+          xMM: Double(modelRect.minX), yMM: Double(modelRect.maxY)))
       return CGRect(
         x: topLeft.x,
         y: topLeft.y,
-        width: page.widthMm * coordinateSpace.scale,
-        height: page.heightMm * coordinateSpace.scale
+        width: modelRect.width * coordinateSpace.scale,
+        height: modelRect.height * coordinateSpace.scale
       )
     }
   }

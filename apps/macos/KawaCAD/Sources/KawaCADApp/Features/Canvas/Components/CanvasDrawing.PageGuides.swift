@@ -16,18 +16,18 @@ enum CanvasVisualHierarchy {
     calibratedRed: 0.039, green: 0.518, blue: 1.0, alpha: 0.35)
   static let a4ReferenceLineWidth: CGFloat = 0.8
   static let coordinateStroke = NSColor(
-    calibratedRed: 0.039, green: 0.518, blue: 1.0, alpha: 0.72)
-  static let coordinateLineWidth: CGFloat = 1.4
+    calibratedRed: 0.039, green: 0.518, blue: 1.0, alpha: 0.42)
+  static let coordinateLineWidth: CGFloat = 1.0
   static let originStroke = NSColor(
-    calibratedRed: 1.0, green: 0.624, blue: 0.039, alpha: 0.92)
+    calibratedRed: 1.0, green: 0.624, blue: 0.039, alpha: 0.62)
   static let originFill = NSColor(
-    calibratedRed: 1.0, green: 0.624, blue: 0.039, alpha: 0.16)
-  static let originLineWidth: CGFloat = 1.5
-  static let originRadius: CGFloat = 8
-  static let originCrossSize: CGFloat = 12
+    calibratedRed: 1.0, green: 0.624, blue: 0.039, alpha: 0.09)
+  static let originLineWidth: CGFloat = 1.1
+  static let originRadius: CGFloat = 7
+  static let originCrossSize: CGFloat = 10
   static let selectionStroke = NSColor(
-    calibratedRed: 0.231, green: 0.510, blue: 0.964, alpha: 0.28)
-  static let selectionLineWidth: CGFloat = 3.0
+    calibratedRed: 0.10, green: 0.38, blue: 0.92, alpha: 0.94)
+  static let selectionLineWidth: CGFloat = 3.5
   static let selectionDash: [CGFloat] = [5, 3]
   static let targetPendingStroke = NSColor(
     calibratedRed: 0.125, green: 0.290, blue: 0.675, alpha: 0.95)
@@ -158,14 +158,7 @@ extension CanvasDrawing {
     referencePath.setLineDash([5, 4], count: 2, phase: 0)
     referencePath.stroke()
 
-    let labelAttributes: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-      .foregroundColor: NSColor.secondaryLabelColor,
-    ]
-    NSAttributedString(string: "DrawingSnapshot / A4 5x5 / 100%", attributes: labelAttributes)
-      .draw(at: CGPoint(x: pageRect.minX + 14, y: pageRect.minY + 12))
-
-    drawScaleGuide(at: CGPoint(x: pageRect.minX + 20, y: pageRect.maxY - 34))
+    drawScaleGuide(in: pageRect)
     return pageRect
   }
 
@@ -220,16 +213,24 @@ extension CanvasDrawing {
       .draw(at: CGPoint(x: origin.x - 14, y: max(origin.y - 86, pageRect.minY)))
   }
 
-  func drawScaleGuide(at point: CGPoint) {
+  func drawScaleGuide(in pageRect: CGRect) {
     guard let context = NSGraphicsContext.current?.cgContext else {
       return
     }
+    let coordinateSpace = coordinateSpace(in: pageRect)
+    let origin = coordinateSpace.originCanvasPoint
+    let fiftyMillimeterPoint = coordinateSpace.canvasPoint(
+      for: ModelPoint(xMM: 50, yMM: 0))
+    let start = CGPoint(x: pageRect.minX + 20, y: pageRect.maxY - 34)
+    let end = CGPoint(
+      x: start.x + fiftyMillimeterPoint.x - origin.x,
+      y: start.y + fiftyMillimeterPoint.y - origin.y)
     context.saveGState()
     context.setStrokeColor(
       NSColor(calibratedRed: 0.090, green: 0.125, blue: 0.165, alpha: 0.72).cgColor)
     context.setLineWidth(3)
-    context.move(to: point)
-    context.addLine(to: CGPoint(x: point.x + 112, y: point.y))
+    context.move(to: start)
+    context.addLine(to: end)
     context.strokePath()
     context.restoreGState()
 
@@ -238,6 +239,6 @@ extension CanvasDrawing {
       .foregroundColor: NSColor(calibratedRed: 0.090, green: 0.125, blue: 0.165, alpha: 1.0),
     ]
     NSAttributedString(string: AppStrings.tr("canvas.scale_guide_label"), attributes: attributes)
-      .draw(at: CGPoint(x: point.x, y: point.y + 8))
+      .draw(at: CGPoint(x: start.x, y: start.y + 8))
   }
 }

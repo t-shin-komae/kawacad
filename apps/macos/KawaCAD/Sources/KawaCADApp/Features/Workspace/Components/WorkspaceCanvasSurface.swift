@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkspaceCanvasSurface: View {
   let state: WorkspaceCanvasSurfaceState
   let actions: WorkspaceCanvasSurfaceActions
+  @State private var isPointerInsideCanvas = false
 
   var body: some View {
     ZStack(alignment: .topLeading) {
@@ -11,8 +12,10 @@ struct WorkspaceCanvasSurface: View {
         interactionInput: state.canvasInteractionInput,
         actions: actions.canvasActionGroups
       )
+      .onHover { isPointerInsideCanvas = $0 }
 
-      if let hint = state.operationHint, let cursor = state.cursorLocation,
+      if isPointerInsideCanvas,
+        let hint = state.operationHint, let cursor = state.cursorLocation,
         state.constraintEntryHUDState.draft == nil, !hint.isEmpty
       {
         GeometryReader { geometry in

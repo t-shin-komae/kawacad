@@ -15,7 +15,7 @@ extension ConstraintActionHandler {
     }
 
     if canvasPresentation.selectedTool.isMeasurementTool {
-      let selection = CanvasInteractionFeature.persistentMeasurementSelection(
+      let selection = ConstraintTargetPreflight.measurementSelection(
         target: target,
         entity: entity,
         entities: entities

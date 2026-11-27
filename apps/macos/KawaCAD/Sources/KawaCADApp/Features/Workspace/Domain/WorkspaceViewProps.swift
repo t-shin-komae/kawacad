@@ -35,6 +35,7 @@ struct CADToolbarActions {
 }
 
 struct CanvasStatusBarState {
+  let viewMode: CanvasViewMode
   let visibleEntityCount: Int
   let selectionText: String
   let cursorCoordinateText: String
@@ -49,6 +50,7 @@ struct CanvasStatusBarActions {
 }
 
 struct ToolPaletteState {
+  let viewMode: CanvasViewMode
   let selectedTool: CanvasTool
   let sharedStyles: [ProjectSharedStyle]
   let activePatternLineStyleID: String
@@ -121,10 +123,17 @@ struct OutputRequestSheetActions {
 
 struct BottomWorkbenchState {
   let selectedEntity: CanvasEntity?
+  let selectedFreeText: ProjectFreeText?
+  let selectionText: String
   let layers: [ProjectLayer]
   let constraintStatus: ConstraintStatus
   let constraints: [ProjectConstraint]
   let parameters: [ProjectParameter]
+}
+
+struct OutputPreviewPanelState {
+  let pageCount: Int?
+  let warnings: [String]
 }
 
 /// Immutable render input for the workspace shell.
@@ -145,6 +154,7 @@ struct WorkspaceViewState {
   let canvasCursorLocation: CGPoint?
   let bottomWorkbenchState: BottomWorkbenchState
   let inspectorPanelModel: InspectorPanelModel
+  let outputPreviewPanelState: OutputPreviewPanelState
   let layerDeletionDialogState: LayerDeletionDialogState
   let outputRequestSheetState: OutputRequestSheetState
   let recoveryChooserState: RecoveryChooserState

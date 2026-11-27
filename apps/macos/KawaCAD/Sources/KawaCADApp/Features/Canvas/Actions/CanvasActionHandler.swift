@@ -131,10 +131,7 @@ extension CanvasActionHandler {
     outputPresentation.setPreviewBuildResult(nil)
     canvasPresentation.setViewMode(newMode)
     canvasPresentation.setSelectedTool(.select)
-    statusMessage =
-      newMode == .outputPreview
-      ? AppStrings.tr("status.output_preview_mode")
-      : AppStrings.tr("status.edit_display_mode")
+    statusMessage = ""
     reloadFromDocument()
   }
 
@@ -161,8 +158,80 @@ extension CanvasActionHandler {
   }
 
   func zoomToFit() {
-    canvasPresentation.setViewport(zoomScale: canvasPresentation.zoomScale, panOffset: .zero)
-    setCanvasZoomScale(1.0, message: AppStrings.tr("status.zoom_reset"))
+    guard let windowBounds = NSApp.keyWindow?.contentView?.bounds, !windowBounds.isEmpty else {
+      canvasPresentation.setViewport(zoomScale: 1, panOffset: .zero)
+      statusMessage = AppStrings.tr("status.zoom_reset")
+      return
+    }
+    let fitArea = CGSize(width: windowBounds.width * 0.62, height: windowBounds.height * 0.72)
+    let modelBounds =
+      canvasPresentation.viewMode == .outputPreview
+      ? outputPreviewFitBounds : drawingFitBounds
+    let widthMM = max(modelBounds.width, 1)
+    let heightMM = max(modelBounds.height, 1)
+    let pointsPerMM = CanvasCoordinateSpace.displayPointsPerMillimeter
+    let scale =
+      min(
+        fitArea.width / (widthMM * pointsPerMM),
+        fitArea.height / (heightMM * pointsPerMM)
+      ) * 0.9
+    let zoom = min(max(Double(scale), CanvasMetrics.zoomMinimum), CanvasMetrics.zoomMaximum)
+    let center = CGPoint(x: modelBounds.midX, y: modelBounds.midY)
+    let zoomFactor = CGFloat(zoom)
+    let pan = CGSize(
+      width: -center.x * pointsPerMM * zoomFactor,
+      height: center.y * pointsPerMM * zoomFactor
+    )
+    canvasPresentation.setViewport(zoomScale: zoom, panOffset: pan)
+    statusMessage = AppStrings.tr(
+      "status.zoom_with_percent", AppStrings.tr("toolbar.zoom_to_fit"), Int((zoom * 100).rounded()))
+  }
+
+  private var drawingFitBounds: CGRect {
+    let visibleEntities = entities.filter { entity in
+      guard let layerID = entity.layerID,
+        let layer = layers.first(where: { $0.id == layerID })
+      else { return true }
+      return layer.visible
+    }
+    let geometryPoints = visibleEntities.flatMap { entity -> [ModelPoint] in
+      switch entity.geometry {
+      case .point(let point): return [point]
+      case .line(let start, let end, _): return [start, end]
+      case .circle(let center, let radius), .arc(let center, let radius, _, _):
+        return [
+          ModelPoint(xMM: center.xMM - radius, yMM: center.yMM - radius),
+          ModelPoint(xMM: center.xMM + radius, yMM: center.yMM + radius),
+        ]
+      case .unsupported: return []
+      }
+    }
+    let textBounds = freeTexts.flatMap { text -> [ModelPoint] in
+      let estimatedWidth = Double(max(text.content.count, 1)) * text.fontSizeMM * 0.6
+      return [
+        text.positionMM,
+        ModelPoint(
+          xMM: text.positionMM.xMM + estimatedWidth,
+          yMM: text.positionMM.yMM + text.fontSizeMM
+        ),
+      ]
+    }
+    let points = geometryPoints + textBounds
+    guard let minX = points.map(\.xMM).min(), let maxX = points.map(\.xMM).max(),
+      let minY = points.map(\.yMM).min(), let maxY = points.map(\.yMM).max()
+    else { return CGRect(x: -105, y: -148.5, width: 210, height: 297) }
+    let inset = 10.0
+    return CGRect(
+      x: CGFloat(minX - inset), y: CGFloat(minY - inset),
+      width: CGFloat(max(maxX - minX + inset * 2, 20)),
+      height: CGFloat(max(maxY - minY + inset * 2, 20)))
+  }
+
+  private var outputPreviewFitBounds: CGRect {
+    guard let pages = outputPresentation.previewBuildResult?.outputDocumentModel.pages,
+      !pages.isEmpty
+    else { return drawingFitBounds }
+    return CanvasLayout.outputPreviewModelBounds(pages) ?? drawingFitBounds
   }
 
   private func setCanvasZoomScale(_ scale: Double, message: String) {
@@ -207,6 +276,9 @@ extension CanvasActionHandler {
     if canvasPresentation.viewMode == .outputPreview {
       setViewMode(.editDisplay)
     }
+    guard tool != canvasPresentation.selectedTool else {
+      return
+    }
     clearPlacementDraft()
     canvasPresentation.setPendingConstraintTargets([])
     canvasPresentation.setPendingConstraintValueDraft(nil)
@@ -229,6 +301,14 @@ extension CanvasActionHandler {
         canvasPresentation.setPrimaryEntityID(draft.filletSourceEntityIDs.first)
       }
     }
+    if tool == .segmentLength, preselectedEntityIDs.count == 1,
+      let entityID = preselectedEntityIDs.first,
+      let entity = entities.first(where: { $0.id == entityID }),
+      case .line = entity.geometry,
+      entity.derivedElementID == nil
+    {
+      handleConstraintTargetSelection(entity.entitySelectionTarget)
+    }
   }
 
   func selectEntity(_ entityID: String?) {
@@ -247,7 +327,7 @@ extension CanvasActionHandler {
     }
     canvasPresentation.selectEntity(entityID)
     if let selectedEntity {
-      statusMessage = AppStrings.tr("status.selected_entity", selectedEntity.label)
+      statusMessage = selectedEntityStatusMessage(for: selectedEntity)
     } else {
       statusMessage = canvasPresentation.selectedTool.idleMessage
     }
@@ -264,7 +344,7 @@ extension CanvasActionHandler {
     if selectedEntityIDs.isEmpty {
       statusMessage = canvasPresentation.selectedTool.idleMessage
     } else if selectedEntityIDs.count == 1, let selectedEntity {
-      statusMessage = AppStrings.tr("status.selected_entity", selectedEntity.label)
+      statusMessage = selectedEntityStatusMessage(for: selectedEntity)
     } else {
       statusMessage = AppStrings.tr("status.multiple_entities_selected", selectedEntityIDs.count)
     }
@@ -282,11 +362,18 @@ extension CanvasActionHandler {
     if selectedEntityIDs.isEmpty {
       statusMessage = canvasPresentation.selectedTool.idleMessage
     } else if selectedEntityIDs.count == 1, let selectedEntity {
-      statusMessage = AppStrings.tr("status.selected_entity", selectedEntity.label)
+      statusMessage = selectedEntityStatusMessage(for: selectedEntity)
     } else {
       statusMessage = AppStrings.tr("status.multiple_entities_selected", selectedEntityIDs.count)
     }
     presentCompactInspectorForSelectionIfNeeded(hasSelection: !selectedEntityIDs.isEmpty)
+  }
+
+  private func selectedEntityStatusMessage(for entity: CanvasEntity) -> String {
+    if selectedRoundHole != nil {
+      return AppStrings.tr("status_item.round_hole_selected")
+    }
+    return AppStrings.tr("status.selected_entity", entity.label)
   }
 
   func selectFreeText(_ freeTextID: String?) {

@@ -137,10 +137,12 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .offset, .fillet:
       return AppStrings.tr("tool.group.drawing")
+    case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
+      .diameter, .radius:
+      return AppStrings.tr("sidebar.group.dimension")
     case .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent, .equalLength,
       .angle, .symmetric,
-      .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
-      .segmentLength, .diameter, .radius, .fixed:
+      .pointOnLine, .fixed:
       return AppStrings.tr("tool.group.constraint")
     case .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -167,6 +169,18 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isDetailedTool: Bool {
     !isBasicTool
+  }
+
+  var requiredTargetCount: Int {
+    switch self {
+    case .symmetric:
+      return 3
+    case .fixed, .segmentLength, .diameter, .radius, .measureSegmentLength,
+      .measureRadius, .measureDiameter, .measureArcSweepAngle:
+      return 1
+    default:
+      return 2
+    }
   }
 
   var idleMessage: String {
@@ -245,6 +259,16 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
+      return true
+    default:
+      return false
+    }
+  }
+
+  var isDimensionTool: Bool {
+    switch self {
+    case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
+      .diameter, .radius:
       return true
     default:
       return false

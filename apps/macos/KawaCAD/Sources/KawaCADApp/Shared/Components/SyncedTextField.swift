@@ -14,6 +14,26 @@ enum SyncedTextFieldMessageKind: Equatable {
   case conflict
 }
 
+enum FocusedSyncedTextField {
+  nonisolated(unsafe) private(set) static var active: (id: UUID, commit: () -> Bool)?
+
+  static func register(id: UUID, commit: @escaping () -> Bool) {
+    active = (id, commit)
+  }
+
+  static func unregister(id: UUID) {
+    guard active?.id == id else { return }
+    active = nil
+  }
+
+  static func commitActive() -> Bool {
+    guard let active else { return true }
+    let committed = active.commit()
+    if committed { unregister(id: active.id) }
+    return committed
+  }
+}
+
 struct SyncedTextFieldMessage: Equatable, Error {
   let kind: SyncedTextFieldMessageKind
   let text: String
@@ -120,6 +140,8 @@ struct SyncedTextFieldState: Equatable {
 }
 
 struct SyncedTextField: View {
+  static func commitActiveEditing() -> Bool { FocusedSyncedTextField.commitActive() }
+
   let placeholder: String
   let sourceValue: String
   let onCommitResult: (String) -> SyncedTextFieldCommitResult
@@ -130,6 +152,7 @@ struct SyncedTextField: View {
   var onDraftValueChange: ((String) -> Void)?
   @State private var fieldState: SyncedTextFieldState
   @State private var validationTask: Task<Void, Never>?
+  @State private var fieldID = UUID()
   @FocusState private var isFocused: Bool
 
   init(
@@ -186,15 +209,8 @@ struct SyncedTextField: View {
         .frame(width: width)
         .leatherControlHeight()
         .focused($isFocused)
-        .onSubmit(commit)
-        .onChange(of: isFocused) { focused in
-          if !focused,
-            fieldState.hasUncommittedEdit,
-            fieldState.phase != .conflict
-          {
-            commit()
-          }
-        }
+        .onSubmit { _ = commit() }
+        .onChange(of: isFocused) { _, focused in handleFocusChange(focused) }
 
       if let message = fieldState.message {
         Text(message.text)
@@ -215,7 +231,7 @@ struct SyncedTextField: View {
           .font(.system(size: LeatherDesignMetrics.Typography.section, weight: .medium))
 
           Button(AppStrings.tr("field.conflict.apply_draft")) {
-            commit()
+            _ = commit(applyingConflictDraft: true)
           }
           .buttonStyle(.plain)
           .font(.system(size: LeatherDesignMetrics.Typography.section, weight: .medium))
@@ -225,10 +241,14 @@ struct SyncedTextField: View {
     .onAppear {
       fieldState = SyncedTextFieldState(sourceValue: sourceValue)
     }
-    .onChange(of: sourceValue) { newValue in
+    .onDisappear {
+      validationTask?.cancel()
+      FocusedSyncedTextField.unregister(id: fieldID)
+    }
+    .onChange(of: sourceValue) { _, newValue in
       fieldState.syncFromSource(newValue, whileFocused: isFocused)
     }
-    .onChange(of: fieldState.draftValue) { _ in
+    .onChange(of: fieldState.draftValue) { _, _ in
       onDraftValueChange?(fieldState.draftValue)
       scheduleValidation()
     }
@@ -264,17 +284,42 @@ struct SyncedTextField: View {
     )
   }
 
-  private func commit() {
+  @discardableResult
+  private func commit(applyingConflictDraft: Bool = false) -> Bool {
     validationTask?.cancel()
+    guard fieldState.hasUncommittedEdit else { return true }
+    guard applyingConflictDraft || fieldState.phase != .conflict else {
+      isFocused = true
+      return false
+    }
     if let onValidate,
       let message = onValidate(fieldState.draftValue),
       message.kind == .syntax
     {
       fieldState.applyValidationMessage(message)
-      return
+      isFocused = true
+      return false
     }
     let didCommit = fieldState.commit(onCommitResult)
     if !didCommit {
+      isFocused = true
+    }
+    return didCommit
+  }
+
+  private func handleFocusChange(_ focused: Bool) {
+    if focused {
+      FocusedSyncedTextField.register(id: fieldID) { commit() }
+      return
+    }
+    guard fieldState.hasUncommittedEdit else {
+      FocusedSyncedTextField.unregister(id: fieldID)
+      return
+    }
+    if commit() {
+      FocusedSyncedTextField.unregister(id: fieldID)
+    } else {
+      FocusedSyncedTextField.register(id: fieldID) { commit() }
       isFocused = true
     }
   }

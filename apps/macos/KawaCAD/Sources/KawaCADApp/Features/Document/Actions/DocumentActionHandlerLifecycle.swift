@@ -24,19 +24,22 @@ extension DocumentActionHandler {
   }
 
   func saveProject() {
+    guard commitActiveTextEditing() else { return }
     if let documentURL {
       _ = writeProject(to: documentURL)
     } else {
-      _ = saveProjectAsPanel()
+      _ = saveProjectAsPanelResult()
     }
   }
 
   @discardableResult
   func saveProjectAsPanel() -> Bool {
+    guard commitActiveTextEditing() else { return false }
     return saveProjectAsPanelResult() == .saved
   }
 
   func requestWindowClose() -> Bool {
+    guard commitActiveTextEditing() else { return false }
     syncDocumentRecoveryState()
     recoverySnapshotState.flush()
     if !isDocumentDirty {
@@ -45,17 +48,26 @@ extension DocumentActionHandler {
     return requestDocumentIntent(.closeWindow)
   }
 
-  func requestApplicationQuit() -> Bool {
+  func requestApplicationQuit() -> ApplicationTerminationRequest {
+    guard commitActiveTextEditing() else { return .cancel }
     if documentPresentation.consumeDiscardedWindowClosePendingApplicationTermination() {
       recoverySnapshotState.discardCurrent(documentURL: documentURL)
-      return true
+      return .proceed
     }
     syncDocumentRecoveryState()
     recoverySnapshotState.flush()
     if !isDocumentDirty {
       recoverySnapshotState.discardCurrent(documentURL: documentURL)
     }
-    return requestDocumentIntent(.quitApplication)
+    if requestDocumentIntent(.quitApplication) {
+      return .proceed
+    }
+    if case .quitApplication = documentPresentation.pendingIntent,
+      documentPresentation.saveConfirmation != nil
+    {
+      return .waitingForDecision
+    }
+    return .cancel
   }
 
   func confirmDocumentSaveAndContinue() {
@@ -148,6 +160,7 @@ extension DocumentActionHandler {
   }
 
   private func requestDocumentIntent(_ intent: PendingDocumentIntent) -> Bool {
+    guard commitActiveTextEditing() else { return false }
     if documentPresentation.saveConfirmation != nil {
       if case .quitApplication = intent {
         documentLifecycleController?.replyToApplicationTermination(false)
@@ -164,6 +177,14 @@ extension DocumentActionHandler {
         reason: AppStrings.tr(intent.confirmationReasonKey)
       ))
     return false
+  }
+
+  /// Commit the active editor synchronously before asking AppKit to move focus.
+  private func commitActiveTextEditing() -> Bool {
+    guard SyncedTextField.commitActiveEditing() else { return false }
+    guard CanvasInlineTextEditorController.commitActiveEditing() else { return false }
+    guard let window = NSApplication.shared.keyWindow else { return true }
+    return window.makeFirstResponder(nil)
   }
 
   private func dismissDocumentSaveConfirmation() {

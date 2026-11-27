@@ -38,6 +38,20 @@ enum InspectorFeatureModelFactory {
       selectedEntities: canvas.selectedEntities,
       derivedElements: document.derivedElements
     )
+    let selectedEntityIDs = Set(
+      canvas.selectedEntities.map(\.id).isEmpty
+        ? canvas.selectedEntity.map { [$0.id] } ?? []
+        : canvas.selectedEntities.map(\.id))
+    let hasNonEntitySelection =
+      canvas.selectedFreeText != nil
+      || canvas.selectedMeasurementAnnotation != nil
+      || canvas.selectedStitchStartPoint != nil
+    let selectionConstraints = InspectorFeature.constraintsForSelection(
+      document.constraints,
+      selectedEntityIDs: selectedEntityIDs,
+      selectedConstraintID: canvas.selectedConstraintID,
+      hasNonEntitySelection: hasNonEntitySelection
+    )
 
     let selection = SelectionInspectorModel(
       data: SelectionInspectorData(
@@ -48,6 +62,10 @@ enum InspectorFeatureModelFactory {
         parameters: document.parameters,
         entities: document.entities,
         constraints: document.constraints,
+        selectionConstraints: selectionConstraints,
+        showsWholeDrawingConstraints: selectedEntityIDs.isEmpty
+          && canvas.selectedConstraintID == nil
+          && !hasNonEntitySelection,
         measurementAnnotations: document.measurementAnnotations,
         freeTexts: document.freeTexts,
         selectedEntity: canvas.selectedEntity,

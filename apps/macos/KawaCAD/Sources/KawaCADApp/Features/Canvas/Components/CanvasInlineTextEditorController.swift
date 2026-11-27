@@ -11,6 +11,12 @@ struct CanvasInlineTextEditorContext {
 }
 
 final class CanvasInlineTextEditorController: ObservableObject {
+  nonisolated(unsafe) private(set) static weak var activeEditor: CanvasInlineTextEditorController?
+
+  static func commitActiveEditing() -> Bool {
+    activeEditor?.endEditing(commit: true) ?? true
+  }
+
   struct Draft {
     let id: String
     var text: String
@@ -55,6 +61,7 @@ final class CanvasInlineTextEditorController: ObservableObject {
     draft = Draft(
       id: freeText.id, text: freeText.content, frame: context.editorFrame(freeText),
       fontSize: context.fontSize(freeText))
+    Self.activeEditor = self
     onEditingChanged()
   }
 
@@ -83,6 +90,9 @@ final class CanvasInlineTextEditorController: ObservableObject {
       return false
     }
     self.draft = nil
+    if Self.activeEditor === self {
+      Self.activeEditor = nil
+    }
     onEditingChanged()
     return true
   }

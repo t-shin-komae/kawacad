@@ -435,6 +435,7 @@ struct LayerStrokeWidthPreview: View {
 struct LinePatternPreview: View {
   let pattern: LinePattern
   let colorHex: String
+  var strokeWidth: CGFloat = 2
 
   var body: some View {
     GeometryReader { proxy in
@@ -445,7 +446,7 @@ struct LinePatternPreview: View {
       }
       .stroke(
         Color(hex: colorHex),
-        style: StrokeStyle(lineWidth: 2, dash: dashPattern)
+        style: StrokeStyle(lineWidth: strokeWidth, dash: dashPattern)
       )
     }
   }

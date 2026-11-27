@@ -835,7 +835,6 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
   }
 
   func pointerExited() {
-    guard lastPointerPoint != nil else { return }
     lastPointerMoveTimestamp = nil
     toolTip = nil
     refreshAccessibilityState()

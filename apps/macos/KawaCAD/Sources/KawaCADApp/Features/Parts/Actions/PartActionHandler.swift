@@ -255,6 +255,9 @@ extension PartActionHandler {
   func beginSettingPartOrigin(_ part: ProjectPart) {
     inspectorPresentation.setSelectedPartID(part.id)
     inspectorPresentation.togglePartOriginSetting()
+    if inspectorPresentation.isSettingPartOrigin, workspaceLayout.windowLayoutMode == .compact {
+      workspaceLayout.setOverlayInspectorVisible(false)
+    }
     statusMessage =
       inspectorPresentation.isSettingPartOrigin
       ? AppStrings.tr("status.part_origin_click_canvas", part.name)

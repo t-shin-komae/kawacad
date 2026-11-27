@@ -161,8 +161,7 @@ struct WorkspaceView: View {
     VStack(spacing: 0) {
       WorkspaceCanvasSurface(
         state: WorkspaceCanvasSurfaceState(
-          operationHint: state.toolPaletteState.selectedTool == .select
-            ? nil : state.canvasStatusBarState.statusMessage,
+          operationHint: operationHint,
           cursorLocation: state.canvasCursorLocation,
           canvasRenderInput: state.canvasRenderInput,
           canvasInteractionInput: state.canvasInteractionInput,
@@ -178,7 +177,7 @@ struct WorkspaceView: View {
       )
       .frame(minWidth: 640, minHeight: 480)
 
-      if state.bottomWorkbenchVisible {
+      if state.bottomWorkbenchVisible, state.toolbarState.viewMode == .editDisplay {
         BottomWorkbench(state: state.bottomWorkbenchState)
       }
 
@@ -186,20 +185,49 @@ struct WorkspaceView: View {
     }
   }
 
-  private func inspectorPanel(width: CGFloat) -> some View {
-    VStack(spacing: 0) {
-      if state.inspectorPanelModel.inspectorTab == .selection {
-        SelectionTools(
-          document: state.canvasRenderInput.document,
-          selection: state.canvasRenderInput.selection,
-          selectedTool: state.toolPaletteState.selectedTool,
-          activate: actions.toolPaletteActions.activateTool
-        )
-      }
-      WorkspaceInspector(model: state.inspectorPanelModel, width: width)
+  private var operationHint: String? {
+    guard state.toolbarState.viewMode == .editDisplay else { return nil }
+    let tool = state.toolPaletteState.selectedTool
+    guard tool != .select else { return nil }
+    let draft = state.canvasRenderInput.draft
+    if tool == .arc, draft.draftArcStartPoint != nil {
+      return AppStrings.tr("status.arc_click_end_point")
     }
-    .frame(width: width)
-    .background(.regularMaterial)
+    if draft.draftStartPoint != nil || draft.draftArcStartPoint != nil {
+      return tool.placementContinuationMessage
+    }
+    if tool.isConstraintTool || tool.isMeasurementTool {
+      let count = state.canvasRenderInput.selection.pendingConstraintTargets.count
+      guard count > 0 else {
+        return CanvasInteractionFeature.initialConstraintSelectionMessage(for: tool)
+      }
+      return CanvasInteractionFeature.constraintSelectionProgressMessage(
+        for: tool, selectedCount: count, requiredCount: tool.requiredTargetCount)
+    }
+    return tool.idleMessage
+  }
+
+  @ViewBuilder
+  private func inspectorPanel(width: CGFloat) -> some View {
+    if state.toolbarState.viewMode == .outputPreview {
+      OutputPreviewSummaryPanel(state: state.outputPreviewPanelState)
+        .frame(width: width)
+        .background(.regularMaterial)
+    } else {
+      VStack(spacing: 0) {
+        if state.inspectorPanelModel.inspectorTab == .selection {
+          SelectionTools(
+            document: state.canvasRenderInput.document,
+            selection: state.canvasRenderInput.selection,
+            selectedTool: state.toolPaletteState.selectedTool,
+            activate: actions.toolPaletteActions.activateTool
+          )
+        }
+        WorkspaceInspector(model: state.inspectorPanelModel, width: width)
+      }
+      .frame(width: width)
+      .background(.regularMaterial)
+    }
   }
 
   private var alertBinding: Binding<UserAlertMessage?> {

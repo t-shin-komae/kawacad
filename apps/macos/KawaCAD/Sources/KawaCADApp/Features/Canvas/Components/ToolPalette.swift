@@ -8,25 +8,17 @@ struct ToolPalette: View {
     let tools: [CanvasTool]
   }
 
-  static let railWidth: CGFloat = 52
-  private static let frequentTools: [CanvasTool] = [
-    .select, .point, .line, .rectangle, .circle, .arc, .centerLine,
+  static let railWidth: CGFloat = 180
+  private static let primaryDrawingTools: [CanvasTool] = [
+    .point, .line, .rectangle, .circle, .roundHole, .arc,
   ]
 
   let state: ToolPaletteState
   let actions: ToolPaletteActions
   var width: CGFloat = Self.railWidth
-  @State private var showsSettings = false
+  @State private var expandedGroupID: String?
 
   static let allToolGroups: [ToolGroup] = [
-    ToolGroup(
-      id: "drawing",
-      title: AppStrings.tr("tool.group.drawing"),
-      tools: [
-        .select, .point, .line, .rectangle, .circle, .roundHole, .arc, .freeText, .stitchStartPoint,
-        .centerLine,
-      ]
-    ),
     ToolGroup(
       id: "derived",
       title: AppStrings.tr("sidebar.group.derived"),
@@ -56,6 +48,13 @@ struct ToolPalette: View {
         .measureArcSweepAngle,
       ]
     ),
+    ToolGroup(
+      id: "additional-drawing",
+      title: AppStrings.tr("sidebar.group.additional_drawing"),
+      tools: [
+        .freeText, .stitchStartPoint, .centerLine, .horizontalCenterLine, .verticalCenterLine,
+      ]
+    ),
   ]
 
   static var toolGroups: [(title: String, tools: [CanvasTool])] {
@@ -63,51 +62,94 @@ struct ToolPalette: View {
   }
 
   var body: some View {
-    ScrollView {
-      VStack(spacing: 6) {
-        ForEach(Self.frequentTools) { tool in
-          toolButton(tool)
+    Group {
+      if state.viewMode == .outputPreview {
+        VStack(alignment: .leading, spacing: 10) {
+          Label(AppStrings.tr("view_mode.output_preview"), systemImage: "doc.on.doc")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.secondary)
+          Spacer(minLength: 0)
         }
-        if !Self.frequentTools.contains(state.selectedTool) {
-          toolButton(state.selectedTool)
-        }
+        .padding(12)
+      } else {
+        VStack(alignment: .leading, spacing: 0) {
+          VStack(alignment: .leading, spacing: 3) {
+            toolButton(.select)
+            Divider().padding(.vertical, 3)
+            Text(AppStrings.tr("tool.group.drawing"))
+              .font(.system(size: 11, weight: .semibold))
+              .foregroundStyle(.secondary)
+              .padding(.horizontal, 8)
+            ForEach(Self.primaryDrawingTools) { tool in
+              toolButton(tool)
+            }
+            if state.selectedTool == .roundHole {
+              roundHoleSettings.padding(.top, 5)
+            }
+            styleSettings.padding(.top, 5)
+          }
+          .padding(8)
 
-        Divider().padding(.vertical, 3)
+          Divider()
 
-        Menu {
-          ForEach(Self.allToolGroups, id: \.id) { group in
-            Menu(group.title) {
-              ForEach(group.tools) { tool in
-                Button(tool.displayName) { actions.activateTool(tool) }
+          ScrollView {
+            VStack(alignment: .leading, spacing: 1) {
+              ForEach(Self.allToolGroups, id: \.id) { group in
+                VStack(alignment: .leading, spacing: 3) {
+                  Button {
+                    expandedGroupID = expandedGroupID == group.id ? nil : group.id
+                  } label: {
+                    HStack(spacing: 7) {
+                      Image(
+                        systemName: expandedGroupID == group.id
+                          ? "chevron.down" : "chevron.right"
+                      )
+                      .font(.system(size: 9, weight: .semibold))
+                      .frame(width: 10)
+                      Text(group.title)
+                        .font(.system(size: 11, weight: .semibold))
+                      Spacer(minLength: 0)
+                      if group.tools.contains(state.selectedTool) {
+                        Circle().fill(Color.accentColor).frame(width: 6, height: 6)
+                      }
+                    }
+                    .foregroundStyle(
+                      group.tools.contains(state.selectedTool) ? Color.accentColor : .primary
+                    )
+                    .padding(.horizontal, 8)
+                    .frame(height: 27)
+                    .contentShape(Rectangle())
+                  }
+                  .buttonStyle(.plain)
+                  .accessibilityAddTraits(
+                    group.tools.contains(state.selectedTool) ? .isSelected : [])
+
+                  if expandedGroupID == group.id {
+                    VStack(spacing: 3) {
+                      ForEach(group.tools) { tool in
+                        toolButton(tool)
+                      }
+                    }
+                    .padding(.leading, 16)
+                  }
+                }
               }
             }
+            .padding(8)
           }
-        } label: {
-          Image(systemName: "ellipsis")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .help(AppStrings.tr("sidebar.tools"))
-        .frame(width: 34, height: 32)
-
-        Button {
-          showsSettings.toggle()
-        } label: {
-          Image(systemName: "slider.horizontal.3")
-            .frame(width: 32, height: 30)
-        }
-        .buttonStyle(.borderless)
-        .help(AppStrings.tr("sidebar.tool_settings"))
-        .popover(isPresented: $showsSettings, arrowEdge: .trailing) {
-          toolSettings
+          .scrollIndicators(.visible)
         }
       }
-      .padding(8)
     }
-    .scrollIndicators(.never)
     .frame(width: width)
     .frame(maxHeight: .infinity, alignment: .top)
     .background(.bar)
+    .onAppear(perform: expandGroupForSelectedTool)
+    .onChange(of: state.selectedTool) { _, _ in expandGroupForSelectedTool() }
+  }
+
+  private func expandGroupForSelectedTool() {
+    expandedGroupID = Self.allToolGroups.first(where: { $0.tools.contains(state.selectedTool) })?.id
   }
 
   private func toolButton(_ tool: CanvasTool) -> some View {
@@ -115,53 +157,49 @@ struct ToolPalette: View {
     return Button {
       actions.activateTool(tool)
     } label: {
-      ToolIcon(tool: tool, size: 18, color: .primary)
-        .frame(width: 34, height: 32)
-        .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 8))
-        .overlay {
-          if selected {
-            RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor)
-          }
+      HStack(spacing: 9) {
+        ToolIcon(tool: tool, size: 17, color: selected ? .accentColor : .primary)
+          .frame(width: 20, height: 20)
+        Text(tool.displayName)
+          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .lineLimit(1)
+          .minimumScaleFactor(0.85)
+        Spacer(minLength: 0)
+      }
+      .padding(.horizontal, 8)
+      .frame(height: 30)
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(selected ? Color.accentColor.opacity(0.18) : .clear, in: .rect(cornerRadius: 7))
+      .overlay {
+        if selected {
+          RoundedRectangle(cornerRadius: 7).strokeBorder(Color.accentColor)
         }
+      }
     }
     .buttonStyle(.borderless)
-    .help(tool.displayName)
     .accessibilityLabel(tool.displayName)
     .accessibilityAddTraits(selected ? .isSelected : [])
   }
 
-  private var toolSettings: some View {
-    Form {
-      Section(AppStrings.tr("sidebar.pattern_line_style")) {
-        Picker(
-          AppStrings.tr("sidebar.pattern_line_style"),
-          selection: Binding(
-            get: { state.activePatternLineStyleID }, set: actions.setActivePatternLineStyle)
-        ) {
-          ForEach(state.sharedStyles) { style in
-            Text(style.name).tag(style.id)
-          }
+  private var roundHoleSettings: some View {
+    VStack(alignment: .leading, spacing: 7) {
+      Text(AppStrings.tr("sidebar.next_round_hole"))
+        .font(.system(size: 11, weight: .semibold))
+      Text(AppStrings.tr("sidebar.round_hole_kind"))
+        .font(.system(size: 10))
+        .foregroundStyle(.secondary)
+      Menu {
+        ForEach(ProjectRoundHoleKind.allCases, id: \.self) { kind in
+          Button(kind.displayName) { actions.setActiveRoundHoleKind(kind) }
         }
-        .disabled(state.sharedStyles.isEmpty)
-        Button(
-          AppStrings.tr("sidebar.pattern_line_style_apply"),
-          action: actions.applyActivePatternLineStyleToSelection
-        )
-        .disabled(state.selectedEntityCount == 0 || state.sharedStyles.isEmpty)
+      } label: {
+        valueMenuLabel(state.activeRoundHoleKind.displayName)
       }
-
-      Section(AppStrings.tr("sidebar.round_hole")) {
-        Picker(
-          AppStrings.tr("sidebar.round_hole_kind"),
-          selection: Binding(
-            get: { state.activeRoundHoleKind }, set: actions.setActiveRoundHoleKind)
-        ) {
-          ForEach(ProjectRoundHoleKind.allCases, id: \.self) { kind in
-            Text(kind.displayName).tag(kind)
-          }
-        }
+      HStack(spacing: 5) {
+        Text(AppStrings.tr("sidebar.diameter"))
+          .font(.system(size: 11))
         SyncedTextField(
-          placeholder: AppStrings.tr("sidebar.round_hole_diameter_mm"),
+          placeholder: "",
           sourceValue: CommonFieldParsers.displayString(
             for: state.activeRoundHoleDiameterMM,
             maximumFractionDigits: 2
@@ -181,14 +219,62 @@ struct ToolPalette: View {
               return .failure(message)
             }
           },
-          font: .system(size: 12, weight: .medium),
+          font: .system(size: 11, weight: .medium),
           onValidate: CommonFieldValidators.optionalDecimalSyntax
         )
+        .frame(maxWidth: .infinity)
+        Text("mm")
+          .font(.system(size: 11))
+          .foregroundStyle(.secondary)
       }
     }
-    .formStyle(.grouped)
-    .frame(width: 300)
-    .fixedSize(horizontal: false, vertical: true)
+    .padding(8)
+    .background(Color.primary.opacity(0.035), in: .rect(cornerRadius: 8))
+  }
+
+  private var styleSettings: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text(AppStrings.tr("sidebar.pattern_line_style"))
+        .font(.system(size: 11, weight: .semibold))
+      Menu {
+        ForEach(state.sharedStyles) { style in
+          Button(style.name) { actions.setActivePatternLineStyle(style.id) }
+        }
+      } label: {
+        valueMenuLabel(activeStyleName)
+      }
+      .disabled(state.sharedStyles.isEmpty)
+      Button(
+        AppStrings.tr("sidebar.pattern_line_style_apply"),
+        action: actions.applyActivePatternLineStyleToSelection
+      )
+      .font(.system(size: 11))
+      .disabled(state.selectedEntityCount == 0 || state.sharedStyles.isEmpty)
+    }
+    .padding(8)
+  }
+
+  private var activeStyleName: String {
+    state.sharedStyles.first(where: { $0.id == state.activePatternLineStyleID })?.name
+      ?? state.sharedStyles.first?.name
+      ?? AppStrings.tr("inspector.shared_style_none")
+  }
+
+  private func valueMenuLabel(_ value: String) -> some View {
+    HStack(spacing: 6) {
+      Text(value)
+        .font(.system(size: 11, weight: .medium))
+        .lineLimit(2)
+        .minimumScaleFactor(0.9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+      Image(systemName: "chevron.up.chevron.down")
+        .font(.system(size: 9, weight: .medium))
+        .foregroundStyle(.secondary)
+    }
+    .padding(.horizontal, 7)
+    .padding(.vertical, 5)
+    .frame(maxWidth: .infinity, minHeight: 28)
+    .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 5))
   }
 }
 
@@ -200,12 +286,20 @@ struct SelectionTools: View {
 
   private var availableTools: [CanvasTool] {
     let selectedEntities = document.entities.filter { selection.selectedEntityIDs.contains($0.id) }
+    let selectedDerivedElement = WorkspaceViewStateFactory.selectedDerivedElement(
+      selectedEntities: selectedEntities, derivedElements: document.derivedElements)
     return CanvasTool.allCases.filter { tool in
       guard tool.isConstraintTool || tool.isMeasurementTool else { return false }
       return selectedEntities.contains { entity in
         let targets = [entity.entitySelectionTarget] + entity.pointSelectionTargets.map(\.target)
         return targets.contains {
-          tool.acceptsSelectionTarget($0, entity: entity, pendingTargetCount: 0)
+          if tool.isMeasurementTool {
+            return ConstraintTargetPreflight.acceptsMeasurementTarget(
+              $0, entity: entity, entities: document.entities, tool: tool)
+          }
+          return ConstraintTargetPreflight.acceptsTarget(
+            $0, tool: tool, entity: entity, pendingTargetCount: 0,
+            selectedDerivedElement: selectedDerivedElement)
         }
       }
     }
@@ -214,9 +308,22 @@ struct SelectionTools: View {
   var body: some View {
     let tools = availableTools
     if !tools.isEmpty {
-      HStack {
-        toolMenu(AppStrings.tr("tool.group.constraint"), tools: tools.filter(\.isConstraintTool))
-        toolMenu(AppStrings.tr("tool.group.measurement"), tools: tools.filter(\.isMeasurementTool))
+      VStack(spacing: 6) {
+        HStack {
+          toolMenu(
+            AppStrings.tr("sidebar.group.derived"),
+            tools: tools.filter { $0 == .offset || $0 == .fillet })
+          toolMenu(AppStrings.tr("sidebar.group.dimension"), tools: tools.filter(\.isDimensionTool))
+        }
+        HStack {
+          toolMenu(
+            AppStrings.tr("tool.group.constraint"),
+            tools: tools.filter {
+              $0.isConstraintTool && !$0.isDimensionTool && $0 != .offset && $0 != .fillet
+            })
+          toolMenu(
+            AppStrings.tr("tool.group.measurement"), tools: tools.filter(\.isMeasurementTool))
+        }
       }
       .padding(8)
       Divider()

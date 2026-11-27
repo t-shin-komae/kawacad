@@ -1,4 +1,38 @@
 struct ConstraintTargetPreflight {
+  static func measurementSelection(
+    target: CanvasSelectionTarget,
+    entity: CanvasEntity,
+    entities: [CanvasEntity]
+  ) -> (target: CanvasSelectionTarget, entity: CanvasEntity) {
+    CanvasInteractionFeature.persistentMeasurementSelection(
+      target: target, entity: entity, entities: entities)
+  }
+
+  static func acceptsMeasurementTarget(
+    _ target: CanvasSelectionTarget,
+    entity: CanvasEntity,
+    entities: [CanvasEntity],
+    tool: CanvasTool
+  ) -> Bool {
+    let normalized = measurementSelection(target: target, entity: entity, entities: entities)
+    return normalized.entity.derivedElementID == nil
+      && tool.acceptsSelectionTarget(
+        normalized.target, entity: normalized.entity, pendingTargetCount: 0)
+  }
+
+  static func acceptsTarget(
+    _ target: CanvasSelectionTarget,
+    tool: CanvasTool,
+    entity: CanvasEntity,
+    pendingTargetCount: Int,
+    selectedDerivedElement: ProjectDerivedElement?
+  ) -> Bool {
+    tool.acceptsSelectionTarget(target, entity: entity, pendingTargetCount: pendingTargetCount)
+      && (entity.derivedElementID == nil
+        || allowsDerivedTarget(
+          tool: tool, entity: entity, selectedDerivedElement: selectedDerivedElement))
+  }
+
   static func supportsOffsetTarget(_ target: CanvasSelectionTarget) -> Bool {
     target.isLineTarget
       || target.entityKind == .circle

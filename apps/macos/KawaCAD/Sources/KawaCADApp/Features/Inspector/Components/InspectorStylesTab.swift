@@ -28,7 +28,15 @@ struct InspectorStylesTab: View {
             subtitle: style.linePattern.displayName,
             metadata: style.colorHex,
             isSelected: appState.data.inspectorSelectedSharedStyleID == style.id,
-            onSelect: { appState.actions.setInspectorSelectedSharedStyleID(style.id) }
+            onSelect: { appState.actions.setInspectorSelectedSharedStyleID(style.id) },
+            accessory: AnyView(
+              LinePatternPreview(
+                pattern: style.linePattern,
+                colorHex: style.colorHex,
+                strokeWidth: max(1, min(4, CGFloat(style.strokeWidthMM) * 5))
+              )
+              .frame(width: 42, height: 12)
+            )
           ) {
             StyleEditorRow(
               style: style,

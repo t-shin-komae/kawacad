@@ -32,7 +32,6 @@ struct EditorLiveTests {
     #expect(editor.canvasPresentation.selectedEntityID == line.id)
 
     menu.activateTool(.segmentLength)
-    try click(ModelPoint(xMM: 20, yMM: 0), in: editor)
     let input = workspace(editor).constraintEntryHUDActions
     #expect(editor.canvasPresentation.pendingConstraintValueDraft != nil)
     input.updateValueText("0")
@@ -69,6 +68,40 @@ struct EditorLiveTests {
     #expect(editor.actions.document.entities.count == 4)
   }
 
+  @Test("作図ツールを再選択しても入力済みの始点を保つ")
+  func reselectingPlacementToolKeepsDraftPoint() throws {
+    let editor = makeEditor()
+    let menu = editor.actions.uiBindings.menu
+    let origin = ModelPoint(xMM: -20, yMM: -10)
+    let corner = ModelPoint(xMM: 20, yMM: 10)
+
+    menu.activateTool(.rectangle)
+    try click(origin, in: editor)
+    menu.activateTool(.rectangle)
+    #expect(editor.actions.canvas.draftStartPoint == origin)
+    try click(corner, in: editor)
+    #expect(editor.actions.document.entities.count == 4)
+  }
+
+  @Test("キャンバスを離れるとポインタ座標を消して作図ガイドを隠す")
+  func leavingCanvasClearsPointerLocation() {
+    let editor = makeEditor()
+    let view = LeatherCanvasView(
+      frame: .zero,
+      renderInput: editor.actions.canvas.canvasRenderInput,
+      interactionInput: editor.actions.canvas.canvasInteractionInput,
+      actionGroups: editor.actions.canvas.canvasActionGroups
+    )
+    view.commandExecutor.updateCursorPoint(
+      ModelPoint(xMM: 12, yMM: 8), CGPoint(x: 180, y: 140))
+    #expect(editor.canvasPresentation.cursorCanvasPoint != nil)
+
+    view.pointerExited()
+
+    #expect(editor.canvasPresentation.cursorModelPoint == nil)
+    #expect(editor.canvasPresentation.cursorCanvasPoint == nil)
+  }
+
   @Test("既存の.kawaを開いて別名保存でき、PDFの用紙はA4になる")
   func openLegacyDocumentAndExportActualSize() throws {
     let directory = FileManager.default.temporaryDirectory
@@ -99,6 +132,84 @@ struct EditorLiveTests {
     let media = page.bounds(for: .mediaBox)
     #expect(abs(media.width - 210 * 72 / 25.4) < 1)
     #expect(abs(media.height - 297 * 72 / 25.4) < 1)
+  }
+
+  @Test("フォーカス中のインスペクタ座標を確定してから.kawaを保存する")
+  func saveCommitsFocusedInspectorCoordinate() throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("KawaCAD-FocusedField-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let saved = directory.appendingPathComponent("座標.kawa")
+    let editor = makeEditor(desktop: TestDesktop(saveURL: saved))
+
+    editor.actions.document.createNewProject()
+    editor.actions.canvas.addFreeText(at: ModelPoint(xMM: 10, yMM: 20))
+    let note = try #require(editor.actions.document.freeTexts.first)
+    #expect(editor.actions.document.saveProjectAsPanel())
+
+    let fieldHost = NSHostingView(
+      rootView: SyncedTextField(
+        placeholder: "X mm", sourceValue: "10.00",
+        onCommit: { text in
+          guard let x = Double(text) else { return false }
+          return editor.actions.canvas.updateFreeText(
+            note.withPosition(ModelPoint(xMM: x, yMM: note.positionMM.yMM)))
+        }, width: 100))
+    fieldHost.frame = CGRect(x: 0, y: 0, width: 160, height: 48)
+    let fieldWindow = NSWindow(
+      contentRect: fieldHost.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    fieldWindow.isReleasedWhenClosed = false
+    fieldWindow.contentView = fieldHost
+    fieldWindow.makeKeyAndOrderFront(nil)
+    defer { fieldWindow.close() }
+    fieldHost.layoutSubtreeIfNeeded()
+    let nativeField = try #require(findTextField(in: fieldHost))
+    #expect(fieldWindow.makeFirstResponder(nativeField))
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    let editorView = try #require(nativeField.currentEditor() as? NSTextView)
+    let fullRange = NSRange(location: 0, length: (editorView.string as NSString).length)
+    editorView.insertText("67.25", replacementRange: fullRange)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+
+    editor.actions.document.saveProject()
+
+    editor.actions.document.openProject(at: saved)
+    #expect(editor.actions.document.freeTexts.first?.positionMM.xMM == 67.25)
+  }
+
+  @Test("無効な数値欄は保存確認を開かずにアプリ終了を取消す")
+  func invalidFocusedInspectorValueCancelsApplicationTermination() throws {
+    let editor = makeEditor()
+    let fieldHost = NSHostingView(
+      rootView: SyncedTextField(
+        placeholder: "X mm", sourceValue: "10.00", onCommit: { _ in false }, width: 100,
+        onValidate: { value in
+          Double(value) == nil
+            ? SyncedTextFieldMessage(kind: .syntax, text: "invalid")
+            : nil
+        }))
+    fieldHost.frame = CGRect(x: 0, y: 0, width: 160, height: 48)
+    let fieldWindow = NSWindow(
+      contentRect: fieldHost.frame, styleMask: [.titled], backing: .buffered, defer: false)
+    fieldWindow.isReleasedWhenClosed = false
+    fieldWindow.contentView = fieldHost
+    fieldWindow.makeKeyAndOrderFront(nil)
+    defer { fieldWindow.close() }
+    fieldHost.layoutSubtreeIfNeeded()
+    let nativeField = try #require(findTextField(in: fieldHost))
+    #expect(fieldWindow.makeFirstResponder(nativeField))
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    let editorView = try #require(nativeField.currentEditor() as? NSTextView)
+    let fullRange = NSRange(location: 0, length: (editorView.string as NSString).length)
+    editorView.insertText("nope", replacementRange: fullRange)
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+
+    let lifecycle = DocumentLifecycleController()
+    lifecycle.requestApplicationQuit = { editor.actions.document.requestApplicationQuit() }
+
+    #expect(lifecycle.applicationShouldTerminate() == .terminateCancel)
+    #expect(editor.documentPresentation.saveConfirmation == nil)
   }
 
   @Test("保存確認をキャンセルすると編集中のドキュメントへ戻れる")
@@ -240,6 +351,18 @@ struct EditorLiveTests {
     let hole = try #require(editor.actions.document.roundHoles.first)
     let geometry = editor.actions.document.entities.first { $0.id == hole.entityID }?.geometry
     #expect(geometry == .circle(center: ModelPoint(xMM: 10, yMM: 10), radiusMM: 4))
+
+    editor.actions.uiBindings.menu.activateTool(.select)
+    editor.actions.canvas.selectEntity(hole.entityID)
+    let workspaceState = WorkspaceViewPropsFactory(
+      actions: editor.actions, inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation
+    ).workspaceViewState
+    #expect(
+      workspaceState.canvasStatusBarState.selectionText
+        == AppStrings.tr("status_item.round_hole_selected"))
+    #expect(workspaceState.canvasStatusBarState.statusMessage.isEmpty)
+    #expect(workspaceState.inspectorPanelModel.selection.data.selectedRoundHole?.id == hole.id)
   }
 
   private func makeEditor(desktop: TestDesktop = TestDesktop()) -> AppCoordinator {
@@ -291,6 +414,11 @@ struct EditorLiveTests {
   private func findCanvas(in view: NSView) -> LeatherCanvasView? {
     if let canvas = view as? LeatherCanvasView { return canvas }
     return view.subviews.lazy.compactMap { self.findCanvas(in: $0) }.first
+  }
+
+  private func findTextField(in view: NSView) -> NSTextField? {
+    if let field = view as? NSTextField { return field }
+    return view.subviews.lazy.compactMap { self.findTextField(in: $0) }.first
   }
 }
 

@@ -443,7 +443,7 @@ private struct OutputRequestPreviewCanvas: View {
       context.draw(
         Text(text.content)
           .font(.system(size: max(8, text.fontSizeMm * 2.2)))
-          .foregroundColor(text.kind == .freeText ? .primary : .secondary),
+          .foregroundColor(.black),
         at: position,
         anchor: .topLeading
       )

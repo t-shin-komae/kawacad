@@ -31,6 +31,15 @@ struct WorkspaceViewPropsFactory {
   private var selectedEntityIDs: Set<String> { handler.selectedEntityIDs }
   private var selectedEntity: CanvasEntity? { handler.selectedEntity }
   private var selectedEntities: [CanvasEntity] { handler.selectedEntities }
+  private var selectedRoundHole: ProjectRoundHole? { handler.selectedRoundHole }
+  private var selectedConstraint: ProjectConstraint? { handler.selectedConstraint }
+  private var selectedMeasurementAnnotation: ProjectMeasurementAnnotation? {
+    handler.selectedMeasurementAnnotation
+  }
+  private var selectedFreeText: ProjectFreeText? { handler.selectedFreeText }
+  private var selectedStitchStartPoint: ProjectStitchStartPoint? {
+    handler.selectedStitchStartPoint
+  }
   private var coreSnapshot: LeatherDocumentSnapshot? { handler.coreSnapshot }
   private var aggregatedConstraintStatus: ConstraintStatus { handler.aggregatedConstraintStatus }
   private var outputPreviewSummaryText: String? { handler.outputPreviewSummaryText }
@@ -61,6 +70,10 @@ struct WorkspaceViewPropsFactory {
         actionHandlers: actions,
         inspectorPresentation: inspectorPresentation,
         canvasPresentation: canvasPresentation
+      ),
+      outputPreviewPanelState: OutputPreviewPanelState(
+        pageCount: outputPresentation.previewBuildResult?.outputDocumentModel.pageCount,
+        warnings: outputPresentation.previewBuildResult?.warnings.map(\.message) ?? []
       ),
       layerDeletionDialogState: layerDeletionDialogState,
       outputRequestSheetState: outputRequestSheetState,
@@ -154,23 +167,41 @@ struct WorkspaceViewPropsFactory {
     case .outputPreview:
       visibleEntityCount = coreSnapshot?.outputPreviewSummary.visibleEntityCount ?? entities.count
     }
-    let selectionText =
-      selectedEntityIDs.count > 1
-      ? AppStrings.tr("status_item.selection_count", selectedEntityIDs.count)
-      : selectedEntity?.label ?? AppStrings.tr("workbench.none_selected")
+    let selectionText = currentSelectionText
     let cursorCoordinateText =
       canvasPresentation.cursorModelPoint.map {
         AppStrings.tr("status_item.coordinate_value", $0.xMM, $0.yMM)
       } ?? AppStrings.tr("status_item.coordinate_none")
     return CanvasStatusBarState(
+      viewMode: canvasPresentation.viewMode,
       visibleEntityCount: visibleEntityCount,
       selectionText: selectionText,
       cursorCoordinateText: cursorCoordinateText,
       outputPreviewSummaryText: outputPreviewSummaryText,
       outputPreviewHasWarnings: !(outputPresentation.previewBuildResult?.warnings.isEmpty ?? true),
-      statusMessage: statusMessage,
+      statusMessage: statusMessage == selectionText ? "" : statusMessage,
       bottomWorkbenchVisible: workspacePreferences.bottomWorkbenchVisible
     )
+  }
+
+  private var currentSelectionText: String {
+    if selectedEntityIDs.count > 1 {
+      return AppStrings.tr("status_item.selection_count", selectedEntityIDs.count)
+    } else if selectedRoundHole != nil {
+      return AppStrings.tr("status_item.round_hole_selected")
+    } else if let selectedEntity {
+      return selectedEntity.label
+    } else if selectedConstraint != nil {
+      return AppStrings.tr("status_item.constraint_selected")
+    } else if selectedMeasurementAnnotation != nil {
+      return AppStrings.tr("status_item.measurement_selected")
+    } else if selectedFreeText != nil {
+      return AppStrings.tr("status_item.free_text_selected")
+    } else if selectedStitchStartPoint != nil {
+      return AppStrings.tr("status_item.stitch_point_selected")
+    } else {
+      return AppStrings.tr("workbench.none_selected")
+    }
   }
 
   var canvasStatusBarActions: CanvasStatusBarActions {
@@ -179,6 +210,7 @@ struct WorkspaceViewPropsFactory {
 
   var toolPaletteState: ToolPaletteState {
     ToolPaletteState(
+      viewMode: canvasPresentation.viewMode,
       selectedTool: canvasPresentation.selectedTool,
       sharedStyles: sharedStyles,
       activePatternLineStyleID: canvasPresentation.activePatternLineStyleID,
@@ -280,6 +312,8 @@ struct WorkspaceViewPropsFactory {
   var bottomWorkbenchState: BottomWorkbenchState {
     BottomWorkbenchState(
       selectedEntity: selectedEntity,
+      selectedFreeText: selectedFreeText,
+      selectionText: currentSelectionText,
       layers: layers,
       constraintStatus: aggregatedConstraintStatus,
       constraints: constraints,
