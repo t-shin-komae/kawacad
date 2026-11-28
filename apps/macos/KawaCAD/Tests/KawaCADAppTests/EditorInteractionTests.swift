@@ -1,0 +1,144 @@
+import AppKit
+import Testing
+
+@testable import KawaCADApp
+
+@MainActor
+struct EditorInteractionTests {
+  @Test("同じ作図ツールを再選択しても始点を保持し、キャンセルで消す")
+  func reselectingPlacementToolKeepsDraftPoint() {
+    let editor = makeEditor()
+    let canvas = editor.actions.canvas
+    let origin = ModelPoint(xMM: -20, yMM: -10)
+    editor.workspacePreferences.setGridSnapEnabled(false)
+
+    canvas.activateTool(.rectangle)
+    canvas.handleCanvasPlacement(origin)
+    canvas.activateTool(.rectangle)
+    #expect(editor.canvasPresentation.draftStartPoint == origin)
+
+    editor.actions.uiBindings.menu.cancelCurrentInteraction()
+    #expect(editor.canvasPresentation.draftStartPoint == nil)
+  }
+
+  @Test("矩形の1点目の後にTabを押すと実寸入力に進む")
+  func rectangleDimensionsCanBeEnteredAfterTab() throws {
+    let editor = makeEditor()
+    let canvas = editor.actions.canvas
+    canvas.activateTool(.rectangle)
+    canvas.handleCanvasPlacement(ModelPoint(xMM: 10, yMM: 20))
+
+    let view = makeCanvas(editor)
+    let tab = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false,
+        keyCode: 48))
+    view.keyDown(with: tab)
+    #expect(editor.canvasPresentation.rectangleDimensionEntryDraft != nil)
+
+    canvas.updateRectangleWidth("0")
+    canvas.updateRectangleHeight("60")
+    #expect(!canvas.commitRectangleDimensionEntry())
+    #expect(editor.canvasPresentation.rectangleDimensionEntryDraft?.error != nil)
+  }
+
+  @Test("倍率が変わってもスナップマークと線分の始点は一致する", arguments: [0.5, 1.0, 2.0])
+  func linePlacementUsesDisplayedSnapPoint(zoomScale: Double) throws {
+    let editor = makeEditor()
+    let endpoint = ModelPoint(xMM: 50, yMM: 30)
+    editor.cadSession.setPreviewEntities([
+      CanvasEntity(
+        id: "line", label: "線分", kind: .lineSegment, layerID: nil,
+        geometry: .line(
+          start: ModelPoint(xMM: 0, yMM: 0), end: endpoint, centerLine: false))
+    ])
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(true)
+    editor.canvasPresentation.setViewport(zoomScale: zoomScale, panOffset: .zero)
+    editor.actions.canvas.activateTool(.line)
+
+    let view = makeCanvas(editor)
+    let pageRect = view.pageRect(in: view.bounds)
+    let endpointOnCanvas = view.canvasPoint(for: endpoint, in: pageRect)
+    let point = view.convert(CGPoint(x: endpointOnCanvas.x + 3, y: endpointOnCanvas.y), to: nil)
+    let click = try #require(
+      NSEvent.mouseEvent(
+        with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: 0,
+        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    view.mouseDown(with: click)
+
+    #expect(view.interactionSnapshot().snapIndicatorPoint == endpoint)
+    #expect(editor.canvasPresentation.draftStartPoint == endpoint)
+  }
+
+  @Test("キャンバスを離れるとポインタ座標を消す")
+  func leavingCanvasClearsPointerLocation() {
+    let editor = makeEditor()
+    let view = makeCanvas(editor)
+    editor.canvasPresentation.setCursor(
+      modelPoint: ModelPoint(xMM: 12, yMM: 8), canvasPoint: CGPoint(x: 180, y: 140))
+
+    view.pointerExited()
+
+    #expect(editor.canvasPresentation.cursorModelPoint == nil)
+    #expect(editor.canvasPresentation.cursorCanvasPoint == nil)
+  }
+
+  @Test("狭い画面で拘束ツールに切り替えると重ね表示のインスペクタを閉じる")
+  func constraintToolDismissesOverlayInspector() {
+    let editor = makeEditor()
+    editor.workspaceLayout.setWindowLayoutMode(.compact)
+    editor.workspaceLayout.setOverlayInspectorVisible(true)
+
+    editor.actions.canvas.activateTool(.segmentLength)
+
+    #expect(!editor.workspaceLayout.overlayInspectorVisible)
+  }
+
+  @Test("無効な丸穴の直径を拒否して最後に確定した値を保持する")
+  func rejectedRoundHoleDiameterKeepsAcceptedValue() {
+    let editor = makeEditor()
+    #expect(editor.actions.document.setActiveRoundHoleDiameter(8))
+    #expect(!editor.actions.document.setActiveRoundHoleDiameter(0))
+    #expect(editor.canvasPresentation.activeRoundHoleDiameterMM == 8)
+  }
+
+  @Test("数値欄が確定を拒否した場合は終了を取り消す")
+  func invalidFocusedFieldCancelsApplicationQuit() {
+    let editor = makeEditor()
+    let id = UUID()
+    FocusedSyncedTextField.register(id: id, commit: { false })
+    defer { FocusedSyncedTextField.unregister(id: id) }
+
+    let lifecycle = DocumentLifecycleController()
+    lifecycle.requestApplicationQuit = { editor.actions.document.requestApplicationQuit() }
+    #expect(lifecycle.applicationShouldTerminate() == .terminateCancel)
+    #expect(editor.documentPresentation.saveConfirmation == nil)
+  }
+
+  private func makeEditor() -> AppCoordinator {
+    AppCoordinator(
+      documentAdapter: DocumentSessionAdapter(backend: UnavailableDocumentBackend()),
+      coreStatusProvider: { .unavailable("Unit test") })
+  }
+
+  private func makeCanvas(_ editor: AppCoordinator) -> LeatherCanvasView {
+    let canvas = editor.actions.canvas
+    return LeatherCanvasView(
+      frame: CGRect(x: 0, y: 0, width: 800, height: 560),
+      renderInput: canvas.canvasRenderInput,
+      interactionInput: canvas.canvasInteractionInput,
+      actionGroups: canvas.canvasActionGroups)
+  }
+}
+
+private struct UnavailableDocumentBackend: DocumentSessionAdapterBackend {
+  func createDocument() -> LeatherCoreResult<any LeatherDocumentSessionManaging> {
+    .failure("Unit test")
+  }
+
+  func readDocument(from url: URL) -> LeatherCoreResult<any LeatherDocumentSessionManaging> {
+    .failure("Unit test")
+  }
+}

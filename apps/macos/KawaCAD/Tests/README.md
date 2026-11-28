@@ -1,16 +1,27 @@
 # macOS UIのテスト
 
-`KawaCADAppTests` には、新UIのレイアウト・入力、実Coreを使う作図・保存・出力、印刷描画のテストを置きます。
+`KawaCADAppTests` は実Coreなしで実行できる単体テストを中心とします。UIの回帰は、状態の変化、入力の確定や拒否、表示の切り替えなど、対象の振る舞いを確認できる最小の範囲で検証します。
 
 ```sh
-swift test --package-path apps/macos/KawaCAD
+node scripts/kawacad.mjs test --scope swift
+```
+
+## 実Coreを使う結合テスト
+
+`EditorLiveTests` では、キャンバスでの線分作図から寸法編集・Undo/Redoまでと、既存の `.kawa` を開いて別名保存しA4のPDFに出力する経路を確認します。macOSのCIとpre-pushでは、単体テストとあわせて実行します。
+
+```sh
+node scripts/kawacad.mjs pre-push
+```
+
+結合テストだけを実行する場合は、リポジトリのルートで次を実行します。
+
+```sh
 cargo build -p kawacad-core-process
 KAWACAD_CORE_PROCESS="$PWD/target/debug/kawacad-core-process" \
   LEATHER_ENABLE_LIVE_CORE_TESTS=1 \
   swift test --package-path apps/macos/KawaCAD --filter EditorLiveTests
 ```
-
-実Coreのテストでは小さな図面を作り、ホストしたキャンバスにクリックを渡します。保存・PDF出力にはテスト専用の一時ディレクトリを使います。
 
 ## 画面比較
 

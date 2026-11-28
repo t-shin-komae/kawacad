@@ -9,7 +9,7 @@ final class ComparisonScreenshotTests: XCTestCase {
   @MainActor
   func testComparisonScreenshots() async throws {
     guard let path = ProcessInfo.processInfo.environment["KAWACAD_SCREENSHOT_OUTPUT_DIR"] else {
-      return
+      throw XCTSkip("画面比較スクリプトから実行してください")
     }
 
     let destination = URL(fileURLWithPath: path, isDirectory: true)
