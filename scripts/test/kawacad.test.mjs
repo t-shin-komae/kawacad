@@ -41,12 +41,18 @@ test("test scopes select the expected suites", () => {
 test("pre-push verifies Swift formatting, real-Core tests, and the release build", () => {
   const plan = prePushPlan();
   const commands = plan.map(commandText).join("\n");
-  const swiftSteps = plan.filter((spec) => spec.program === "/usr/bin/xcrun");
+  const sdkSteps = plan.filter((spec) => spec.program === "/usr/bin/xcrun");
   assert.deepEqual(
-    swiftSteps.map((spec) => spec.args.slice(0, 4)),
-    ["format", "test", "build"].map((step) => ["--sdk", "macosx", "swift", step]),
+    sdkSteps.map((spec) => spec.args.slice(0, 4)),
+    [
+      ["--sdk", "macosx", "swift", "format"],
+      ["--sdk", "macosx", "cargo", "build"],
+      ["--sdk", "macosx", "swift", "test"],
+      ["--sdk", "macosx", "cargo", "build"],
+      ["--sdk", "macosx", "swift", "build"],
+    ],
   );
-  const swiftTest = swiftSteps.find((spec) => spec.args[3] === "test");
+  const swiftTest = sdkSteps.find((spec) => spec.args[3] === "test");
 
   assert.match(commands, /swift format lint/);
   assert.match(commands, /cargo build -p kawacad-core-process/);
