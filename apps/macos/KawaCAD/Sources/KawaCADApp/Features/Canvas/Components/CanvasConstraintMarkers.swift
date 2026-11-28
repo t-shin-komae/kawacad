@@ -52,16 +52,16 @@ struct CanvasConstraintMarkerRenderer {
     let text = NSAttributedString(
       string: name,
       attributes: [
-        .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+        .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
         .foregroundColor: NSColor(calibratedRed: 0.984, green: 0.961, blue: 0.894, alpha: 1.0),
       ]
     )
     let textSize = text.size()
     let labelRect = CGRect(
       x: rect.maxX + 5.0,
-      y: rect.midY - 9.0,
+      y: rect.midY - 11.0,
       width: textSize.width + 12.0,
-      height: 18.0
+      height: 22.0
     )
     NSColor(calibratedRed: 0.867, green: 0.337, blue: 0.082, alpha: 0.88).setFill()
     let path = NSBezierPath(roundedRect: labelRect, xRadius: 6, yRadius: 6)
@@ -78,7 +78,7 @@ struct CanvasConstraintMarkerRenderer {
     in rect: CGRect,
     highlighted: Bool
   ) {
-    let iconRect = rect.insetBy(dx: 2.0, dy: 2.0)
+    let iconRect = rect
     let color =
       highlighted
       ? NSColor(calibratedRed: 1.0, green: 0.976, blue: 0.902, alpha: 1.0)
@@ -242,6 +242,12 @@ struct CanvasConstraintMarkerRenderer {
         strokeLine(point(0.30, 0.50), point(0.70, 0.50))
         strokeChevron(at: point(0.30, 0.50), backA: point(0.41, 0.42), backB: point(0.41, 0.58))
         strokeChevron(at: point(0.70, 0.50), backA: point(0.59, 0.42), backB: point(0.59, 0.58))
+      case .horizontalDistance:
+        strokeLine(point(0.24, 0.12), point(0.24, 0.88), dashed: true)
+        strokeLine(point(0.76, 0.12), point(0.76, 0.88), dashed: true)
+        strokeLine(point(0.24, 0.50), point(0.76, 0.50))
+        strokeChevron(at: point(0.24, 0.50), backA: point(0.36, 0.41), backB: point(0.36, 0.59))
+        strokeChevron(at: point(0.76, 0.50), backA: point(0.64, 0.41), backB: point(0.64, 0.59))
       case .segmentLength:
         strokeLine(point(0.16, 0.34), point(0.84, 0.34))
         fillCircle(center: point(0.16, 0.34), radius: iconRect.width * 0.055)

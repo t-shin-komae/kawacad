@@ -141,6 +141,11 @@ extension CanvasActionHandler {
       ),
       editing: LeatherCanvasEditingActions(
         updateFreeText: bindings.canvas.updateFreeText,
+        beginRectangleDimensionEntry: actions.canvas.beginRectangleDimensionEntry,
+        updateRectangleWidth: actions.canvas.updateRectangleWidth,
+        updateRectangleHeight: actions.canvas.updateRectangleHeight,
+        commitRectangleDimensionEntry: actions.canvas.commitRectangleDimensionEntry,
+        cancelRectangleDimensionEntry: actions.canvas.cancelRectangleDimensionEntry,
         freeTextInlineEditRequestHandled: { requestID in
           guard self.canvasPresentation.freeTextInlineEditRequestID == requestID else { return }
           self.canvasPresentation.setFreeTextInlineEditRequestID(nil)

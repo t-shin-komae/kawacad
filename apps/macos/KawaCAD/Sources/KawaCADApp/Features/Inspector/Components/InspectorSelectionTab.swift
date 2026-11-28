@@ -147,7 +147,7 @@ struct InspectorSelectionTab: View {
         } label: {
           VStack(alignment: .leading, spacing: 3) {
             Text(constraint.kind)
-              .font(.system(size: 12, weight: .semibold))
+              .font(.system(size: 13, weight: .semibold))
             Text(constraint.status.displayName)
               .font(.system(size: LeatherDesignMetrics.Typography.label))
               .foregroundStyle(LeatherColors.secondaryInk)

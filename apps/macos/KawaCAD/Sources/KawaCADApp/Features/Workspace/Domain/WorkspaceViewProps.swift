@@ -149,6 +149,7 @@ struct WorkspaceViewState {
   let toolPaletteState: ToolPaletteState
   let canvasRenderInput: LeatherCanvasRenderInput
   let canvasInteractionInput: LeatherCanvasInteractionInput
+  let rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   let constraintEntryHUDState: ConstraintEntryHUDState
   let canvasStatusBarState: CanvasStatusBarState
   let canvasCursorLocation: CGPoint?
@@ -201,6 +202,7 @@ struct WorkspaceCanvasSurfaceState {
   var cursorLocation: CGPoint? = nil
   let canvasRenderInput: LeatherCanvasRenderInput
   let canvasInteractionInput: LeatherCanvasInteractionInput
+  let rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   let constraintEntryHUDState: ConstraintEntryHUDState
   let pasteOptionsPresentation: PasteOptionsPresentation?
 }

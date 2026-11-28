@@ -158,10 +158,10 @@ struct ToolPalette: View {
       actions.activateTool(tool)
     } label: {
       HStack(spacing: 9) {
-        ToolIcon(tool: tool, size: 17, color: selected ? .accentColor : .primary)
+        ToolIcon(tool: tool, size: 20, color: selected ? .accentColor : .primary)
           .frame(width: 20, height: 20)
         Text(tool.displayName)
-          .font(.system(size: 12, weight: selected ? .semibold : .regular))
+          .font(.system(size: 13, weight: selected ? .semibold : .regular))
           .lineLimit(1)
           .minimumScaleFactor(0.85)
         Spacer(minLength: 0)

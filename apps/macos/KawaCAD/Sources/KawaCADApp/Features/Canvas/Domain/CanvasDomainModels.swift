@@ -1,5 +1,15 @@
 import Foundation
 
+struct RectangleDimensionEntryDraft: Identifiable, Equatable {
+  let id = UUID()
+  var widthText: String
+  var heightText: String
+  let horizontalDirection: Double
+  let verticalDirection: Double
+  let anchorCanvasPoint: CGPoint?
+  var error: String?
+}
+
 enum CanvasTool: String, CaseIterable, Identifiable {
   case select
   case point
@@ -54,12 +64,12 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .arc: return .arc
     case .freeText: return .system("textformat")
     case .centerLine: return .system("line.diagonal.arrow")
-    case .horizontalCenterLine: return .system("arrow.left.and.right")
-    case .verticalCenterLine: return .system("arrow.up.and.down")
+    case .horizontalCenterLine: return .centerLine(.horizontal)
+    case .verticalCenterLine: return .centerLine(.vertical)
     case .offset: return .system("arrow.up.and.line.horizontal.and.arrow.down")
     case .fillet: return .fillet
     case .coincident: return .system("scope")
-    case .horizontal: return .system("arrow.left.and.right")
+    case .horizontal: return .horizontalConstraint
     case .vertical: return .system("arrow.up.and.down")
     case .parallel: return .system("equal")
     case .perpendicular: return .perpendicular
@@ -69,7 +79,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .symmetric: return .symmetric
     case .pointOnLine: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .distance: return .distance
-    case .horizontalDistance: return .system("arrow.left.and.right")
+    case .horizontalDistance: return .horizontalDistance
     case .verticalDistance: return .system("arrow.up.and.down")
     case .lineLineDistance: return .system("arrow.up.and.down.and.arrow.left.and.right")
     case .segmentLength: return .segmentLength
@@ -333,6 +343,7 @@ enum CanvasToolIconKind: Equatable {
   case angle
   case symmetric
   case distance
+  case horizontalDistance
   case segmentLength
   case diameter
   case radius
@@ -356,6 +367,7 @@ enum CanvasToolIconKind: Equatable {
     case .angle: return "angle"
     case .symmetric: return "arrow.left.and.right"
     case .distance: return "point.3.connected.trianglepath.dotted"
+    case .horizontalDistance: return "arrow.left.and.right"
     case .segmentLength: return "ruler"
     case .diameter: return "diameter"
     case .radius: return "ruler"
@@ -379,6 +391,7 @@ enum CanvasToolIconKind: Equatable {
     case .angle: return "cad:constraint:angle"
     case .symmetric: return "cad:constraint:symmetric"
     case .distance: return "cad:dimension:distance"
+    case .horizontalDistance: return "cad:dimension:horizontalDistance"
     case .segmentLength: return "cad:dimension:segmentLength"
     case .diameter: return "cad:dimension:diameter"
     case .radius: return "cad:dimension:radius"

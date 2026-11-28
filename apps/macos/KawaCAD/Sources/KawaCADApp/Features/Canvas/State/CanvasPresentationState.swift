@@ -39,7 +39,9 @@ final class CanvasPresentationState: ObservableObject {
   @Published private(set) var cursorModelPoint: ModelPoint?
   @Published private(set) var cursorCanvasPoint: CGPoint?
   @Published private(set) var draftStartPoint: ModelPoint?
+  @Published private(set) var rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   private(set) var lineChainOrigin: ModelPoint?
+  private(set) var lineChainPoints: [ModelPoint] = []
   @Published private(set) var draftCurrentPoint: ModelPoint?
   @Published private(set) var draftArcStartPoint: ModelPoint?
   @Published private(set) var draftArcSweepAngleRad: Double?
@@ -147,8 +149,35 @@ final class CanvasPresentationState: ObservableObject {
     draftStartPoint = point
   }
 
+  func setRectangleDimensionEntryDraft(_ draft: RectangleDimensionEntryDraft?) {
+    rectangleDimensionEntryDraft = draft
+  }
+
+  func updateRectangleDimensionEntryDraft(
+    widthText: String? = nil,
+    heightText: String? = nil,
+    error: String? = nil
+  ) {
+    guard var draft = rectangleDimensionEntryDraft else { return }
+    if let widthText { draft.widthText = widthText }
+    if let heightText { draft.heightText = heightText }
+    draft.error = error
+    rectangleDimensionEntryDraft = draft
+  }
+
   func setLineChainOrigin(_ point: ModelPoint?) {
     lineChainOrigin = point
+    lineChainPoints = point.map { [$0] } ?? []
+  }
+
+  func appendLineChainPoint(_ point: ModelPoint) {
+    lineChainPoints.append(point)
+  }
+
+  func rewindLineChainAfterUndo() -> ModelPoint? {
+    guard lineChainPoints.count > 1 else { return nil }
+    lineChainPoints.removeLast()
+    return lineChainPoints.last
   }
 
   func setDraftCurrentPoint(_ point: ModelPoint?) {
@@ -261,7 +290,9 @@ final class CanvasPresentationState: ObservableObject {
 
   func clearPlacementDraft() {
     draftStartPoint = nil
+    rectangleDimensionEntryDraft = nil
     lineChainOrigin = nil
+    lineChainPoints = []
     draftCurrentPoint = nil
     draftArcStartPoint = nil
     draftArcSweepAngleRad = nil

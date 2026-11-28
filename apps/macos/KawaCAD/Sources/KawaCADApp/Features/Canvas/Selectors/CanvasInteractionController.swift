@@ -82,6 +82,9 @@ struct CanvasInteractionCommandExecutor {
   func updateFreeText(_ freeText: ProjectFreeText) -> Bool {
     actions.editing.updateFreeText(freeText)
   }
+  func beginRectangleDimensionEntry() {
+    actions.editing.beginRectangleDimensionEntry()
+  }
   func selectMeasurementAnnotation(_ id: String?) {
     actions.selection.selectMeasurementAnnotation(id)
   }

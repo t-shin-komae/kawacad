@@ -26,6 +26,21 @@ func segmentLengthUsesDimensionCategory() {
   #expect(CanvasTool.segmentLength.groupName == AppStrings.tr("sidebar.group.dimension"))
 }
 
+@Test("精密スクロールはパン、ホイールはズームに使う")
+func scrollWheelPolicySeparatesTrackpadPanFromMouseZoom() {
+  #expect(
+    CanvasScrollWheelPolicy.action(
+      delta: CGSize(width: 0, height: 2), hasPreciseScrollingDeltas: true) == .pan(
+        CGSize(width: 0, height: 2)))
+  guard case .zoom(let magnification) = CanvasScrollWheelPolicy.action(
+    delta: CGSize(width: 0, height: 1), hasPreciseScrollingDeltas: false)
+  else {
+    Issue.record("通常のホイールはズーム操作になる必要があります")
+    return
+  }
+  #expect(abs(Double(magnification) - 0.12) < 0.0001)
+}
+
 @Test("インラインの自由テキストは確定まで一時状態として保持する")
 @MainActor
 func inlineTextCommitsOnlyTheAcceptedDraft() throws {

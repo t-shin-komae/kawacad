@@ -16,7 +16,8 @@ struct WorkspaceCanvasSurface: View {
 
       if isPointerInsideCanvas,
         let hint = state.operationHint, let cursor = state.cursorLocation,
-        state.constraintEntryHUDState.draft == nil, !hint.isEmpty
+        state.constraintEntryHUDState.draft == nil,
+        state.rectangleDimensionEntryDraft == nil, !hint.isEmpty
       {
         GeometryReader { geometry in
           Text(hint)
@@ -42,6 +43,20 @@ struct WorkspaceCanvasSurface: View {
         state: state.constraintEntryHUDState,
         actions: actions.constraintEntryHUDActions
       )
+
+      if let draft = state.rectangleDimensionEntryDraft {
+        GeometryReader { geometry in
+          let anchor = draft.anchorCanvasPoint
+            ?? CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+          RectangleDimensionEntry(
+            draft: draft, actions: actions.canvasActionGroups.editing
+          )
+          .position(
+            x: min(max(anchor.x + 145, 135), geometry.size.width - 135),
+            y: min(max(anchor.y + 72, 65), geometry.size.height - 65)
+          )
+        }
+      }
 
       if let pasteOptionsPresentation = state.pasteOptionsPresentation {
         PasteOptionsOverlay(

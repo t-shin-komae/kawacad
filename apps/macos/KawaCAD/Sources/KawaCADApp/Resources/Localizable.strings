@@ -480,6 +480,9 @@
 "status.arc_click_end_point" = "円弧の終点をクリックします。";
 "status.arc_end_must_differ_angle" = "円弧の終点は開始点と異なる角度を指定してください";
 "status.rectangle_requires_area" = "幅と高さがある矩形を指定してください";
+"canvas.rectangle_width" = "幅";
+"canvas.rectangle_height" = "高さ";
+"canvas.rectangle_dimension_shortcut" = "Tabで寸法入力 / Returnで確定";
 "status.document_disconnected" = "ドキュメントが未接続です";
 "status.stitch_start_point_requires_stitch_line" = "縫い始め点は縫い線上に配置してください";
 "status.arc_requires_distinct_start_and_sweep" = "円弧には中心と異なる開始点と、ゼロではない掃引角が必要です";

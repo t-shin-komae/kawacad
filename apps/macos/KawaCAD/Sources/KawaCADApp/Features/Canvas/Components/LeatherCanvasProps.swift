@@ -117,6 +117,11 @@ struct LeatherCanvasViewportActions {
 
 struct LeatherCanvasEditingActions {
   let updateFreeText: (ProjectFreeText) -> Bool
+  let beginRectangleDimensionEntry: () -> Void
+  let updateRectangleWidth: (String) -> Void
+  let updateRectangleHeight: (String) -> Void
+  let commitRectangleDimensionEntry: () -> Bool
+  let cancelRectangleDimensionEntry: () -> Void
   let freeTextInlineEditRequestHandled: (String) -> Void
   let convertMeasurementAnnotationToConstraint: (String) -> Void
   let smoothSelectedArcTangenciesPrototype: () -> Void

@@ -44,12 +44,7 @@ extension LeatherCanvasView {
     in pageRect: CGRect,
     modifiers: CanvasPlacementModifiers
   ) -> ModelPoint {
-    let rawPoint = modelPoint(for: point, in: pageRect)
-    interactionController.updateSnap(
-      indicator: modifiers.suppressesSnap ? nil : interactionSnapshot().snapIndicatorPoint,
-      suppression: modifiers.suppressesSnap ? rawPoint : nil
-    )
-    return rawPoint
+    placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
   }
 
   func nearestSnapPoint(

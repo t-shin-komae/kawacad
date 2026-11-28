@@ -170,6 +170,7 @@ struct WorkspaceView: View {
           cursorLocation: state.canvasCursorLocation,
           canvasRenderInput: state.canvasRenderInput,
           canvasInteractionInput: state.canvasInteractionInput,
+          rectangleDimensionEntryDraft: state.rectangleDimensionEntryDraft,
           constraintEntryHUDState: state.constraintEntryHUDState,
           pasteOptionsPresentation: state.pasteOptionsPresentation
         ),

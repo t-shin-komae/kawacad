@@ -62,6 +62,16 @@ final class ComparisonScreenshotTests: XCTestCase {
         size: CGSize(width: 800, height: 520), scheme: scheme, appearance: appearance,
         to: destination.appendingPathComponent("swift-canvas-empty-\(theme).png"))
     }
+
+    let rectangleEditor = AppCoordinator()
+    rectangleEditor.actions.uiBindings.menu.activateTool(.rectangle)
+    rectangleEditor.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: -50, yMM: -30))
+    rectangleEditor.actions.canvas.handleCanvasHover(ModelPoint(xMM: 50, yMM: 30))
+    rectangleEditor.actions.canvas.beginRectangleDimensionEntry()
+    try capture(
+      MainWindowView().environmentObject(rectangleEditor),
+      size: CGSize(width: 1440, height: 900), scheme: .light, appearance: .aqua,
+      to: destination.appendingPathComponent("swift-rectangle-dimensions-light.png"))
   }
 
   @MainActor

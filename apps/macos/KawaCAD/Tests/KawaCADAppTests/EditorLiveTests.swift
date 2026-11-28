@@ -83,6 +83,117 @@ struct EditorLiveTests {
     #expect(editor.actions.document.entities.count == 4)
   }
 
+  @Test("スナップマークの位置を線分の始点に使う")
+  func linePlacementUsesDisplayedSnapPoint() throws {
+    for zoomScale in [0.5, 1.0, 2.0] {
+      let editor = makeEditor()
+      editor.workspacePreferences.setGridSnapEnabled(false)
+      editor.workspacePreferences.setPointSnapEnabled(true)
+      editor.canvasPresentation.setViewport(zoomScale: zoomScale, panOffset: .zero)
+      let rectangleOrigin = ModelPoint(xMM: -50, yMM: -30)
+      let rectangleCorner = ModelPoint(xMM: 50, yMM: 30)
+      editor.actions.uiBindings.menu.activateTool(.rectangle)
+      editor.actions.canvas.handleCanvasPlacement(rectangleOrigin)
+      editor.actions.canvas.handleCanvasPlacement(rectangleCorner)
+
+      editor.actions.uiBindings.menu.activateTool(.line)
+      try click(ModelPoint(xMM: 50 + 3 / zoomScale, yMM: 30), in: editor)
+      try click(ModelPoint(xMM: 85, yMM: 5), in: editor)
+
+      let line = try #require(editor.actions.document.entities.last)
+      guard case .line(let start, _, _) = line.geometry else {
+        Issue.record("線分が作成されませんでした")
+        continue
+      }
+      #expect(start == rectangleCorner)
+    }
+  }
+
+  @Test("矩形の1点目の後にTabで実寸を入力できる")
+  func rectangleDimensionsCanBeEnteredAfterTab() throws {
+    let editor = makeEditor()
+    editor.actions.uiBindings.menu.activateTool(.rectangle)
+    let origin = ModelPoint(xMM: 10, yMM: 20)
+    editor.actions.canvas.handleCanvasPlacement(origin)
+
+    let workspaceProps = WorkspaceViewPropsFactory(
+      actions: editor.actions,
+      inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation)
+    let bounds = CGRect(x: 0, y: 0, width: 800, height: 560)
+    let hosted = NSHostingView(
+      rootView: CADCanvas(
+        renderInput: workspaceProps.workspaceViewState.canvasRenderInput,
+        interactionInput: workspaceProps.workspaceViewState.canvasInteractionInput,
+        actions: workspaceProps.workspaceViewActions.canvasActionGroups))
+    hosted.frame = bounds
+    let window = NSWindow(
+      contentRect: bounds, styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.contentView = hosted
+    defer { window.close() }
+    hosted.layoutSubtreeIfNeeded()
+    let canvas = try #require(findCanvas(in: hosted))
+    let tab = try #require(
+      NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: "\t",
+        charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48))
+    canvas.keyDown(with: tab)
+    #expect(editor.canvasPresentation.rectangleDimensionEntryDraft != nil)
+
+    editor.actions.canvas.updateRectangleWidth("100")
+    editor.actions.canvas.updateRectangleHeight("60")
+    #expect(editor.actions.canvas.commitRectangleDimensionEntry())
+    #expect(editor.actions.document.entities.count == 4)
+    #expect(editor.canvasPresentation.draftStartPoint == nil)
+    let starts = editor.actions.document.entities.compactMap { entity -> ModelPoint? in
+      guard case .line(let start, _, _) = entity.geometry else { return nil }
+      return start
+    }
+    #expect(starts.contains(origin))
+    #expect(starts.contains(ModelPoint(xMM: 110, yMM: 80)))
+  }
+
+  @Test("連続線分をUndoすると残った端点から作図を再開する")
+  func undoingLineChainSegmentKeepsPreviousEndpoint() throws {
+    let editor = makeEditor()
+    let menu = editor.actions.uiBindings.menu
+    let origin = ModelPoint(xMM: 0, yMM: 0)
+    let firstCorner = ModelPoint(xMM: 30, yMM: 0)
+    menu.activateTool(.line)
+    editor.actions.canvas.handleCanvasPlacement(origin)
+    editor.actions.canvas.handleCanvasPlacement(firstCorner)
+    editor.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 30, yMM: 20))
+    #expect(editor.actions.document.entities.count == 2)
+
+    menu.undo()
+    #expect(editor.actions.document.entities.count == 1)
+    #expect(editor.actions.canvas.draftStartPoint == firstCorner)
+    editor.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: 45, yMM: 15))
+    #expect(editor.actions.document.entities.count == 2)
+    guard case .line(let start, _, _) = try #require(editor.actions.document.entities.last).geometry
+    else {
+      Issue.record("修正した線分が作成されませんでした")
+      return
+    }
+    #expect(start == firstCorner)
+  }
+
+  @Test("選択中の丸穴に直径寸法を直接入力できる")
+  func diameterDimensionUsesSelectedRoundHole() throws {
+    let editor = makeEditor()
+    editor.actions.uiBindings.menu.activateTool(.roundHole)
+    try click(ModelPoint(xMM: 25, yMM: 10), in: editor)
+    let hole = try #require(editor.actions.document.roundHoles.first)
+    editor.actions.uiBindings.menu.activateTool(.select)
+    editor.actions.canvas.selectEntity(hole.entityID)
+
+    editor.actions.uiBindings.menu.activateTool(.diameter)
+
+    #expect(editor.canvasPresentation.pendingConstraintValueDraft?.kind == "diameter")
+  }
+
   @Test("キャンバスを離れるとポインタ座標を消して作図ガイドを隠す")
   func leavingCanvasClearsPointerLocation() {
     let editor = makeEditor()

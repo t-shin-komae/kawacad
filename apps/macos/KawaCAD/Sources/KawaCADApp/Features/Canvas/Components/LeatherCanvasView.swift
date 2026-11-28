@@ -308,6 +308,10 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
   }
 
   override func keyDown(with event: NSEvent) {
+    if event.keyCode == 48, selectedTool == .rectangle, draftStartPoint != nil {
+      commandExecutor.beginRectangleDimensionEntry()
+      return
+    }
     let command = CanvasInteractionController.keyboardCommand(
       for: CanvasKeyboardInput(
         isEscape: event.keyCode == 53 || event.charactersIgnoringModifiers == "\u{1B}",
@@ -456,11 +460,22 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
       return
     }
     let delta = CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY)
-    guard let command = CanvasInteractionController.panCommand(delta: delta) else { return }
-    commandExecutor.execute(command)
+    switch CanvasScrollWheelPolicy.action(
+      delta: delta, hasPreciseScrollingDeltas: event.hasPreciseScrollingDeltas)
+    {
+    case .pan(let delta):
+      guard let command = CanvasInteractionController.panCommand(delta: delta) else { return }
+      commandExecutor.execute(command)
+    case .zoom(let magnification):
+      zoomAtPointer(by: magnification, event: event)
+    }
   }
 
   override func magnify(with event: NSEvent) {
+    zoomAtPointer(by: event.magnification, event: event)
+  }
+
+  private func zoomAtPointer(by magnification: CGFloat, event: NSEvent) {
     let anchorPoint = convert(event.locationInWindow, from: nil)
     let oldPageRect = pageRect(in: bounds)
     let anchorModelPoint = modelPoint(for: anchorPoint, in: oldPageRect)
@@ -468,7 +483,7 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
       CanvasInteractionController.magnifyCommand(
         for: CanvasMagnifyInput(
           currentScale: zoomScale,
-          magnification: event.magnification,
+          magnification: magnification,
           anchorPoint: anchorPoint,
           anchorModelPoint: anchorModelPoint,
           canvasBounds: bounds,

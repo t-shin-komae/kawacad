@@ -62,6 +62,7 @@ struct WorkspaceViewPropsFactory {
       toolPaletteState: toolPaletteState,
       canvasRenderInput: actions.canvas.canvasRenderInput,
       canvasInteractionInput: actions.canvas.canvasInteractionInput,
+      rectangleDimensionEntryDraft: canvasPresentation.rectangleDimensionEntryDraft,
       constraintEntryHUDState: constraintEntryHUDState,
       canvasStatusBarState: canvasStatusBarState,
       canvasCursorLocation: canvasPresentation.cursorCanvasPoint,

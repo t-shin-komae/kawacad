@@ -61,8 +61,8 @@ struct CanvasLayout {
 
   static func constraintMarkerOffset(for stackIndex: Int) -> CGSize {
     CGSize(
-      width: 10.0 + CGFloat(stackIndex % 4) * 24.0,
-      height: -24.0 - CGFloat(stackIndex / 4) * 24.0
+      width: 10.0 + CGFloat(stackIndex % 4) * 28.0,
+      height: -24.0 - CGFloat(stackIndex / 4) * 28.0
     )
   }
 

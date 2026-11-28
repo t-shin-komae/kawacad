@@ -327,6 +327,12 @@ private struct ToolIconDrawing: View {
         strokeLine(point(0.30, 0.50), point(0.70, 0.50))
         strokeChevron(at: point(0.30, 0.50), backA: point(0.41, 0.42), backB: point(0.41, 0.58))
         strokeChevron(at: point(0.70, 0.50), backA: point(0.59, 0.42), backB: point(0.59, 0.58))
+      case .horizontalDistance:
+        strokeLine(point(0.24, 0.18), point(0.24, 0.82), style: dashStyle)
+        strokeLine(point(0.76, 0.18), point(0.76, 0.82), style: dashStyle)
+        strokeLine(point(0.24, 0.5), point(0.76, 0.5))
+        strokeChevron(at: point(0.24, 0.5), backA: point(0.36, 0.41), backB: point(0.36, 0.59))
+        strokeChevron(at: point(0.76, 0.5), backA: point(0.64, 0.41), backB: point(0.64, 0.59))
       case .segmentLength:
         strokeLine(point(0.16, 0.34), point(0.84, 0.34))
         fillCircle(center: point(0.16, 0.34), radius: rect.width * 0.055)

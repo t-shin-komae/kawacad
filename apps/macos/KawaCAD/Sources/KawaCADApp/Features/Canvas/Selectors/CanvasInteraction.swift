@@ -46,6 +46,21 @@ struct CanvasMagnifyInput {
   let message: String
 }
 
+enum CanvasScrollWheelAction: Equatable {
+  case pan(CGSize)
+  case zoom(CGFloat)
+}
+
+enum CanvasScrollWheelPolicy {
+  static func action(delta: CGSize, hasPreciseScrollingDeltas: Bool) -> CanvasScrollWheelAction {
+    guard !hasPreciseScrollingDeltas, abs(delta.height) > 0.01 else {
+      return .pan(delta)
+    }
+    let wheelDelta = min(max(delta.height, -6), 6)
+    return .zoom(pow(1.12, wheelDelta) - 1)
+  }
+}
+
 struct CanvasContextMenuAvailability {
   let hasMeasurement: Bool
   let hasDimensionConstraint: Bool

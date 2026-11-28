@@ -27,6 +27,10 @@ extension CanvasActionHandler {
   }
 
   func cancelCurrentInteraction() {
+    if canvasPresentation.rectangleDimensionEntryDraft != nil {
+      cancelRectangleDimensionEntry()
+      return
+    }
     if documentPresentation.pasteOptions != nil {
       dismissPasteOptions()
       statusMessage = canvasPresentation.selectedTool.idleMessage
@@ -301,13 +305,21 @@ extension CanvasActionHandler {
         canvasPresentation.setPrimaryEntityID(draft.filletSourceEntityIDs.first)
       }
     }
-    if tool == .segmentLength, preselectedEntityIDs.count == 1,
+    if tool.isDimensionTool, tool.requiredTargetCount == 1, preselectedEntityIDs.count == 1,
       let entityID = preselectedEntityIDs.first,
-      let entity = entities.first(where: { $0.id == entityID }),
-      case .line = entity.geometry,
-      entity.derivedElementID == nil
+      let entity = entities.first(where: { $0.id == entityID })
     {
-      handleConstraintTargetSelection(entity.entitySelectionTarget)
+      let selectedDerivedElement = WorkspaceViewStateFactory.selectedDerivedElement(
+        selectedEntities: [entity], derivedElements: derivedElements)
+      if ConstraintTargetPreflight.acceptsTarget(
+        entity.entitySelectionTarget,
+        tool: tool,
+        entity: entity,
+        pendingTargetCount: 0,
+        selectedDerivedElement: selectedDerivedElement
+      ) {
+        handleConstraintTargetSelection(entity.entitySelectionTarget)
+      }
     }
   }
 
@@ -516,6 +528,7 @@ extension CanvasActionHandler {
         {
           clearPlacementDraft()
         } else {
+          canvasPresentation.appendLineChainPoint(assisted.point)
           canvasPresentation.setDraftStartPoint(assisted.point)
           canvasPresentation.setDraftCurrentPoint(assisted.point)
           statusMessage = CanvasTool.line.placementContinuationMessage
@@ -533,6 +546,62 @@ extension CanvasActionHandler {
       .measureArcSweepAngle:
       return
     }
+  }
+
+  func beginRectangleDimensionEntry() {
+    guard canvasPresentation.selectedTool == .rectangle,
+      let start = canvasPresentation.draftStartPoint
+    else { return }
+    let current = canvasPresentation.draftCurrentPoint ?? start
+    canvasPresentation.setRectangleDimensionEntryDraft(
+      RectangleDimensionEntryDraft(
+        widthText: CommonFieldParsers.displayString(
+          for: abs(current.xMM - start.xMM), maximumFractionDigits: 2),
+        heightText: CommonFieldParsers.displayString(
+          for: abs(current.yMM - start.yMM), maximumFractionDigits: 2),
+        horizontalDirection: current.xMM < start.xMM ? -1 : 1,
+        verticalDirection: current.yMM < start.yMM ? -1 : 1,
+        anchorCanvasPoint: canvasPresentation.cursorCanvasPoint
+      ))
+  }
+
+  func updateRectangleWidth(_ text: String) {
+    canvasPresentation.updateRectangleDimensionEntryDraft(widthText: text)
+  }
+
+  func updateRectangleHeight(_ text: String) {
+    canvasPresentation.updateRectangleDimensionEntryDraft(heightText: text)
+  }
+
+  @discardableResult
+  func commitRectangleDimensionEntry() -> Bool {
+    guard let draft = canvasPresentation.rectangleDimensionEntryDraft,
+      let start = canvasPresentation.draftStartPoint
+    else { return false }
+    guard case .success(let width) = CommonFieldParsers.decimalValue(draft.widthText),
+      case .success(let height) = CommonFieldParsers.decimalValue(draft.heightText),
+      width.isFinite, height.isFinite, width > 0, height > 0
+    else {
+      canvasPresentation.updateRectangleDimensionEntryDraft(
+        error: AppStrings.tr("status.rectangle_requires_area"))
+      return false
+    }
+    let end = ModelPoint(
+      xMM: start.xMM + width * draft.horizontalDirection,
+      yMM: start.yMM + height * draft.verticalDirection)
+    guard applyRectangleEntityCommand(start: start, end: end, suppressesSnap: false) else {
+      canvasPresentation.updateRectangleDimensionEntryDraft(
+        error: AppStrings.tr("field.error.invalid_value"))
+      return false
+    }
+    clearPlacementDraft()
+    return true
+  }
+
+  func cancelRectangleDimensionEntry() {
+    guard canvasPresentation.rectangleDimensionEntryDraft != nil else { return }
+    canvasPresentation.setRectangleDimensionEntryDraft(nil)
+    statusMessage = CanvasTool.rectangle.placementContinuationMessage
   }
 
   func handleCanvasHover(
