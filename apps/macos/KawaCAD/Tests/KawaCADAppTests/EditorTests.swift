@@ -30,10 +30,12 @@ func segmentLengthUsesDimensionCategory() {
 func scrollWheelPolicySeparatesTrackpadPanFromMouseZoom() {
   #expect(
     CanvasScrollWheelPolicy.action(
-      delta: CGSize(width: 0, height: 2), hasPreciseScrollingDeltas: true) == .pan(
+      delta: CGSize(width: 0, height: 2), hasPreciseScrollingDeltas: true)
+      == .pan(
         CGSize(width: 0, height: 2)))
-  guard case .zoom(let magnification) = CanvasScrollWheelPolicy.action(
-    delta: CGSize(width: 0, height: 1), hasPreciseScrollingDeltas: false)
+  guard
+    case .zoom(let magnification) = CanvasScrollWheelPolicy.action(
+      delta: CGSize(width: 0, height: 1), hasPreciseScrollingDeltas: false)
   else {
     Issue.record("通常のホイールはズーム操作になる必要があります")
     return

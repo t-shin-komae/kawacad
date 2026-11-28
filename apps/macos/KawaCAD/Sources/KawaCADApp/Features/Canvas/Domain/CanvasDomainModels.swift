@@ -78,19 +78,19 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return .angle
     case .symmetric: return .symmetric
     case .pointOnLine: return .system("point.topleft.down.to.point.bottomright.curvepath")
-    case .distance: return .distance
+    case .distance: return .dimension(.distance)
     case .horizontalDistance: return .horizontalDistance
     case .verticalDistance: return .system("arrow.up.and.down")
     case .lineLineDistance: return .system("arrow.up.and.down.and.arrow.left.and.right")
-    case .segmentLength: return .segmentLength
-    case .diameter: return .diameter
-    case .radius: return .radius
+    case .segmentLength: return .dimension(.segmentLength)
+    case .diameter: return .dimension(.diameter)
+    case .radius: return .dimension(.radius)
     case .fixed: return .system("pin")
-    case .measureDistance: return .distance
-    case .measureSegmentLength: return .segmentLength
+    case .measureDistance: return .dimension(.distance)
+    case .measureSegmentLength: return .dimension(.segmentLength)
     case .measureAngle: return .angle
-    case .measureRadius: return .radius
-    case .measureDiameter: return .diameter
+    case .measureRadius: return .dimension(.radius)
+    case .measureDiameter: return .dimension(.diameter)
     case .measureArcSweepAngle: return .angle
     }
   }
@@ -342,11 +342,8 @@ enum CanvasToolIconKind: Equatable {
   case equalLength
   case angle
   case symmetric
-  case distance
+  case dimension(DimensionToolIcon)
   case horizontalDistance
-  case segmentLength
-  case diameter
-  case radius
 
   var fallbackSymbolName: String {
     switch self {
@@ -366,11 +363,11 @@ enum CanvasToolIconKind: Equatable {
     case .equalLength: return "ruler"
     case .angle: return "angle"
     case .symmetric: return "arrow.left.and.right"
-    case .distance: return "point.3.connected.trianglepath.dotted"
+    case .dimension(.distance): return "point.3.connected.trianglepath.dotted"
     case .horizontalDistance: return "arrow.left.and.right"
-    case .segmentLength: return "ruler"
-    case .diameter: return "diameter"
-    case .radius: return "ruler"
+    case .dimension(.segmentLength): return "ruler"
+    case .dimension(.diameter): return "diameter"
+    case .dimension(.radius): return "ruler"
     }
   }
 
@@ -390,11 +387,8 @@ enum CanvasToolIconKind: Equatable {
     case .equalLength: return "cad:constraint:equalLength"
     case .angle: return "cad:constraint:angle"
     case .symmetric: return "cad:constraint:symmetric"
-    case .distance: return "cad:dimension:distance"
+    case .dimension(let icon): return "cad:dimension:\(icon.rawValue)"
     case .horizontalDistance: return "cad:dimension:horizontalDistance"
-    case .segmentLength: return "cad:dimension:segmentLength"
-    case .diameter: return "cad:dimension:diameter"
-    case .radius: return "cad:dimension:radius"
     }
   }
 }

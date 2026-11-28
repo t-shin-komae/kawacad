@@ -40,7 +40,6 @@ struct InspectorPanel: View {
       }
       .padding(.horizontal, 16)
       .padding(.vertical, 10)
-      .background(.bar)
 
       Divider()
 
@@ -62,6 +61,5 @@ struct InspectorPanel: View {
         .padding(16)
       }
     }
-    .background(.regularMaterial)
   }
 }

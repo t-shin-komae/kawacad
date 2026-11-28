@@ -55,7 +55,7 @@ enum LeatherDesignMetrics {
   enum Icon {
     static let toolbar: CGFloat = 22
     static let tool: CGFloat = 18
-    static let palette: CGFloat = 15
+    static let palette: CGFloat = 20
     static let paletteFrame: CGFloat = 16
     static let action: CGFloat = 12
     static let small: CGFloat = 13
@@ -78,6 +78,12 @@ enum LeatherDesignMetrics {
 }
 
 extension View {
+  /// A system-colored backing keeps small labels legible over the white drawing sheet in Dark Mode.
+  func canvasPanelGlass(in shape: some Shape) -> some View {
+    glassEffect(.regular, in: shape)
+      .background(LeatherColors.window.opacity(0.85), in: shape)
+  }
+
   func leatherControlHeight() -> some View {
     frame(minHeight: LeatherDesignMetrics.Control.height)
   }
@@ -172,6 +178,7 @@ struct ToolIcon: View {
 }
 
 private struct ToolIconDrawing: View {
+  @Environment(\.self) private var environment
   let kind: CanvasToolIconKind
   let color: Color
 
@@ -319,50 +326,18 @@ private struct ToolIconDrawing: View {
         strokeLine(point(0.20, 0.66), point(0.42, 0.50))
         strokeLine(point(0.80, 0.34), point(0.58, 0.50))
         strokeLine(point(0.80, 0.66), point(0.58, 0.50))
-      case .distance:
-        fillCircle(center: point(0.20, 0.74), radius: rect.width * 0.065)
-        fillCircle(center: point(0.80, 0.26), radius: rect.width * 0.065)
-        strokeLine(point(0.20, 0.62), point(0.20, 0.36), style: dashStyle)
-        strokeLine(point(0.80, 0.38), point(0.80, 0.64), style: dashStyle)
-        strokeLine(point(0.30, 0.50), point(0.70, 0.50))
-        strokeChevron(at: point(0.30, 0.50), backA: point(0.41, 0.42), backB: point(0.41, 0.58))
-        strokeChevron(at: point(0.70, 0.50), backA: point(0.59, 0.42), backB: point(0.59, 0.58))
+      case .dimension(let icon):
+        context.withCGContext { graphics in
+          icon.draw(
+            in: graphics, rect: CGRect(origin: .zero, size: size),
+            color: color.resolve(in: environment).cgColor)
+        }
       case .horizontalDistance:
         strokeLine(point(0.24, 0.18), point(0.24, 0.82), style: dashStyle)
         strokeLine(point(0.76, 0.18), point(0.76, 0.82), style: dashStyle)
         strokeLine(point(0.24, 0.5), point(0.76, 0.5))
         strokeChevron(at: point(0.24, 0.5), backA: point(0.36, 0.41), backB: point(0.36, 0.59))
         strokeChevron(at: point(0.76, 0.5), backA: point(0.64, 0.41), backB: point(0.64, 0.59))
-      case .segmentLength:
-        strokeLine(point(0.16, 0.34), point(0.84, 0.34))
-        fillCircle(center: point(0.16, 0.34), radius: rect.width * 0.055)
-        fillCircle(center: point(0.84, 0.34), radius: rect.width * 0.055)
-        strokeLine(point(0.16, 0.50), point(0.16, 0.78))
-        strokeLine(point(0.84, 0.50), point(0.84, 0.78))
-        strokeLine(point(0.25, 0.66), point(0.75, 0.66))
-        strokeChevron(at: point(0.25, 0.66), backA: point(0.36, 0.58), backB: point(0.36, 0.74))
-        strokeChevron(at: point(0.75, 0.66), backA: point(0.64, 0.58), backB: point(0.64, 0.74))
-      case .diameter:
-        strokeCircle(center: point(0.42, 0.58), radius: rect.width * 0.30)
-        strokeLine(point(0.17, 0.58), point(0.67, 0.58))
-        strokeChevron(at: point(0.17, 0.58), backA: point(0.29, 0.50), backB: point(0.29, 0.66))
-        strokeChevron(at: point(0.67, 0.58), backA: point(0.55, 0.50), backB: point(0.55, 0.66))
-        context.draw(
-          Text("D")
-            .font(.system(size: rect.width * 0.34, weight: .bold))
-            .foregroundColor(color),
-          at: point(0.80, 0.20)
-        )
-      case .radius:
-        strokeCircle(center: point(0.42, 0.58), radius: rect.width * 0.30)
-        strokeLine(point(0.42, 0.58), point(0.70, 0.48))
-        fillCircle(center: point(0.42, 0.58), radius: rect.width * 0.045)
-        context.draw(
-          Text("r")
-            .font(.system(size: rect.width * 0.34, weight: .bold))
-            .foregroundColor(color),
-          at: point(0.80, 0.20)
-        )
       case .system:
         break
       }

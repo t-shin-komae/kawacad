@@ -46,7 +46,8 @@ struct WorkspaceCanvasSurface: View {
 
       if let draft = state.rectangleDimensionEntryDraft {
         GeometryReader { geometry in
-          let anchor = draft.anchorCanvasPoint
+          let anchor =
+            draft.anchorCanvasPoint
             ?? CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
           RectangleDimensionEntry(
             draft: draft, actions: actions.canvasActionGroups.editing

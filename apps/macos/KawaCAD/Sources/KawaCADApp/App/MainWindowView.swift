@@ -73,55 +73,40 @@ struct WorkspaceView: View {
         toolPaletteVisible: state.toolbarState.toolPaletteVisible
       )
 
-      VStack(spacing: 0) {
-        ViewThatFits(in: .horizontal) {
-          CADToolbar(
-            state: state.toolbarState,
-            actions: actions.toolbarActions,
-            workspaceLayoutMode: policy.mode,
-            density: .expanded
+      HStack(spacing: 0) {
+        if state.toolbarState.toolPaletteVisible {
+          ToolPalette(
+            state: state.toolPaletteState,
+            actions: actions.toolPaletteActions
           )
           .onHover(perform: clearCanvasHoverOutsideCanvas)
-          CADToolbar(
-            state: state.toolbarState,
-            actions: actions.toolbarActions,
-            workspaceLayoutMode: policy.mode,
-            density: .condensed
+          Divider()
+        }
+
+        ZStack(alignment: .top) {
+          WorkspaceCanvasLayout(
+            policy: policy,
+            inspectorVisible: policy.mode == .compact
+              ? state.overlayInspectorVisible : state.inspectorPanelVisible,
+            setInspectorWidth: actions.setInspectorPanelWidth,
+            canvasColumn: canvasColumn,
+            inspectorPanel: inspectorPanel
           )
-          .onHover(perform: clearCanvasHoverOutsideCanvas)
-        }
-        Divider()
-        HStack(spacing: 0) {
-          if state.toolbarState.toolPaletteVisible {
-            ToolPalette(
-              state: state.toolPaletteState,
-              actions: actions.toolPaletteActions
-            )
-            .onHover(perform: clearCanvasHoverOutsideCanvas)
-            Divider()
-          }
 
-          ZStack(alignment: .top) {
-            WorkspaceCanvasLayout(
-              policy: policy,
-              inspectorVisible: policy.mode == .compact
-                ? state.overlayInspectorVisible : state.inspectorPanelVisible,
-              setInspectorWidth: actions.setInspectorPanelWidth,
-              canvasColumn: canvasColumn,
-              inspectorPanel: inspectorPanel
-            )
-
-            WorkspaceBanners(
-              recoveryBanner: state.recoveryBanner,
-              errorPresentation: state.errorPresentation,
-              onRetryRecovery: actions.retryRecoveryBanner,
-              onDismissRecovery: actions.dismissRecoveryBanner,
-              onDismissError: actions.dismissPresentedError
-            )
-            .padding(12)
-          }
-          .clipped()
+          WorkspaceBanners(
+            recoveryBanner: state.recoveryBanner,
+            errorPresentation: state.errorPresentation,
+            onRetryRecovery: actions.retryRecoveryBanner,
+            onDismissRecovery: actions.dismissRecoveryBanner,
+            onDismissError: actions.dismissPresentedError
+          )
+          .padding(12)
         }
+        .clipped()
+      }
+      .toolbar {
+        CADToolbar(
+          state: state.toolbarState, actions: actions.toolbarActions, workspaceLayoutMode: policy.mode)
       }
       .onChange(of: policy.mode, initial: true) { _, mode in
         actions.updateWindowLayoutMode(mode)
@@ -236,7 +221,8 @@ struct WorkspaceView: View {
         WorkspaceInspector(model: state.inspectorPanelModel, width: width)
       }
       .frame(width: width)
-      .background(.regularMaterial)
+      .canvasPanelGlass(in: .rect(cornerRadius: 12))
+      .contentShape(Rectangle())
       .onHover(perform: clearCanvasHoverOutsideCanvas)
     }
   }

@@ -143,7 +143,7 @@ struct ToolPalette: View {
     }
     .frame(width: width)
     .frame(maxHeight: .infinity, alignment: .top)
-    .background(.bar)
+    .glassEffect(.regular, in: .rect(cornerRadius: 12))
     .onAppear(perform: expandGroupForSelectedTool)
     .onChange(of: state.selectedTool) { _, _ in expandGroupForSelectedTool() }
   }
@@ -158,8 +158,9 @@ struct ToolPalette: View {
       actions.activateTool(tool)
     } label: {
       HStack(spacing: 9) {
-        ToolIcon(tool: tool, size: 20, color: selected ? .accentColor : .primary)
-          .frame(width: 20, height: 20)
+        ToolIcon(
+          tool: tool, size: LeatherDesignMetrics.Icon.palette,
+          color: selected ? .accentColor : .primary)
         Text(tool.displayName)
           .font(.system(size: 13, weight: selected ? .semibold : .regular))
           .lineLimit(1)

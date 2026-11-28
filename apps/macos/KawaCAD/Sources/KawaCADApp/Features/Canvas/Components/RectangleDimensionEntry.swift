@@ -58,9 +58,8 @@ struct RectangleDimensionEntry: View {
     }
     .padding(9)
     .frame(width: 250)
-    .background(LeatherColors.panel.opacity(0.96), in: .rect(cornerRadius: 7))
-    .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(LeatherColors.panelStroke))
-    .shadow(color: .black.opacity(0.12), radius: 5, x: 0, y: 2)
+    .canvasPanelGlass(in: .rect(cornerRadius: 10))
+    .contentShape(Rectangle())
     .onAppear { focusedField = .width }
     .onKeyPress(.escape) {
       actions.cancelRectangleDimensionEntry()
@@ -78,6 +77,7 @@ struct RectangleDimensionEntry: View {
     HStack(spacing: 4) {
       Text(label)
         .font(.system(size: 10, weight: .medium))
+        .fixedSize()
         .foregroundStyle(LeatherColors.secondaryInk)
       TextField(label, text: Binding(get: { text }, set: update))
         .textFieldStyle(.roundedBorder)

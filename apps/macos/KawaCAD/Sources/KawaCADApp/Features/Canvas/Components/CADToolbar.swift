@@ -1,45 +1,58 @@
 import KawaCADOutput
 import SwiftUI
 
-enum CADToolbarDensity: Equatable {
-  case expanded
-  case condensed
-}
-
-struct CADToolbar: View {
+struct CADToolbar: ToolbarContent {
   let state: CADToolbarState
   let actions: CADToolbarActions
   let workspaceLayoutMode: WindowLayoutMode
-  let density: CADToolbarDensity
 
-  var body: some View {
-    HStack(spacing: 12) {
-      Button {
-        actions.toggleToolPalette()
-      } label: {
-        Image(systemName: "sidebar.left")
+  var body: some ToolbarContent {
+    ToolbarItem(placement: .navigation) {
+      Button(action: actions.toggleToolPalette) {
+        Label(toolPaletteTitle, systemImage: "sidebar.left")
+          .symbolVariant(state.toolPaletteVisible ? .fill : .none)
       }
       .help(toolPaletteTitle)
-      .accessibilityLabel(toolPaletteTitle)
       .accessibilityIdentifier(AccessibilityIdentifier.toolbarTools)
+    }
+    .sharedBackgroundVisibility(.visible)
 
-      if density == .expanded {
-        Picker(
-          AppStrings.tr("toolbar.drawing_layer"),
-          selection: Binding(get: { state.activeLayerID }, set: actions.setActiveLayer)
-        ) {
-          ForEach(state.layers) { layer in
-            Text(layer.name).tag(layer.id)
+    ToolbarItem {
+      Menu {
+        ForEach(state.layers) { layer in
+          Button {
+            actions.setActiveLayer(layer.id)
+          } label: {
+            if layer.id == state.activeLayerID {
+              Label(layer.name, systemImage: "checkmark")
+            } else {
+              Text(layer.name)
+            }
           }
         }
-        .labelsHidden()
-        .accessibilityLabel(AppStrings.tr("toolbar.drawing_layer"))
-        .accessibilityIdentifier(AccessibilityIdentifier.toolbarDrawingLayer)
-        .frame(width: 168)
+      } label: {
+        HStack(spacing: 8) {
+          Text(activeLayerName)
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Image(systemName: "chevron.up.chevron.down")
+            .font(.system(size: 10, weight: .medium))
+            .fixedSize()
+        }
+        .padding(.horizontal, 12)
+        .frame(width: 144, height: 36)
+        .contentShape(Capsule())
       }
+      .menuStyle(.button)
+      .buttonStyle(.plain)
+      .menuIndicator(.hidden)
+      .accessibilityLabel("\(AppStrings.tr("toolbar.drawing_layer")): \(activeLayerName)")
+      .accessibilityIdentifier(AccessibilityIdentifier.toolbarDrawingLayer)
+    }
 
-      Spacer(minLength: 0)
-
+    ToolbarSpacer(.fixed)
+    ToolbarItem {
       ControlGroup {
         Button(action: actions.zoomOut) {
           Image(systemName: "minus")
@@ -51,6 +64,7 @@ struct CADToolbar: View {
         Button(action: actions.zoomToFit) {
           Text("\(Int((state.zoomScale * 100).rounded()))%")
             .monospacedDigit()
+            .frame(width: 52, alignment: .center)
         }
         .help(AppStrings.tr("toolbar.zoom_to_fit"))
         .accessibilityLabel(AppStrings.tr("toolbar.zoom_to_fit"))
@@ -63,7 +77,10 @@ struct CADToolbar: View {
         .accessibilityLabel(AppStrings.tr("toolbar.zoom_in"))
         .accessibilityIdentifier(AccessibilityIdentifier.toolbarZoomIn)
       }
+    }
 
+    ToolbarSpacer(.fixed)
+    ToolbarItem {
       Picker(
         AppStrings.tr("toolbar.view_mode"),
         selection: Binding(get: { state.viewMode }, set: actions.setViewMode)
@@ -76,25 +93,18 @@ struct CADToolbar: View {
       .labelsHidden()
       .accessibilityLabel(AppStrings.tr("toolbar.view_mode"))
       .accessibilityIdentifier(AccessibilityIdentifier.toolbarViewMode)
-      .frame(width: 236)
+      .fixedSize()
+    }
 
+    ToolbarSpacer(.fixed)
+    ToolbarItemGroup {
       Menu {
-        if density == .condensed {
-          Picker(
-            AppStrings.tr("toolbar.drawing_layer"),
-            selection: Binding(get: { state.activeLayerID }, set: actions.setActiveLayer)
-          ) {
-            ForEach(state.layers) { layer in
-              Text(layer.name).tag(layer.id)
-            }
-          }
-          Divider()
-        }
-        WorkspaceDisplayOptions(state: state, actions: actions)
+        WorkspaceDisplayOptions(
+          state: state,
+          actions: actions)
       } label: {
         Image(systemName: "slider.horizontal.3")
       }
-      .menuStyle(.borderlessButton)
       .menuIndicator(.hidden)
       .help(AppStrings.tr("toolbar.more_actions"))
       .accessibilityLabel(AppStrings.tr("toolbar.more_actions"))
@@ -110,10 +120,6 @@ struct CADToolbar: View {
       .accessibilityLabel(AppStrings.tr("menu.inspector"))
       .accessibilityIdentifier(AccessibilityIdentifier.toolbarInspector)
     }
-    .controlSize(.large)
-    .padding(.horizontal, 12)
-    .frame(height: 48)
-    .background(.bar)
   }
 
   private var inspectorVisible: Bool {
@@ -125,6 +131,11 @@ struct CADToolbar: View {
       state.toolPaletteVisible ? "toolbar.hide_tool_palette" : "toolbar.show_tool_palette")
   }
 
+  private var activeLayerName: String {
+    state.layers.first(where: { $0.id == state.activeLayerID })?.name
+      ?? state.layers.first?.name
+      ?? AppStrings.tr("toolbar.drawing_layer")
+  }
 }
 
 struct WorkspaceDisplayOptions: View {
@@ -135,8 +146,7 @@ struct WorkspaceDisplayOptions: View {
     Group {
       Toggle(
         AppStrings.tr("toolbar.grid"),
-        isOn: Binding(
-          get: { state.gridVisible }, set: actions.setGridVisible))
+        isOn: Binding(get: { state.gridVisible }, set: actions.setGridVisible))
       Picker(
         AppStrings.tr("toolbar.grid_spacing"),
         selection: Binding(
@@ -148,8 +158,7 @@ struct WorkspaceDisplayOptions: View {
       }
       Toggle(
         AppStrings.tr("toolbar.a4"),
-        isOn: Binding(
-          get: { state.a4ReferenceVisible }, set: actions.setA4ReferenceVisible))
+        isOn: Binding(get: { state.a4ReferenceVisible }, set: actions.setA4ReferenceVisible))
       Toggle(
         AppStrings.tr("toolbar.a4_landscape"),
         isOn: Binding(
