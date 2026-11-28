@@ -110,7 +110,8 @@ final class ComparisonScreenshotTests: XCTestCase {
       config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
       config.ignoreShadowsSingleWindow = true
       config.showsCursor = false
-      image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+      image = try await SCScreenshotManager.captureImage(
+        contentFilter: filter, configuration: config)
     } else {
       let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: bounds))
       host.cacheDisplay(in: bounds, to: bitmap)

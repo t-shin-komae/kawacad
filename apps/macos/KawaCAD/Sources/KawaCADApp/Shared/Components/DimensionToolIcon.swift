@@ -8,12 +8,13 @@ enum DimensionToolIcon: String, CaseIterable {
     let packagedBundle = Bundle.main.executableURL?.deletingLastPathComponent()
       .appendingPathComponent("KawaCAD_KawaCADApp.bundle")
     let bundle = packagedBundle.flatMap(Bundle.init(url:)) ?? .module
-    return Dictionary(uniqueKeysWithValues: allCases.compactMap { icon in
-      guard let url = bundle.url(forResource: "dimension-\(icon.rawValue)", withExtension: "svg"),
-        let image = NSImage(contentsOf: url)
-      else { return nil }
-      return (icon, image)
-    })
+    return Dictionary(
+      uniqueKeysWithValues: allCases.compactMap { icon in
+        guard let url = bundle.url(forResource: "dimension-\(icon.rawValue)", withExtension: "svg"),
+          let image = NSImage(contentsOf: url)
+        else { return nil }
+        return (icon, image)
+      })
   }()
 
   /// Both the palette and the canvas supply a flipped drawing context.
@@ -24,7 +25,8 @@ enum DimensionToolIcon: String, CaseIterable {
     context.beginTransparencyLayer(in: rect, auxiliaryInfo: nil)
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
-    image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    image.draw(
+      in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
     NSGraphicsContext.restoreGraphicsState()
     context.setBlendMode(.sourceIn)
     context.setFillColor(color)

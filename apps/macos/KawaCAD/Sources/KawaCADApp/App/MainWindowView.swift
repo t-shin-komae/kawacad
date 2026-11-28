@@ -106,7 +106,8 @@ struct WorkspaceView: View {
       }
       .toolbar {
         CADToolbar(
-          state: state.toolbarState, actions: actions.toolbarActions, workspaceLayoutMode: policy.mode)
+          state: state.toolbarState, actions: actions.toolbarActions,
+          workspaceLayoutMode: policy.mode)
       }
       .onChange(of: policy.mode, initial: true) { _, mode in
         actions.updateWindowLayoutMode(mode)
