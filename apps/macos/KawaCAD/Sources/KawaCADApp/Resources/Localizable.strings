@@ -81,6 +81,7 @@
 "tool.group.constraint" = "拘束";
 "tool.group.measurement" = "計測表示";
 "sidebar.group.derived" = "派生";
+"sidebar.group.additional_drawing" = "その他の作図";
 
 "tool.idle.select" = "エンティティを選択します";
 "tool.idle.point" = "点をクリックして作成します";
@@ -197,7 +198,6 @@
 "menu.drawing" = "作図";
 "menu.constraint" = "拘束";
 "menu.measurement" = "計測";
-"menu.view" = "表示";
 "licenses.unavailable" = "ライセンス情報を読み込めませんでした。";
 "menu.reset_layout" = "レイアウトを初期状態に戻す";
 "menu.find_in_inspector" = "インスペクタ内を検索";
@@ -293,7 +293,7 @@
 
 
 "workbench.selection" = "選択";
-"workbench.constraint" = "拘束";
+"workbench.constraint" = "図面全体の拘束";
 "workbench.parameter" = "パラメータ";
 "workbench.none_selected" = "選択なし";
 "workbench.select_on_canvas" = "キャンバス上の要素を選択してください。";
@@ -312,10 +312,17 @@
 "status_item.coordinate_none" = "座標 —";
 "status_item.coordinate_value" = "X %.1f / Y %.1f mm";
 "status_item.selection_count" = "選択 %d";
+"status_item.constraint_selected" = "拘束を選択中";
+"status_item.measurement_selected" = "計測を選択中";
+"status_item.free_text_selected" = "注記を選択中";
+"status_item.round_hole_selected" = "丸穴を選択中";
+"status_item.stitch_point_selected" = "縫い始め点を選択中";
 "status_item.hide_summary" = "サマリーを隠す";
 "status_item.show_summary" = "サマリーを表示";
 "status_item.output_preview_pages" = "出力ページ: %d";
 "status_item.output_preview_warnings" = "出力警告: %@";
+"status_item.output_preview_warning_count" = "出力警告: %d件";
+"status_item.output_preview_pending" = "プレビューを準備中";
 "status_item.output_preview_warning_separator" = " / ";
 
 "toolbar.tool_palette" = "ツールパレット";
@@ -341,11 +348,14 @@
 "toolbar.point_snap" = "点スナップ";
 "toolbar.view_mode" = "表示モード";
 
+"sidebar.tool_settings" = "作図ツール設定";
 "sidebar.tools" = "ツール";
 "sidebar.utility_palette" = "補助パレット";
 "sidebar.pattern_line_style" = "型紙線種";
 "sidebar.pattern_line_style_apply" = "選択へ適用";
 "sidebar.round_hole" = "丸穴";
+"sidebar.next_round_hole" = "次に置く丸穴";
+"sidebar.diameter" = "直径";
 "sidebar.round_hole_kind" = "穴種別";
 "sidebar.round_hole_diameter_mm" = "直径 mm";
 "sidebar.group.dimension" = "寸法";
@@ -386,6 +396,11 @@
 "inspector.show_selection" = "選択を表示";
 "inspector.search_placeholder" = "検索";
 "inspector.kind" = "種別";
+"inspector.selected_round_hole" = "選択中の丸穴";
+"inspector.output_preview" = "出力プレビュー";
+"inspector.output_page_count" = "ページ数";
+"inspector.output_warnings" = "出力に影響する警告";
+"inspector.output_no_warnings" = "出力に影響する警告はありません";
 "inspector.free_text_content" = "テキスト";
 "inspector.x_mm" = "X mm";
 "inspector.y_mm" = "Y mm";
@@ -465,6 +480,9 @@
 "status.arc_click_end_point" = "円弧の終点をクリックします。";
 "status.arc_end_must_differ_angle" = "円弧の終点は開始点と異なる角度を指定してください";
 "status.rectangle_requires_area" = "幅と高さがある矩形を指定してください";
+"canvas.rectangle_width" = "幅";
+"canvas.rectangle_height" = "高さ";
+"canvas.rectangle_dimension_shortcut" = "Tabで寸法入力 / Returnで確定";
 "status.document_disconnected" = "ドキュメントが未接続です";
 "status.stitch_start_point_requires_stitch_line" = "縫い始め点は縫い線上に配置してください";
 "status.arc_requires_distinct_start_and_sweep" = "円弧には中心と異なる開始点と、ゼロではない掃引角が必要です";
@@ -767,7 +785,7 @@
 "canvas.constraint_hint.next_point_or_line" = "次: 点/線分";
 "canvas.constraint_hint.next_axis" = "次: 対称軸";
 "canvas.empty.title" = "作図を始めましょう";
-"canvas.empty.body" = "ツールを選択してキャンバスをクリックしてください。";
+"canvas.empty.body" = "左の矩形ツールを選び、対角の2点をクリックします。";
 "inspector.tab.parts" = "パーツ";
 "inspector.parts" = "パーツ";
 "inspector.no_parts" = "パーツはまだありません。閉じた外形と内側の要素を選択して作成します。";
@@ -791,8 +809,11 @@
 "inspector.part_text_members" = "注記";
 "inspector.part_measurement_members" = "計測表示";
 "inspector.select_part_contents" = "所属図形を選択";
-"inspector.part_origin_x_mm" = "位置 X mm";
-"inspector.part_origin_y_mm" = "位置 Y mm";
+"inspector.part_origin_x_mm" = "X mm";
+"inspector.part_origin_y_mm" = "Y mm";
+"inspector.related_constraints" = "選択に関係する寸法・拘束";
+"inspector.whole_drawing_constraints" = "図面全体の寸法・拘束";
+"inspector.whole_drawing_constraint_count" = "図面全体の拘束 %d件";
 "inspector.set_part_origin_on_canvas" = "キャンバスで位置を指定";
 "inspector.cancel_part_origin_setting" = "位置指定をキャンセル";
 "inspector.move_part_10mm" = "パーツを10 mm移動";

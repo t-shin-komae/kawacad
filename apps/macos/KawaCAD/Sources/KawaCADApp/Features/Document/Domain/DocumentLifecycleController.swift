@@ -5,9 +5,15 @@ protocol DocumentLifecycleControlling: AnyObject {
   func replyToApplicationTermination(_ shouldTerminate: Bool)
 }
 
+enum ApplicationTerminationRequest {
+  case proceed
+  case cancel
+  case waitingForDecision
+}
+
 final class DocumentLifecycleController: NSObject, DocumentLifecycleControlling, NSWindowDelegate {
   var requestWindowClose: () -> Bool = { true }
-  var requestApplicationQuit: () -> Bool = { true }
+  var requestApplicationQuit: () -> ApplicationTerminationRequest = { .proceed }
 
   private weak var observedWindow: NSWindow?
   private var bypassNextWindowClose = false
@@ -58,11 +64,15 @@ final class DocumentLifecycleController: NSObject, DocumentLifecycleControlling,
   }
 
   func applicationShouldTerminate() -> NSApplication.TerminateReply {
-    if requestApplicationQuit() {
+    switch requestApplicationQuit() {
+    case .proceed:
       return .terminateNow
+    case .cancel:
+      return .terminateCancel
+    case .waitingForDecision:
+      terminateReplyPending = true
+      return .terminateLater
     }
-    terminateReplyPending = true
-    return .terminateLater
   }
 
   func replyToApplicationTermination(_ shouldTerminate: Bool) {

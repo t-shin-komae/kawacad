@@ -22,16 +22,19 @@ struct FreeTextDragState {
   var currentPoint: ModelPoint
 }
 
-final class LeatherCanvasView: NSView {
+final class LeatherCanvasView: NSView, CanvasGeometrySource {
   private(set) var renderInput: LeatherCanvasRenderInput
   private(set) var interactionInput: LeatherCanvasInteractionInput
   var commandExecutor: CanvasInteractionCommandExecutor
   var interactionController = CanvasInteractionController()
   var trackingArea: NSTrackingArea?
+  var onDrawingInvalidated: (() -> Void)?
+  var viewportBounds: CGRect { bounds }
   let inlineFreeTextEditor = CanvasInlineTextEditorController()
   private var pointerInsideCanvas = false
   private var hasCursorTarget = false
   private var lastPointerPoint: CGPoint?
+  private var lastPointerMoveTimestamp: TimeInterval?
   private var middlePanLastPoint: CGPoint?
   private var registeredCursorKind: CanvasCursorKind?
 
@@ -49,6 +52,7 @@ final class LeatherCanvasView: NSView {
     self.interactionInput = interactionInput
     self.commandExecutor = CanvasInteractionCommandExecutor(actions: actionGroups)
     super.init(frame: frameRect)
+    inlineFreeTextEditor.onEditingChanged = { [weak self] in self?.invalidateDrawing() }
     configureAccessibility()
   }
 
@@ -237,45 +241,8 @@ final class LeatherCanvasView: NSView {
     trackingArea = area
   }
 
-  override func draw(_ dirtyRect: NSRect) {
-    super.draw(dirtyRect)
-
-    let pageRect = pageRect(in: bounds)
-    let plan = CanvasRenderPlan(gridVisible: gridVisible, outputPreview: isOutputPreviewMode)
-    CanvasRenderer().draw(
-      plan: plan,
-      pageRect: pageRect,
-      dirtyRect: dirtyRect,
-      canvasBounds: bounds,
-      on: self
-    )
-  }
-
-  func outputPreviewPageRects(in rect: CGRect) -> [CGRect] {
-    guard isOutputPreviewMode,
-      let outputPreviewModel
-    else {
-      return []
-    }
-    let pageRect = pageRect(in: rect)
-    let coordinateSpace = coordinateSpace(in: pageRect)
-    return outputPreviewModel.pages.map { page in
-      let pageCenter = ModelPoint(
-        xMM: Double(page.gridColumn) * page.widthMm,
-        yMM: Double(page.gridRow) * page.heightMm
-      )
-      let topLeft = coordinateSpace.canvasPoint(
-        for: ModelPoint(
-          xMM: pageCenter.xMM - page.widthMm / 2.0,
-          yMM: pageCenter.yMM + page.heightMm / 2.0
-        ))
-      return CGRect(
-        x: topLeft.x,
-        y: topLeft.y,
-        width: page.widthMm * coordinateSpace.scale,
-        height: page.heightMm * coordinateSpace.scale
-      )
-    }
+  func invalidateDrawing() {
+    onDrawingInvalidated?()
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -283,7 +250,7 @@ final class LeatherCanvasView: NSView {
       return
     }
     if inlineFreeTextEditor.isEditing, event.clickCount < 2 {
-      inlineFreeTextEditor.endEditing(commit: true, in: self)
+      guard inlineFreeTextEditor.endEditing(commit: true) else { return }
     }
     window?.makeFirstResponder(self)
     let pointerInput = CanvasInteraction.pointerInput(for: event, in: self)
@@ -326,7 +293,7 @@ final class LeatherCanvasView: NSView {
       beginInlineFreeTextEditor(id: freeTextID, in: pageRect)
     }
     if interactionResult.shouldRedraw {
-      needsDisplay = true
+      invalidateDrawing()
     }
     updateCursor()
   }
@@ -341,6 +308,10 @@ final class LeatherCanvasView: NSView {
   }
 
   override func keyDown(with event: NSEvent) {
+    if event.keyCode == 48, selectedTool == .rectangle, draftStartPoint != nil {
+      commandExecutor.beginRectangleDimensionEntry()
+      return
+    }
     let command = CanvasInteractionController.keyboardCommand(
       for: CanvasKeyboardInput(
         isEscape: event.keyCode == 53 || event.charactersIgnoringModifiers == "\u{1B}",
@@ -356,14 +327,14 @@ final class LeatherCanvasView: NSView {
     case .cancelInteraction:
       interactionController.handleKeyboardCommand(command)
       commandExecutor.execute(command)
-      needsDisplay = true
+      invalidateDrawing()
     case .deleteSelection:
       commandExecutor.execute(command)
     case .unhandled:
       super.keyDown(with: event)
     }
     if command != .unhandled {
-      needsDisplay = true
+      invalidateDrawing()
     }
   }
 
@@ -382,49 +353,6 @@ final class LeatherCanvasView: NSView {
     )
   }
 
-  func drawSelectedPartOrigin(in pageRect: CGRect) {
-    guard !isOutputPreviewMode, let selectedPartOrigin else { return }
-    let point = coordinateSpace(in: pageRect).canvasPoint(for: selectedPartOrigin)
-    let radius =
-      isSettingPartOrigin
-      ? CanvasVisualHierarchy.originRadius
-      : CanvasVisualHierarchy.originRadius - 2
-    let marker = NSBezierPath(
-      ovalIn: CGRect(
-        x: point.x - radius,
-        y: point.y - radius,
-        width: radius * 2,
-        height: radius * 2
-      ))
-    CanvasVisualHierarchy.originFill.setFill()
-    marker.fill()
-    CanvasVisualHierarchy.originStroke.setStroke()
-    marker.lineWidth = CanvasVisualHierarchy.originLineWidth
-    marker.stroke()
-    let path = NSBezierPath()
-    path.move(to: CGPoint(x: point.x - radius, y: point.y))
-    path.line(to: CGPoint(x: point.x + radius, y: point.y))
-    path.move(to: CGPoint(x: point.x, y: point.y - radius))
-    path.line(to: CGPoint(x: point.x, y: point.y + radius))
-    path.lineWidth =
-      isSettingPartOrigin
-      ? CanvasVisualHierarchy.originLineWidth + 1
-      : CanvasVisualHierarchy.originLineWidth
-    CanvasVisualHierarchy.originStroke.setStroke()
-    path.stroke()
-
-    let ring = NSBezierPath(
-      ovalIn: CGRect(
-        x: point.x - radius / 2,
-        y: point.y - radius / 2,
-        width: radius,
-        height: radius
-      ))
-    CanvasVisualHierarchy.originStroke.setStroke()
-    ring.lineWidth = CanvasVisualHierarchy.originLineWidth
-    ring.stroke()
-  }
-
   override func mouseDragged(with event: NSEvent) {
     if interactionSnapshot().measurementDragState != nil {
       let point = convert(event.locationInWindow, from: nil)
@@ -433,7 +361,7 @@ final class LeatherCanvasView: NSView {
         for: point, in: pageRect, modifiers: CanvasPlacementModifiers(event: event))
       interactionController.updateMeasurementDrag(to: modelPoint)
       updateCursor()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
     if interactionSnapshot().dimensionConstraintDragState != nil {
@@ -443,7 +371,7 @@ final class LeatherCanvasView: NSView {
         for: point, in: pageRect, modifiers: CanvasPlacementModifiers(event: event))
       interactionController.updateDimensionDrag(to: modelPoint)
       updateCursor()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
     if interactionSnapshot().freeTextDragState != nil {
@@ -469,13 +397,13 @@ final class LeatherCanvasView: NSView {
     if interactionSnapshot().measurementDragState != nil {
       commandExecutor.execute(interactionController.finishMeasurementDragResult())
       updateCursor()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
     if interactionSnapshot().dimensionConstraintDragState != nil {
       commandExecutor.execute(interactionController.finishDimensionDragResult())
       updateCursor()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
     if interactionSnapshot().freeTextDragState != nil {
@@ -532,11 +460,22 @@ final class LeatherCanvasView: NSView {
       return
     }
     let delta = CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY)
-    guard let command = CanvasInteractionController.panCommand(delta: delta) else { return }
-    commandExecutor.execute(command)
+    switch CanvasScrollWheelPolicy.action(
+      delta: delta, hasPreciseScrollingDeltas: event.hasPreciseScrollingDeltas)
+    {
+    case .pan(let delta):
+      guard let command = CanvasInteractionController.panCommand(delta: delta) else { return }
+      commandExecutor.execute(command)
+    case .zoom(let magnification):
+      zoomAtPointer(by: magnification, event: event)
+    }
   }
 
   override func magnify(with event: NSEvent) {
+    zoomAtPointer(by: event.magnification, event: event)
+  }
+
+  private func zoomAtPointer(by magnification: CGFloat, event: NSEvent) {
     let anchorPoint = convert(event.locationInWindow, from: nil)
     let oldPageRect = pageRect(in: bounds)
     let anchorModelPoint = modelPoint(for: anchorPoint, in: oldPageRect)
@@ -544,7 +483,7 @@ final class LeatherCanvasView: NSView {
       CanvasInteractionController.magnifyCommand(
         for: CanvasMagnifyInput(
           currentScale: zoomScale,
-          magnification: event.magnification,
+          magnification: magnification,
           anchorPoint: anchorPoint,
           anchorModelPoint: anchorModelPoint,
           canvasBounds: bounds,
@@ -559,7 +498,7 @@ final class LeatherCanvasView: NSView {
     }
     if selectedTool == .line, draftStartPoint != nil {
       commandExecutor.execute(.cancelInteraction)
-      needsDisplay = true
+      invalidateDrawing()
       updateCursor()
       return
     }
@@ -676,7 +615,7 @@ final class LeatherCanvasView: NSView {
       return
     }
     inlineFreeTextEditor.beginEditing(
-      freeText, context: inlineTextEditorContext(in: pageRect), in: self)
+      freeText, context: inlineTextEditorContext(in: pageRect))
   }
 
   func dragSelectInteraction(
@@ -705,7 +644,7 @@ final class LeatherCanvasView: NSView {
     )
     commandExecutor.execute(result)
     refreshAccessibilityState()
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   func dragFreeTextInteraction(
@@ -719,14 +658,14 @@ final class LeatherCanvasView: NSView {
     updateCursorPoint(for: point, in: pageRect)
     let modelPoint = placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
     interactionController.updateFreeTextDrag(to: modelPoint)
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   private func endFreeTextInteraction() {
     let draggedID = interactionSnapshot().freeTextDragState?.freeTextID
     let freeText = draggedID.flatMap { id in freeTexts.first(where: { $0.id == id }) }
     commandExecutor.execute(interactionController.finishFreeTextDragResult(freeText: freeText))
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   func endSelectInteraction(
@@ -764,7 +703,7 @@ final class LeatherCanvasView: NSView {
     )
     commandExecutor.execute(result)
     refreshAccessibilityState()
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   func contextMenuItems(at point: CGPoint, in pageRect: CGRect) -> [CanvasContextMenuItem] {
@@ -828,12 +767,8 @@ final class LeatherCanvasView: NSView {
     case .command(let command):
       commandExecutor.execute(command)
     case .editFreeText(let id):
-      guard let id, let freeText = freeTexts.first(where: { $0.id == id }) else { return }
-      inlineFreeTextEditor.beginEditing(
-        freeText,
-        context: inlineTextEditorContext(in: pageRect(in: bounds)),
-        in: self
-      )
+      guard let id else { return }
+      beginInlineFreeTextEditor(id: id, in: pageRect(in: bounds))
     }
   }
 
@@ -852,7 +787,24 @@ final class LeatherCanvasView: NSView {
   }
 
   override func mouseMoved(with event: NSEvent) {
-    let point = convert(event.locationInWindow, from: nil)
+    pointerMoved(
+      to: convert(event.locationInWindow, from: nil),
+      modifiers: CanvasPlacementModifiers(event: event),
+      timestamp: event.timestamp
+    )
+  }
+
+  func pointerMoved(
+    to point: CGPoint,
+    modifiers: CanvasPlacementModifiers,
+    timestamp: TimeInterval?
+  ) {
+    if let timestamp, timestamp > 0, timestamp == lastPointerMoveTimestamp,
+      point == lastPointerPoint
+    {
+      return
+    }
+    lastPointerMoveTimestamp = timestamp
     let pageRect = pageRect(in: bounds)
     let hovered = showsUnderConstrained ? entity(at: point, in: pageRect) : nil
     let nextToolTip =
@@ -876,7 +828,6 @@ final class LeatherCanvasView: NSView {
     guard draftStartPoint != nil else {
       return
     }
-    let modifiers = CanvasPlacementModifiers(event: event)
     let modelPoint =
       selectedTool == .line
       ? lineToolModelPoint(for: point, in: pageRect, modifiers: modifiers)
@@ -895,6 +846,11 @@ final class LeatherCanvasView: NSView {
   }
 
   override func mouseExited(with event: NSEvent) {
+    pointerExited()
+  }
+
+  func pointerExited() {
+    lastPointerMoveTimestamp = nil
     toolTip = nil
     refreshAccessibilityState()
     pointerInsideCanvas = false
@@ -904,7 +860,7 @@ final class LeatherCanvasView: NSView {
     commandExecutor.updateCursorPoint(nil, nil)
     interactionController.clearHover()
     updateCursor()
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   private func updateCursorPoint(for point: CGPoint, in pageRect: CGRect) {
@@ -912,25 +868,25 @@ final class LeatherCanvasView: NSView {
       interactionController.clearSnap()
       commandExecutor.updateCursorPoint(nil, nil)
       interactionController.clearHover()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
 
     commandExecutor.updateCursorPoint(snappedModelPoint(for: point, in: pageRect), point)
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   private func updateHoveredConstraintTarget(for point: CGPoint, in pageRect: CGRect) {
     guard !isOutputPreviewMode else {
       interactionController.clearHover()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
     guard selectedTool.isConstraintTool || selectedTool.isMeasurementTool,
       canvasBoundsRect(in: pageRect).contains(point)
     else {
       interactionController.clearHover()
-      needsDisplay = true
+      invalidateDrawing()
       return
     }
     let target = preferredConstraintTarget(at: point, in: pageRect)
@@ -938,7 +894,7 @@ final class LeatherCanvasView: NSView {
       isValidConstraintTarget($0, for: selectedTool) ? $0 : nil
     }
     interactionController.updateHover(target: resolvedTarget, at: point)
-    needsDisplay = true
+    invalidateDrawing()
   }
 
   private func isValidConstraintTarget(_ target: CanvasSelectionTarget, for tool: CanvasTool)
@@ -968,14 +924,6 @@ final class LeatherCanvasView: NSView {
     updateCursor()
   }
 
-}
-
-extension LeatherCanvasView: CanvasRenderPassDrawing {
-  func drawCanvasBackground(dirtyRect: CGRect, canvasBounds: CGRect) {
-    LeatherColors.canvasBackground.setFill()
-    dirtyRect.fill()
-    drawA4Page(in: canvasBounds)
-  }
 }
 
 extension CGPoint {

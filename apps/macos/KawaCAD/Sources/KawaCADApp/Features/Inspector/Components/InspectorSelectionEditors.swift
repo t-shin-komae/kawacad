@@ -162,7 +162,16 @@ struct EntityEditor: View {
   let entity: CanvasEntity
 
   var body: some View {
-    DetailRow(label: AppStrings.tr("inspector.kind"), value: entity.kind.displayName)
+    if appState.selectedRoundHole != nil {
+      Text(AppStrings.tr("inspector.selected_round_hole"))
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(LeatherColors.ink)
+      if let roundHole = appState.selectedRoundHole {
+        RoundHoleEditor(appState: appState.roundHole, roundHole: roundHole, entity: entity)
+      }
+    } else {
+      DetailRow(label: AppStrings.tr("inspector.kind"), value: entity.kind.displayName)
+    }
     Picker(
       AppStrings.tr("inspector.layer"),
       selection: Binding(
@@ -189,9 +198,6 @@ struct EntityEditor: View {
         sharedStyles: appState.sharedStyles,
         onChange: { appState.setSharedStyle($0) }
       )
-      if let roundHole = appState.selectedRoundHole {
-        RoundHoleEditor(appState: appState.roundHole, roundHole: roundHole, entity: entity)
-      }
       EntityGeometryEditor(appState: appState.geometry, entity: entity)
     }
 
@@ -378,21 +384,27 @@ struct PartEditor: View {
     value: Double,
     onCommit: @escaping (Double) -> Void
   ) -> some View {
-    SyncedTextField(
-      placeholder: label,
-      sourceValue: CommonFieldParsers.displayString(for: value, maximumFractionDigits: 2),
-      onCommitResult: { text in
-        switch CommonFieldParsers.decimalValue(text) {
-        case .success(let value):
-          onCommit(value)
-          return .success(
-            canonicalValue: CommonFieldParsers.displayString(for: value, maximumFractionDigits: 2))
-        case .failure(let message):
-          return .failure(message)
-        }
-      },
-      font: .system(size: 11, design: .monospaced)
-    )
+    HStack(spacing: 6) {
+      Text(label)
+        .font(.system(size: 11, weight: .medium))
+        .fixedSize()
+      SyncedTextField(
+        placeholder: "",
+        sourceValue: CommonFieldParsers.displayString(for: value, maximumFractionDigits: 2),
+        onCommitResult: { text in
+          switch CommonFieldParsers.decimalValue(text) {
+          case .success(let value):
+            onCommit(value)
+            return .success(
+              canonicalValue: CommonFieldParsers.displayString(for: value, maximumFractionDigits: 2)
+            )
+          case .failure(let message):
+            return .failure(message)
+          }
+        },
+        font: .system(size: 11, design: .monospaced)
+      )
+    }
   }
 }
 
@@ -402,6 +414,7 @@ struct InspectorDisclosureRow<Content: View>: View {
   let metadata: String
   let isSelected: Bool
   let onSelect: () -> Void
+  var accessory: AnyView? = nil
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -417,6 +430,7 @@ struct InspectorDisclosureRow<Content: View>: View {
               .foregroundStyle(LeatherColors.secondaryInk)
           }
           Spacer(minLength: 8)
+          accessory
           Text(metadata)
             .font(.system(size: LeatherDesignMetrics.Typography.label, weight: .medium))
             .foregroundStyle(LeatherColors.secondaryInk)
@@ -503,18 +517,24 @@ struct FreeTextEditor: View {
     value: Double,
     onCommit: @escaping (Double) -> Bool
   ) -> some View {
-    SyncedTextField(
-      placeholder: title,
-      sourceValue: String(format: "%.2f", value),
-      onCommit: { text in
-        guard let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-          return false
-        }
-        return onCommit(value)
-      },
-      width: 86,
-      font: .system(size: 12, weight: .medium)
-    )
+    HStack(spacing: 5) {
+      Text(title)
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(LeatherColors.secondaryInk)
+        .fixedSize()
+      SyncedTextField(
+        placeholder: "",
+        sourceValue: String(format: "%.2f", value),
+        onCommit: { text in
+          guard let value = Double(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+            return false
+          }
+          return onCommit(value)
+        },
+        width: 86,
+        font: .system(size: 12, weight: .medium)
+      )
+    }
   }
 }
 

@@ -5,7 +5,17 @@ import SwiftUI
 /// Rendering responsibilities extracted from the input-oriented canvas view.
 /// The view still owns lifecycle and callbacks; this extension owns the
 /// projection of the current immutable canvas snapshot into AppKit drawing.
-extension LeatherCanvasView {
+struct MeasurementAnnotationHit {
+  let annotation: ProjectMeasurementAnnotation
+  let labelOnly: Bool
+}
+
+struct DimensionConstraintAnnotationHit {
+  let constraint: ProjectConstraint
+  let labelOnly: Bool
+}
+
+extension CanvasGeometrySource {
   func measurementAnnotationHit(at point: CGPoint, in pageRect: CGRect) -> MeasurementAnnotationHit?
   {
     for annotation in measurementAnnotations.reversed() where annotation.visible {
@@ -164,7 +174,7 @@ extension LeatherCanvasView {
         }
       case "horizontalDistance", "verticalDistance":
         guard let first = resolved.startMM, let second = resolved.endMM else { continue }
-        let axis: AxisDistanceDimensionAxis =
+        let axis: CanvasAnnotationLayout.Axis =
           constraint.rawKind == "horizontalDistance" ? .horizontal : .vertical
         if let hit = axisDimensionConstraintHit(
           constraint: constraint,
@@ -248,19 +258,17 @@ extension LeatherCanvasView {
     constraint: ProjectConstraint,
     first: ModelPoint,
     second: ModelPoint,
-    axis: AxisDistanceDimensionAxis,
+    axis: CanvasAnnotationLayout.Axis,
     label: String,
     annotation: ProjectDimensionConstraintAnnotation,
     point: CGPoint,
     in pageRect: CGRect
   ) -> DimensionConstraintAnnotationHit? {
-    let layoutAxis: CanvasAnnotationLayout.Axis =
-      axis == .horizontal ? .horizontal : .vertical
     guard
       let layout = CanvasAnnotationLayout.axis(
         start: first,
         end: second,
-        axis: layoutAxis,
+        axis: axis,
         label: label,
         labelOffsetMM: annotation.labelOffsetMM,
         overallOffsetMM: annotation.overallOffsetMM,
@@ -349,14 +357,6 @@ extension LeatherCanvasView {
       }
   }
 
-  func updateHoveredConstraintMarker(for point: CGPoint, in pageRect: CGRect) {
-    guard canvasBoundsRect(in: pageRect).contains(point), selectedTool == .select else {
-      commandExecutor.clearHoverConstraint()
-      return
-    }
-    commandExecutor.hoverConstraint(constraintMarker(at: point, in: pageRect)?.constraintID)
-  }
-
   func constraintMarkerRect(_ marker: ConstraintMarker, in pageRect: CGRect) -> CGRect {
     CanvasLayout.constraintMarkerRect(
       position: marker.position,
@@ -427,7 +427,7 @@ extension LeatherCanvasView {
   }
 
   func marqueeCandidateIDs(startPoint: CGPoint, currentPoint: CGPoint) -> Set<String> {
-    let pageRect = pageRect(in: bounds)
+    let pageRect = pageRect(in: viewportBounds)
     let canvasRect = CanvasInteractionState.normalizedRect(from: startPoint, to: currentPoint)
     return CanvasMarqueeSelection(coordinateSpace: coordinateSpace(in: pageRect)).candidateIDs(
       from: visibleEntities.filter { !isFilletResolvedEntity($0) },
@@ -445,7 +445,7 @@ extension LeatherCanvasView {
   }
 
   func isFilletResolvedEntity(_ entity: CanvasEntity) -> Bool {
-    hitTesting(in: pageRect(in: bounds)).isFilletResolvedEntity(entity)
+    hitTesting(in: pageRect(in: viewportBounds)).isFilletResolvedEntity(entity)
   }
 
   func isEntitySelected(_ entity: CanvasEntity) -> Bool {
@@ -474,4 +474,14 @@ extension LeatherCanvasView {
     CGFloat(radians * 180 / Double.pi)
   }
 
+}
+
+extension LeatherCanvasView {
+  func updateHoveredConstraintMarker(for point: CGPoint, in pageRect: CGRect) {
+    guard canvasBoundsRect(in: pageRect).contains(point), selectedTool == .select else {
+      commandExecutor.clearHoverConstraint()
+      return
+    }
+    commandExecutor.hoverConstraint(constraintMarker(at: point, in: pageRect)?.constraintID)
+  }
 }

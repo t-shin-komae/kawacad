@@ -52,16 +52,16 @@ struct CanvasConstraintMarkerRenderer {
     let text = NSAttributedString(
       string: name,
       attributes: [
-        .font: NSFont.systemFont(ofSize: 10, weight: .semibold),
+        .font: NSFont.systemFont(ofSize: 12, weight: .semibold),
         .foregroundColor: NSColor(calibratedRed: 0.984, green: 0.961, blue: 0.894, alpha: 1.0),
       ]
     )
     let textSize = text.size()
     let labelRect = CGRect(
       x: rect.maxX + 5.0,
-      y: rect.midY - 9.0,
+      y: rect.midY - 11.0,
       width: textSize.width + 12.0,
-      height: 18.0
+      height: 22.0
     )
     NSColor(calibratedRed: 0.867, green: 0.337, blue: 0.082, alpha: 0.88).setFill()
     let path = NSBezierPath(roundedRect: labelRect, xRadius: 6, yRadius: 6)
@@ -78,7 +78,7 @@ struct CanvasConstraintMarkerRenderer {
     in rect: CGRect,
     highlighted: Bool
   ) {
-    let iconRect = rect.insetBy(dx: 2.0, dy: 2.0)
+    let iconRect = rect
     let color =
       highlighted
       ? NSColor(calibratedRed: 1.0, green: 0.976, blue: 0.902, alpha: 1.0)
@@ -234,23 +234,18 @@ struct CanvasConstraintMarkerRenderer {
         strokeLine(point(0.10, 0.68), point(0.40, 0.50))
         strokeLine(point(0.90, 0.32), point(0.60, 0.50))
         strokeLine(point(0.90, 0.68), point(0.60, 0.50))
-      case .distance:
-        fillCircle(center: point(0.20, 0.74), radius: iconRect.width * 0.065)
-        fillCircle(center: point(0.80, 0.26), radius: iconRect.width * 0.065)
-        strokeLine(point(0.20, 0.62), point(0.20, 0.36), dashed: true)
-        strokeLine(point(0.80, 0.38), point(0.80, 0.64), dashed: true)
-        strokeLine(point(0.30, 0.50), point(0.70, 0.50))
-        strokeChevron(at: point(0.30, 0.50), backA: point(0.41, 0.42), backB: point(0.41, 0.58))
-        strokeChevron(at: point(0.70, 0.50), backA: point(0.59, 0.42), backB: point(0.59, 0.58))
-      case .segmentLength:
-        strokeLine(point(0.16, 0.34), point(0.84, 0.34))
-        fillCircle(center: point(0.16, 0.34), radius: iconRect.width * 0.055)
-        fillCircle(center: point(0.84, 0.34), radius: iconRect.width * 0.055)
-        strokeLine(point(0.16, 0.50), point(0.16, 0.78))
-        strokeLine(point(0.84, 0.50), point(0.84, 0.78))
-        strokeLine(point(0.25, 0.66), point(0.75, 0.66))
-        strokeChevron(at: point(0.25, 0.66), backA: point(0.36, 0.58), backB: point(0.36, 0.74))
-        strokeChevron(at: point(0.75, 0.66), backA: point(0.64, 0.58), backB: point(0.64, 0.74))
+      case .dimension(let icon):
+        guard let graphics = NSGraphicsContext.current?.cgContext else { return }
+        let size = LeatherDesignMetrics.Icon.palette
+        let frame = CGRect(
+          x: rect.midX - size / 2, y: rect.midY - size / 2, width: size, height: size)
+        icon.draw(in: graphics, rect: frame, color: color.cgColor)
+      case .horizontalDistance:
+        strokeLine(point(0.24, 0.12), point(0.24, 0.88), dashed: true)
+        strokeLine(point(0.76, 0.12), point(0.76, 0.88), dashed: true)
+        strokeLine(point(0.24, 0.50), point(0.76, 0.50))
+        strokeChevron(at: point(0.24, 0.50), backA: point(0.36, 0.41), backB: point(0.36, 0.59))
+        strokeChevron(at: point(0.76, 0.50), backA: point(0.64, 0.41), backB: point(0.64, 0.59))
       case .angle:
         strokeLine(point(0.10, 0.88), point(0.92, 0.88))
         strokeLine(point(0.10, 0.88), point(0.70, 0.20))
@@ -264,17 +259,6 @@ struct CanvasConstraintMarkerRenderer {
         )
         arc.lineWidth = lineWidth
         arc.stroke()
-      case .diameter:
-        strokeCircle(center: point(0.42, 0.58), radius: iconRect.width * 0.30)
-        strokeLine(point(0.17, 0.58), point(0.67, 0.58))
-        strokeChevron(at: point(0.17, 0.58), backA: point(0.29, 0.50), backB: point(0.29, 0.66))
-        strokeChevron(at: point(0.67, 0.58), backA: point(0.55, 0.50), backB: point(0.55, 0.66))
-        drawMarkerText("D", at: point(0.80, 0.20))
-      case .radius:
-        strokeCircle(center: point(0.42, 0.58), radius: iconRect.width * 0.30)
-        strokeLine(point(0.42, 0.58), point(0.70, 0.48))
-        fillCircle(center: point(0.42, 0.58), radius: iconRect.width * 0.045)
-        drawMarkerText("r", at: point(0.80, 0.20))
       case .equalLength:
         strokeLine(point(0.16, 0.34), point(0.84, 0.34))
         strokeLine(point(0.16, 0.68), point(0.84, 0.68))
@@ -290,7 +274,7 @@ struct CanvasConstraintMarkerRenderer {
 
 }
 
-extension LeatherCanvasView {
+extension CanvasDrawing {
   func drawConstraintMarkers(in pageRect: CGRect) {
     guard !isOutputPreviewMode else {
       return
@@ -306,6 +290,9 @@ extension LeatherCanvasView {
     ).draw(in: pageRect)
   }
 
+}
+
+extension CanvasGeometrySource {
   func dimensionLabel(for constraint: ProjectConstraint) -> String? {
     func axisLabel(_ base: String) -> String {
       switch constraint.rawKind {

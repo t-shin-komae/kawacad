@@ -10,13 +10,15 @@ struct BottomWorkbench: View {
         title: AppStrings.tr("workbench.selection"), symbolName: "cursorarrow"
       ) {
         if let selectedEntity = state.selectedEntity {
-          CompactWorkbenchLine(
-            primary: selectedEntity.label, secondary: selectedEntity.kind.displayName)
+          CompactWorkbenchLine(primary: state.selectionText)
           CompactWorkbenchMeta(
             label: AppStrings.tr("workbench.layer"), value: layerName(for: selectedEntity))
+        } else if let selectedFreeText = state.selectedFreeText {
+          CompactWorkbenchLine(
+            primary: selectedFreeText.content, secondary: state.selectionText)
         } else {
           CompactWorkbenchLine(
-            primary: AppStrings.tr("workbench.none_selected"),
+            primary: state.selectionText,
             secondary: AppStrings.tr("workbench.select_on_canvas"))
         }
       }
@@ -26,14 +28,6 @@ struct BottomWorkbench: View {
           status: state.constraintStatus,
           count: state.constraints.count
         )
-        if let constraint = state.constraints.first {
-          CompactWorkbenchMeta(
-            label: AppStrings.tr("workbench.state"), value: constraint.kind)
-        } else {
-          CompactWorkbenchMeta(
-            label: AppStrings.tr("workbench.state"),
-            value: AppStrings.tr("workbench.no_constraints"))
-        }
       }
 
       CompactWorkbenchSection(title: AppStrings.tr("workbench.parameter"), symbolName: "number") {
@@ -48,8 +42,7 @@ struct BottomWorkbench: View {
           )
         } else {
           CompactWorkbenchLine(
-            primary: AppStrings.tr("workbench.no_parameters"),
-            secondary: AppStrings.tr("workbench.unused_zero"))
+            primary: AppStrings.tr("workbench.no_parameters"))
         }
       }
     }
@@ -108,7 +101,7 @@ private struct CompactWorkbenchSection<Content: View>: View {
 
 private struct CompactWorkbenchLine: View {
   let primary: String
-  let secondary: String
+  var secondary: String? = nil
 
   var body: some View {
     VStack(alignment: .leading, spacing: 1) {
@@ -117,11 +110,13 @@ private struct CompactWorkbenchLine: View {
         .foregroundStyle(LeatherColors.ink)
         .lineLimit(1)
         .truncationMode(.middle)
-      Text(secondary)
-        .font(.system(size: LeatherDesignMetrics.Typography.label))
-        .foregroundStyle(LeatherColors.secondaryInk)
-        .lineLimit(1)
-        .truncationMode(.tail)
+      if let secondary, !secondary.isEmpty {
+        Text(secondary)
+          .font(.system(size: LeatherDesignMetrics.Typography.label))
+          .foregroundStyle(LeatherColors.secondaryInk)
+          .lineLimit(1)
+          .truncationMode(.tail)
+      }
     }
   }
 }

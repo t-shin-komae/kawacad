@@ -64,20 +64,19 @@ export function preCommitPlan({ fix = false, nodePlatform = process.platform } =
   return specs;
 }
 
+function macosCommand(program, args, options) {
+  return command("/usr/bin/xcrun", ["--sdk", "macosx", program, ...args], options);
+}
+
 export function prePushPlan() {
-  const releaseSpecs = releasePlan("macos", "swift").map((spec) =>
-    spec.program === "swift"
-      ? { ...spec, env: { ...spec.env, ...prePushSwiftEnvironment } }
-      : spec,
-  );
   return [
-    command("swift", ["format", "lint", "--recursive", "--strict", swiftSourceDirectory, swiftTestDirectory], { cwd: paths.repositoryRoot }),
-    command("cargo", ["build", "-p", "kawacad-core-process"], { cwd: paths.repositoryRoot }),
-    command("swift", ["test", "--package-path", paths.macosPackage], {
+    macosCommand("swift", ["format", "lint", "--recursive", "--strict", swiftSourceDirectory, swiftTestDirectory], { cwd: paths.repositoryRoot }),
+    macosCommand("cargo", ["build", "-p", "kawacad-core-process"], { cwd: paths.repositoryRoot }),
+    macosCommand("swift", ["test", "--package-path", paths.macosPackage], {
       cwd: paths.repositoryRoot,
       env: prePushSwiftEnvironment,
     }),
-    ...releaseSpecs,
+    ...releasePlan("macos", prePushSwiftEnvironment),
   ];
 }
 
@@ -100,17 +99,17 @@ export function testPlan(scope, { liveCore = false, nodePlatform = process.platf
   return specs;
 }
 
-export function releasePlan(platform) {
+export function releasePlan(platform, swiftEnvironment = {}) {
   if (!supportedPlatforms.includes(platform)) throw new Error(`Unsupported release platform: ${platform}`);
   return [
-    command("cargo", ["build", "-p", "kawacad-core-process", "--release"], {
+    macosCommand("cargo", ["build", "-p", "kawacad-core-process", "--release"], {
       cwd: paths.repositoryRoot,
       env: releaseEnvironment,
     }),
     command("node", ["scripts/generate-licenses.mjs"], { cwd: paths.repositoryRoot }),
-    command("swift", ["build", "--package-path", paths.macosPackage, "--configuration", "release"], {
+    macosCommand("swift", ["build", "--package-path", paths.macosPackage, "--configuration", "release"], {
       cwd: paths.repositoryRoot,
-      env: releaseEnvironment,
+      env: { ...releaseEnvironment, ...swiftEnvironment },
     }),
   ];
 }
@@ -151,7 +150,7 @@ export function infoPlistContents({ release = false } = {}) {
 <key>CFBundleShortVersionString</key><string>${xmlEscape(productInfo.version)}</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>KawaCADBuildChannel</key><string>${release ? "release" : "development"}</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSMinimumSystemVersion</key><string>27.0</string>
 <key>NSHumanReadableCopyright</key><string>${xmlEscape(productInfo.copyright)}</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
@@ -205,7 +204,7 @@ function stageSwiftApp({ dryRun = false, env = {} } = {}) {
     console.log(`[stage] Swift app -> ${destination}`);
     return;
   }
-  const binResult = runCommand(command("swift", ["build", "--package-path", paths.macosPackage, "--configuration", "release", "--show-bin-path"]), { cwd: paths.repositoryRoot, capture: true, env });
+  const binResult = runCommand(macosCommand("swift", ["build", "--package-path", paths.macosPackage, "--configuration", "release", "--show-bin-path"]), { cwd: paths.repositoryRoot, capture: true, env });
   const binDirectory = binResult.stdout.trim().split(/\r?\n/u).at(-1);
   if (!binDirectory) throw new Error("SwiftPM release bin path was not reported");
   const swiftExecutable = path.join(binDirectory, "KawaCAD");

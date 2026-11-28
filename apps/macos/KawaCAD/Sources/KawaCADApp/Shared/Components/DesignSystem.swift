@@ -20,11 +20,6 @@ enum LeatherColors {
   static let canvas = Color(nsColor: canvasBackground)
 }
 
-enum ToolPaletteMetrics {
-  static let width: CGFloat = 176
-  static let toolbarLabelWidth: CGFloat = 162
-}
-
 /// Shared dimensions used by the macOS interface.
 ///
 /// These values describe the common visual vocabulary only. Feature-specific
@@ -60,7 +55,7 @@ enum LeatherDesignMetrics {
   enum Icon {
     static let toolbar: CGFloat = 22
     static let tool: CGFloat = 18
-    static let palette: CGFloat = 15
+    static let palette: CGFloat = 20
     static let paletteFrame: CGFloat = 16
     static let action: CGFloat = 12
     static let small: CGFloat = 13
@@ -83,6 +78,12 @@ enum LeatherDesignMetrics {
 }
 
 extension View {
+  /// A system-colored backing keeps small labels legible over the white drawing sheet in Dark Mode.
+  func canvasPanelGlass(in shape: some Shape) -> some View {
+    glassEffect(.regular, in: shape)
+      .background(LeatherColors.window.opacity(0.85), in: shape)
+  }
+
   func leatherControlHeight() -> some View {
     frame(minHeight: LeatherDesignMetrics.Control.height)
   }
@@ -157,112 +158,6 @@ struct CanvasToolButton: View {
   }
 }
 
-struct LabeledToolButton: View {
-  let tool: CanvasTool
-  let isSelected: Bool
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      HStack(spacing: 8) {
-        ToolIcon(tool: tool, size: LeatherDesignMetrics.Icon.tool - 1, color: LeatherColors.ink)
-          .frame(width: 20)
-        Text(tool.displayName)
-          .font(.system(size: LeatherDesignMetrics.Typography.section))
-          .lineLimit(1)
-        Spacer(minLength: 0)
-      }
-      .foregroundStyle(isSelected ? LeatherColors.ink : LeatherColors.ink)
-      .padding(.horizontal, LeatherDesignMetrics.Spacing.large)
-      .frame(height: LeatherDesignMetrics.Control.toolButton)
-      .background(isSelected ? LeatherColors.selectedFill : .clear)
-      .clipShape(
-        RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.tool, style: .continuous)
-      )
-      .overlay(
-        RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.tool, style: .continuous)
-          .stroke(
-            isSelected ? LeatherColors.selectedStroke : .clear,
-            lineWidth: LeatherDesignMetrics.Border.selected
-          )
-      )
-    }
-    .buttonStyle(.borderless)
-    .help(tool.idleMessage)
-  }
-}
-
-struct PaletteToolButton: View {
-  let tool: CanvasTool
-  let isSelected: Bool
-  let action: () -> Void
-  @State private var isHovered = false
-  @FocusState private var isFocused: Bool
-
-  var body: some View {
-    Button(action: action) {
-      HStack(alignment: .top, spacing: 6) {
-        ToolIcon(
-          tool: tool,
-          size: LeatherDesignMetrics.Icon.palette,
-          color: isSelected ? LeatherColors.accent : LeatherColors.ink
-        )
-        .frame(
-          width: LeatherDesignMetrics.Icon.paletteFrame,
-          height: LeatherDesignMetrics.Icon.paletteFrame
-        )
-        Text(tool.displayName)
-          .font(
-            .system(
-              size: LeatherDesignMetrics.Typography.section,
-              weight: isSelected ? .semibold : .medium
-            )
-          )
-          .lineLimit(2)
-          .multilineTextAlignment(.leading)
-          .frame(maxWidth: .infinity, alignment: .leading)
-        if isSelected {
-          Image(systemName: "checkmark.circle.fill")
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(LeatherColors.accent)
-            .accessibilityHidden(true)
-        }
-      }
-      .foregroundStyle(LeatherColors.ink)
-      .padding(.horizontal, LeatherDesignMetrics.Spacing.small)
-      .padding(.vertical, LeatherDesignMetrics.Spacing.small)
-      .frame(
-        maxWidth: .infinity,
-        minHeight: LeatherDesignMetrics.Control.paletteToolHeight,
-        alignment: .leading
-      )
-      .background(
-        isSelected
-          ? LeatherColors.selectedFill
-          : (isHovered || isFocused ? LeatherColors.selectedFill.opacity(0.55) : .clear)
-      )
-      .clipShape(
-        RoundedRectangle(cornerRadius: LeatherDesignMetrics.Radius.control, style: .continuous)
-      )
-      .overlay(
-        RoundedRectangle(
-          cornerRadius: LeatherDesignMetrics.Radius.control,
-          style: .continuous
-        )
-        .stroke(
-          isSelected || isFocused ? LeatherColors.selectedStroke : .clear,
-          lineWidth: isSelected
-            ? LeatherDesignMetrics.Border.selected : LeatherDesignMetrics.Border.hairline
-        )
-      )
-    }
-    .buttonStyle(.borderless)
-    .focused($isFocused)
-    .onHover { isHovered = $0 }
-    .help(tool.idleMessage)
-  }
-}
-
 struct ToolIcon: View {
   let tool: CanvasTool
   let size: CGFloat
@@ -283,6 +178,7 @@ struct ToolIcon: View {
 }
 
 private struct ToolIconDrawing: View {
+  @Environment(\.self) private var environment
   let kind: CanvasToolIconKind
   let color: Color
 
@@ -430,44 +326,18 @@ private struct ToolIconDrawing: View {
         strokeLine(point(0.20, 0.66), point(0.42, 0.50))
         strokeLine(point(0.80, 0.34), point(0.58, 0.50))
         strokeLine(point(0.80, 0.66), point(0.58, 0.50))
-      case .distance:
-        fillCircle(center: point(0.20, 0.74), radius: rect.width * 0.065)
-        fillCircle(center: point(0.80, 0.26), radius: rect.width * 0.065)
-        strokeLine(point(0.20, 0.62), point(0.20, 0.36), style: dashStyle)
-        strokeLine(point(0.80, 0.38), point(0.80, 0.64), style: dashStyle)
-        strokeLine(point(0.30, 0.50), point(0.70, 0.50))
-        strokeChevron(at: point(0.30, 0.50), backA: point(0.41, 0.42), backB: point(0.41, 0.58))
-        strokeChevron(at: point(0.70, 0.50), backA: point(0.59, 0.42), backB: point(0.59, 0.58))
-      case .segmentLength:
-        strokeLine(point(0.16, 0.34), point(0.84, 0.34))
-        fillCircle(center: point(0.16, 0.34), radius: rect.width * 0.055)
-        fillCircle(center: point(0.84, 0.34), radius: rect.width * 0.055)
-        strokeLine(point(0.16, 0.50), point(0.16, 0.78))
-        strokeLine(point(0.84, 0.50), point(0.84, 0.78))
-        strokeLine(point(0.25, 0.66), point(0.75, 0.66))
-        strokeChevron(at: point(0.25, 0.66), backA: point(0.36, 0.58), backB: point(0.36, 0.74))
-        strokeChevron(at: point(0.75, 0.66), backA: point(0.64, 0.58), backB: point(0.64, 0.74))
-      case .diameter:
-        strokeCircle(center: point(0.42, 0.58), radius: rect.width * 0.30)
-        strokeLine(point(0.17, 0.58), point(0.67, 0.58))
-        strokeChevron(at: point(0.17, 0.58), backA: point(0.29, 0.50), backB: point(0.29, 0.66))
-        strokeChevron(at: point(0.67, 0.58), backA: point(0.55, 0.50), backB: point(0.55, 0.66))
-        context.draw(
-          Text("D")
-            .font(.system(size: rect.width * 0.34, weight: .bold))
-            .foregroundColor(color),
-          at: point(0.80, 0.20)
-        )
-      case .radius:
-        strokeCircle(center: point(0.42, 0.58), radius: rect.width * 0.30)
-        strokeLine(point(0.42, 0.58), point(0.70, 0.48))
-        fillCircle(center: point(0.42, 0.58), radius: rect.width * 0.045)
-        context.draw(
-          Text("r")
-            .font(.system(size: rect.width * 0.34, weight: .bold))
-            .foregroundColor(color),
-          at: point(0.80, 0.20)
-        )
+      case .dimension(let icon):
+        context.withCGContext { graphics in
+          icon.draw(
+            in: graphics, rect: CGRect(origin: .zero, size: size),
+            color: color.resolve(in: environment).cgColor)
+        }
+      case .horizontalDistance:
+        strokeLine(point(0.24, 0.18), point(0.24, 0.82), style: dashStyle)
+        strokeLine(point(0.76, 0.18), point(0.76, 0.82), style: dashStyle)
+        strokeLine(point(0.24, 0.5), point(0.76, 0.5))
+        strokeChevron(at: point(0.24, 0.5), backA: point(0.36, 0.41), backB: point(0.36, 0.59))
+        strokeChevron(at: point(0.76, 0.5), backA: point(0.64, 0.41), backB: point(0.64, 0.59))
       case .system:
         break
       }

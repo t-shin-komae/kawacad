@@ -34,13 +34,8 @@ struct ValueEntryDialogPresenter: View {
         width: hudWidth(for: draft),
         height: hudHeight(for: draft)
       )
-      .background(LeatherColors.panel.opacity(0.94))
-      .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-      .overlay(
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-          .stroke(LeatherColors.panelStroke.opacity(0.55))
-      )
-      .shadow(color: .black.opacity(0.08), radius: 4, x: 0, y: 2)
+      .canvasPanelGlass(in: .rect(cornerRadius: 10))
+      .contentShape(Rectangle())
   }
 
   @ViewBuilder

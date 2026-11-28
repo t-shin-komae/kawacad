@@ -1,5 +1,15 @@
 import Foundation
 
+struct RectangleDimensionEntryDraft: Identifiable, Equatable {
+  let id = UUID()
+  var widthText: String
+  var heightText: String
+  let horizontalDirection: Double
+  let verticalDirection: Double
+  let anchorCanvasPoint: CGPoint?
+  var error: String?
+}
+
 enum CanvasTool: String, CaseIterable, Identifiable {
   case select
   case point
@@ -54,12 +64,12 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .arc: return .arc
     case .freeText: return .system("textformat")
     case .centerLine: return .system("line.diagonal.arrow")
-    case .horizontalCenterLine: return .system("arrow.left.and.right")
-    case .verticalCenterLine: return .system("arrow.up.and.down")
+    case .horizontalCenterLine: return .centerLine(.horizontal)
+    case .verticalCenterLine: return .centerLine(.vertical)
     case .offset: return .system("arrow.up.and.line.horizontal.and.arrow.down")
     case .fillet: return .fillet
     case .coincident: return .system("scope")
-    case .horizontal: return .system("arrow.left.and.right")
+    case .horizontal: return .horizontalConstraint
     case .vertical: return .system("arrow.up.and.down")
     case .parallel: return .system("equal")
     case .perpendicular: return .perpendicular
@@ -68,19 +78,19 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return .angle
     case .symmetric: return .symmetric
     case .pointOnLine: return .system("point.topleft.down.to.point.bottomright.curvepath")
-    case .distance: return .distance
-    case .horizontalDistance: return .system("arrow.left.and.right")
+    case .distance: return .dimension(.distance)
+    case .horizontalDistance: return .horizontalDistance
     case .verticalDistance: return .system("arrow.up.and.down")
     case .lineLineDistance: return .system("arrow.up.and.down.and.arrow.left.and.right")
-    case .segmentLength: return .segmentLength
-    case .diameter: return .diameter
-    case .radius: return .radius
+    case .segmentLength: return .dimension(.segmentLength)
+    case .diameter: return .dimension(.diameter)
+    case .radius: return .dimension(.radius)
     case .fixed: return .system("pin")
-    case .measureDistance: return .distance
-    case .measureSegmentLength: return .segmentLength
+    case .measureDistance: return .dimension(.distance)
+    case .measureSegmentLength: return .dimension(.segmentLength)
     case .measureAngle: return .angle
-    case .measureRadius: return .radius
-    case .measureDiameter: return .diameter
+    case .measureRadius: return .dimension(.radius)
+    case .measureDiameter: return .dimension(.diameter)
     case .measureArcSweepAngle: return .angle
     }
   }
@@ -137,10 +147,12 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .offset, .fillet:
       return AppStrings.tr("tool.group.drawing")
+    case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
+      .diameter, .radius:
+      return AppStrings.tr("sidebar.group.dimension")
     case .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent, .equalLength,
       .angle, .symmetric,
-      .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
-      .segmentLength, .diameter, .radius, .fixed:
+      .pointOnLine, .fixed:
       return AppStrings.tr("tool.group.constraint")
     case .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -167,6 +179,18 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isDetailedTool: Bool {
     !isBasicTool
+  }
+
+  var requiredTargetCount: Int {
+    switch self {
+    case .symmetric:
+      return 3
+    case .fixed, .segmentLength, .diameter, .radius, .measureSegmentLength,
+      .measureRadius, .measureDiameter, .measureArcSweepAngle:
+      return 1
+    default:
+      return 2
+    }
   }
 
   var idleMessage: String {
@@ -251,6 +275,16 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     }
   }
 
+  var isDimensionTool: Bool {
+    switch self {
+    case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
+      .diameter, .radius:
+      return true
+    default:
+      return false
+    }
+  }
+
   var constraintKind: String {
     switch self {
     case .coincident: return "coincident"
@@ -308,10 +342,8 @@ enum CanvasToolIconKind: Equatable {
   case equalLength
   case angle
   case symmetric
-  case distance
-  case segmentLength
-  case diameter
-  case radius
+  case dimension(DimensionToolIcon)
+  case horizontalDistance
 
   var fallbackSymbolName: String {
     switch self {
@@ -331,10 +363,11 @@ enum CanvasToolIconKind: Equatable {
     case .equalLength: return "ruler"
     case .angle: return "angle"
     case .symmetric: return "arrow.left.and.right"
-    case .distance: return "point.3.connected.trianglepath.dotted"
-    case .segmentLength: return "ruler"
-    case .diameter: return "diameter"
-    case .radius: return "ruler"
+    case .dimension(.distance): return "point.3.connected.trianglepath.dotted"
+    case .horizontalDistance: return "arrow.left.and.right"
+    case .dimension(.segmentLength): return "ruler"
+    case .dimension(.diameter): return "diameter"
+    case .dimension(.radius): return "ruler"
     }
   }
 
@@ -354,10 +387,8 @@ enum CanvasToolIconKind: Equatable {
     case .equalLength: return "cad:constraint:equalLength"
     case .angle: return "cad:constraint:angle"
     case .symmetric: return "cad:constraint:symmetric"
-    case .distance: return "cad:dimension:distance"
-    case .segmentLength: return "cad:dimension:segmentLength"
-    case .diameter: return "cad:dimension:diameter"
-    case .radius: return "cad:dimension:radius"
+    case .dimension(let icon): return "cad:dimension:\(icon.rawValue)"
+    case .horizontalDistance: return "cad:dimension:horizontalDistance"
     }
   }
 }

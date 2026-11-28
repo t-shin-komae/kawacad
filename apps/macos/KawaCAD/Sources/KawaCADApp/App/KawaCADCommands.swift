@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Native-menu component. It observes only the feature states that influence
-/// command availability, just as React components subscribe to hook results.
+/// Native menus use the same feature actions as the workspace controls.
 struct KawaCADCommands: Commands {
   let actions: AppActionHandlers
   @ObservedObject private var cadSession: CadSessionState
@@ -34,6 +33,17 @@ struct KawaCADCommands: Commands {
   }
 
   private var uiBindings: KawaCADUIBindings { actions.uiBindings }
+
+  private var workspace: WorkspaceViewPropsFactory {
+    WorkspaceViewPropsFactory(
+      actions: actions, inspectorPresentation: inspectorPresentation,
+      canvasPresentation: canvasPresentation)
+  }
+
+  private func showInspector(_ tab: InspectorTab) {
+    actions.inspector.setInspectorTab(tab)
+    actions.workspace.setInspectorVisibleInCurrentLayout(true)
+  }
 
   var body: some Commands {
     CommandGroup(replacing: .appInfo) {
@@ -129,7 +139,8 @@ struct KawaCADCommands: Commands {
         uiBindings.menu.cancelCurrentInteraction()
       }
       .keyboardShortcut(.escape, modifiers: [])
-      .disabled(!actions.canvas.canCancelCurrentInteraction)
+      .disabled(
+        !actions.canvas.canCancelCurrentInteraction && !workspaceLayout.overlayInspectorVisible)
     }
 
     CommandGroup(after: .pasteboard) {
@@ -139,10 +150,15 @@ struct KawaCADCommands: Commands {
       .keyboardShortcut("f", modifiers: [.command])
       .disabled(
         inspectorPresentation.tab == .selection
-          || !workspacePreferences.inspectorPanelVisible
+          || !inspectorVisible
       )
     }
 
+    editorMenus
+  }
+
+  @CommandsBuilder
+  private var editorMenus: some Commands {
     CommandMenu(AppStrings.tr("menu.drawing")) {
       Button(AppStrings.tr("tool.select")) { uiBindings.menu.activateTool(.select) }
         .keyboardShortcut("1", modifiers: [.command])
@@ -187,6 +203,8 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.symmetric")) { uiBindings.menu.activateTool(.symmetric) }
       Button(AppStrings.tr("tool.point_on_line")) { uiBindings.menu.activateTool(.pointOnLine) }
       Button(AppStrings.tr("tool.fixed")) { uiBindings.menu.activateTool(.fixed) }
+      Divider()
+      Button(InspectorTab.parameters.title) { showInspector(.parameters) }
       Divider()
       Button(AppStrings.tr("menu.smooth_arc_tangencies_prototype")) {
         uiBindings.menu.smoothSelectedArcTangenciesPrototype()
@@ -237,9 +255,15 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("menu.add_layer")) { uiBindings.menu.addLayer() }
         .keyboardShortcut("l", modifiers: [.command, .shift])
         .disabled(!actions.document.canEditLayers)
+      Button(InspectorTab.layers.title) { showInspector(.layers) }
+      Button(InspectorTab.sharedStyles.title) { showInspector(.sharedStyles) }
     }
 
-    CommandMenu(AppStrings.tr("menu.view")) {
+    CommandMenu(InspectorTab.parts.title) {
+      Button(InspectorTab.parts.title) { showInspector(.parts) }
+    }
+
+    CommandGroup(after: .toolbar) {
       Toggle(
         AppStrings.tr("menu.show_under_constrained"),
         isOn: Binding(
@@ -256,13 +280,13 @@ struct KawaCADCommands: Commands {
       }
       .keyboardShortcut("2", modifiers: [.command, .option])
 
-      Button(AppStrings.tr("menu.toggle_a4_orientation")) {
-        uiBindings.toolbar.setA4ReferenceOrientation(
-          workspacePreferences.a4ReferenceOrientation == .portrait ? .landscape : .portrait
-        )
-      }
-
+      Button(AppStrings.tr("toolbar.zoom_out")) { uiBindings.toolbar.zoomOut() }
+      Button(AppStrings.tr("toolbar.zoom_in")) { uiBindings.toolbar.zoomIn() }
       Button(AppStrings.tr("toolbar.zoom_to_fit")) { uiBindings.toolbar.zoomToFit() }
+      WorkspaceDisplayOptions(
+        state: workspace.toolbarState,
+        actions: workspace.toolbarActions
+      )
 
       Divider()
 
@@ -272,26 +296,16 @@ struct KawaCADCommands: Commands {
           label: AppStrings.tr("toolbar.tool_palette")
         )
       ) {
-        if workspaceLayout.windowLayoutMode == .compact {
-          actions.workspace.showCompactDrawer(.tools)
-        } else {
-          workspaceLayout.setToolPaletteVisible(!workspaceLayout.toolPaletteVisible)
-        }
+        workspace.toolbarActions.toggleToolPalette()
       }
 
       Button(
         showHideTitle(
-          isVisible: workspacePreferences.inspectorPanelVisible,
+          isVisible: inspectorVisible,
           label: AppStrings.tr("menu.inspector")
         )
       ) {
-        if workspaceLayout.windowLayoutMode == .compact {
-          actions.workspace.showCompactDrawer(.inspector)
-        } else {
-          uiBindings.toolbar.setInspectorPanelVisible(
-            !workspacePreferences.inspectorPanelVisible
-          )
-        }
+        workspace.toolbarActions.toggleInspector()
       }
 
       Button(
@@ -334,9 +348,12 @@ private func showHideTitle(isVisible: Bool, label: String) -> String {
 }
 
 extension KawaCADCommands {
-  fileprivate var toolPaletteIsVisible: Bool {
+  fileprivate var inspectorVisible: Bool {
     workspaceLayout.windowLayoutMode == .compact
-      ? workspaceLayout.compactDrawer == .tools
-      : workspaceLayout.toolPaletteVisible
+      ? workspaceLayout.overlayInspectorVisible : workspacePreferences.inspectorPanelVisible
+  }
+
+  fileprivate var toolPaletteIsVisible: Bool {
+    workspaceLayout.toolPaletteVisible
   }
 }

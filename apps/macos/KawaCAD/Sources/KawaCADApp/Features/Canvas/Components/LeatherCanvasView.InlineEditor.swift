@@ -27,28 +27,12 @@ extension LeatherCanvasView {
   }
 
   func syncInlineFreeTextEditorWithRequest() {
-    inlineFreeTextEditor.sync(context: inlineTextEditorContext(in: pageRect(in: bounds)), in: self)
+    inlineFreeTextEditor.sync(context: inlineTextEditorContext(in: pageRect(in: bounds)))
   }
 
   func reconcileInlineFreeTextEditorState() {
     inlineFreeTextEditor.reconcile(
-      context: inlineTextEditorContext(in: pageRect(in: bounds)), in: self)
-  }
-
-  /// Compatibility entry point for canvas interaction tests and callers.
-  /// Editor ownership remains in `CanvasInlineTextEditorController`.
-  func endInlineFreeTextEditing(commit: Bool) {
-    inlineFreeTextEditor.endEditing(commit: commit, in: self)
-  }
-
-  func displayFreeText(_ freeText: ProjectFreeText) -> ProjectFreeText {
-    guard let dragState = interactionSnapshot().freeTextDragState,
-      dragState.freeTextID == freeText.id
-    else {
-      return freeText
-    }
-    let delta = CanvasInteractionState.delta(from: dragState.startPoint, to: dragState.currentPoint)
-    return freeText.withPosition(freeText.positionMM.translatedBy(dxMM: delta.xMM, dyMM: delta.yMM))
+      context: inlineTextEditorContext(in: pageRect(in: bounds)))
   }
 
   var selectedFreeText: ProjectFreeText? {

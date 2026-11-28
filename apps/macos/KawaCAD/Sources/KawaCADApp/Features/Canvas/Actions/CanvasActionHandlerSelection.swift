@@ -151,7 +151,7 @@ extension CanvasActionHandler {
       workspaceLayout.windowLayoutMode == .compact,
       workspacePreferences.inspectorPanelVisible
     {
-      workspaceLayout.setCompactDrawer(.inspector)
+      workspaceLayout.setOverlayInspectorVisible(true)
     }
   }
 

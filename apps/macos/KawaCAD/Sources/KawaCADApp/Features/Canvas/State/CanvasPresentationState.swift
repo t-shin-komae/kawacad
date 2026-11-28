@@ -34,13 +34,14 @@ final class CanvasPresentationState: ObservableObject {
   @Published private(set) var activePatternLineStyleID = "style:outer-cut-line"
   @Published private(set) var activeRoundHoleKind: ProjectRoundHoleKind = .keyRing
   @Published private(set) var activeRoundHoleDiameterMM = 5.0
-  @Published private(set) var activeRoundHoleDiameterInputValid = true
   @Published private(set) var pendingConstraintTargets: [CanvasSelectionTarget] = []
   @Published private(set) var pendingConstraintValueDraft: PendingConstraintValueDraft?
   @Published private(set) var cursorModelPoint: ModelPoint?
   @Published private(set) var cursorCanvasPoint: CGPoint?
   @Published private(set) var draftStartPoint: ModelPoint?
+  @Published private(set) var rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   private(set) var lineChainOrigin: ModelPoint?
+  private(set) var lineChainPoints: [ModelPoint] = []
   @Published private(set) var draftCurrentPoint: ModelPoint?
   @Published private(set) var draftArcStartPoint: ModelPoint?
   @Published private(set) var draftArcSweepAngleRad: Double?
@@ -112,11 +113,6 @@ final class CanvasPresentationState: ObservableObject {
 
   func setActiveRoundHole(diameterMM: Double) {
     activeRoundHoleDiameterMM = diameterMM
-    activeRoundHoleDiameterInputValid = diameterMM.isFinite && diameterMM > 0
-  }
-
-  func setActiveRoundHoleDiameterInputValid(_ valid: Bool) {
-    activeRoundHoleDiameterInputValid = valid
   }
 
   func setPendingConstraintTargets(_ targets: [CanvasSelectionTarget]) {
@@ -145,16 +141,43 @@ final class CanvasPresentationState: ObservableObject {
   }
 
   func setCursor(modelPoint: ModelPoint?, canvasPoint: CGPoint?) {
-    cursorModelPoint = modelPoint
-    cursorCanvasPoint = canvasPoint
+    if cursorModelPoint != modelPoint { cursorModelPoint = modelPoint }
+    if cursorCanvasPoint != canvasPoint { cursorCanvasPoint = canvasPoint }
   }
 
   func setDraftStartPoint(_ point: ModelPoint?) {
     draftStartPoint = point
   }
 
+  func setRectangleDimensionEntryDraft(_ draft: RectangleDimensionEntryDraft?) {
+    rectangleDimensionEntryDraft = draft
+  }
+
+  func updateRectangleDimensionEntryDraft(
+    widthText: String? = nil,
+    heightText: String? = nil,
+    error: String? = nil
+  ) {
+    guard var draft = rectangleDimensionEntryDraft else { return }
+    if let widthText { draft.widthText = widthText }
+    if let heightText { draft.heightText = heightText }
+    draft.error = error
+    rectangleDimensionEntryDraft = draft
+  }
+
   func setLineChainOrigin(_ point: ModelPoint?) {
     lineChainOrigin = point
+    lineChainPoints = point.map { [$0] } ?? []
+  }
+
+  func appendLineChainPoint(_ point: ModelPoint) {
+    lineChainPoints.append(point)
+  }
+
+  func rewindLineChainAfterUndo() -> ModelPoint? {
+    guard lineChainPoints.count > 1 else { return nil }
+    lineChainPoints.removeLast()
+    return lineChainPoints.last
   }
 
   func setDraftCurrentPoint(_ point: ModelPoint?) {
@@ -267,7 +290,9 @@ final class CanvasPresentationState: ObservableObject {
 
   func clearPlacementDraft() {
     draftStartPoint = nil
+    rectangleDimensionEntryDraft = nil
     lineChainOrigin = nil
+    lineChainPoints = []
     draftCurrentPoint = nil
     draftArcStartPoint = nil
     draftArcSweepAngleRad = nil
@@ -281,7 +306,6 @@ final class CanvasPresentationState: ObservableObject {
     pendingConstraintValueDraft = nil
     activeLayerID = "layer:cut-line"
     activePatternLineStyleID = "style:outer-cut-line"
-    activeRoundHoleDiameterInputValid = true
     clearPlacementDraft()
   }
 }

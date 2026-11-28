@@ -15,7 +15,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.dimension_point_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(distanceTarget, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        distanceTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(
@@ -47,7 +49,9 @@ extension ConstraintActionHandler {
         statusMessage = AppStrings.tr("status.line_constraint_target_not_supported", entity.label)
         return
       }
-      collectConstraintTarget(target, requiredCount: 2) { targets in
+      collectConstraintTarget(
+        target, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
+      ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
         guard
           let result = coreConstraintPreflightResult(

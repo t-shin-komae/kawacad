@@ -17,9 +17,10 @@ struct InspectorPanel: View {
             Text(tab.title).tag(tab)
           }
         }
-        .pickerStyle(.segmented)
+        .pickerStyle(.menu)
         .labelsHidden()
-        .leatherInspectorTabHeight()
+        .controlSize(.large)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityLabel(Text(AppStrings.tr("accessibility.inspector_tabs")))
 
         if model.inspectorHasPendingSelectionChange {
@@ -37,10 +38,8 @@ struct InspectorPanel: View {
           .leatherControlHeight()
         }
       }
-      .padding(16)
-      .background {
-        MacVisualEffectBackground(style: .content)
-      }
+      .padding(.horizontal, 16)
+      .padding(.vertical, 10)
 
       Divider()
 
@@ -61,9 +60,6 @@ struct InspectorPanel: View {
         }
         .padding(16)
       }
-    }
-    .background {
-      MacVisualEffectBackground(style: .content)
     }
   }
 }

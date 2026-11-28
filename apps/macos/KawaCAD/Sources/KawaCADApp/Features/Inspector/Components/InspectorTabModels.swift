@@ -6,6 +6,8 @@ struct SelectionInspectorData {
   let parameters: [ProjectParameter]
   let entities: [CanvasEntity]
   let constraints: [ProjectConstraint]
+  let selectionConstraints: [ProjectConstraint]
+  let showsWholeDrawingConstraints: Bool
   let measurementAnnotations: [ProjectMeasurementAnnotation]
   let freeTexts: [ProjectFreeText]
   let selectedEntity: CanvasEntity?

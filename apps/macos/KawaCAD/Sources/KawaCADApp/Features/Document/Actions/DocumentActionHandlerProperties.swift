@@ -143,7 +143,6 @@ extension DocumentActionHandler {
   @discardableResult
   func setActiveRoundHoleDiameter(_ diameterMM: Double) -> Bool {
     guard diameterMM.isFinite, diameterMM > 0 else {
-      canvasPresentation.setActiveRoundHoleDiameterInputValid(false)
       statusMessage = AppStrings.tr("status.round_hole_diameter_positive")
       return false
     }

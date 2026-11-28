@@ -8,8 +8,16 @@ extension DocumentActionHandler {
       canvasPresentation.setPrimaryEntityID(nil)
       canvasPresentation.setPendingConstraintTargets([])
       canvasPresentation.setPendingConstraintValueDraft(nil)
-      clearPlacementDraft()
-      statusMessage = AppStrings.tr("status.undo")
+      if canvasPresentation.selectedTool == .line,
+        let previousLineEndpoint = canvasPresentation.rewindLineChainAfterUndo()
+      {
+        canvasPresentation.setDraftStartPoint(previousLineEndpoint)
+        canvasPresentation.setDraftCurrentPoint(previousLineEndpoint)
+        statusMessage = CanvasTool.line.placementContinuationMessage
+      } else {
+        clearPlacementDraft()
+        statusMessage = AppStrings.tr("status.undo")
+      }
     case .failure(let message):
       coreStatus = .unavailable(message.localizedDescription)
       presentCoreFailure(message, operation: "undo")

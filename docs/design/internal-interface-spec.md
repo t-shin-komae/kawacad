@@ -45,7 +45,7 @@ Core はドキュメントの正本と意味を扱う。
 - 失敗した変更は、直前のドキュメント状態と Undo/Redo 履歴を変えない。
 - UI は Core の最後に確認できた状態を表示し、独自の永続状態を正本にしない。
 
-Swift/macOS UI は macOS 13 以降のファイル、PDF、印刷 adapter を持つ。
+Swift/macOS UI は macOS 27 以降のファイル、PDF、印刷 adapter を持つ。
 
 ```mermaid
 flowchart LR

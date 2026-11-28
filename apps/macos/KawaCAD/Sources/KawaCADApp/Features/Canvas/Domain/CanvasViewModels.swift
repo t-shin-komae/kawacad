@@ -13,9 +13,13 @@ struct CanvasPlacementModifiers: Hashable {
   }
 
   init(event: NSEvent) {
-    self.forceAxis = event.modifierFlags.contains(.shift)
-    self.suppressesSnap = event.modifierFlags.contains(.control)
-    self.duplicatesOnDrag = event.modifierFlags.contains(.option)
+    self.init(flags: event.modifierFlags)
+  }
+
+  init(flags: NSEvent.ModifierFlags) {
+    self.forceAxis = flags.contains(.shift)
+    self.suppressesSnap = flags.contains(.control)
+    self.duplicatesOnDrag = flags.contains(.option)
   }
 }
 

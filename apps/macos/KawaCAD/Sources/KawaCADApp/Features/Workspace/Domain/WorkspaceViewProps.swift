@@ -15,12 +15,12 @@ struct CADToolbarState {
   let pointSnapEnabled: Bool
   let inspectorPanelVisible: Bool
   let toolPaletteVisible: Bool
-  let compactDrawer: CompactDrawer?
+  let overlayInspectorVisible: Bool
 }
 
 struct CADToolbarActions {
-  let toggleToolPalette: (WindowLayoutMode) -> Void
-  let toggleInspector: (WindowLayoutMode) -> Void
+  let toggleToolPalette: () -> Void
+  let toggleInspector: () -> Void
   let setActiveLayer: (String) -> Void
   let setViewMode: (CanvasViewMode) -> Void
   let zoomIn: () -> Void
@@ -35,6 +35,7 @@ struct CADToolbarActions {
 }
 
 struct CanvasStatusBarState {
+  let viewMode: CanvasViewMode
   let visibleEntityCount: Int
   let selectionText: String
   let cursorCoordinateText: String
@@ -49,14 +50,13 @@ struct CanvasStatusBarActions {
 }
 
 struct ToolPaletteState {
+  let viewMode: CanvasViewMode
   let selectedTool: CanvasTool
   let sharedStyles: [ProjectSharedStyle]
   let activePatternLineStyleID: String
   let selectedEntityCount: Int
   let activeRoundHoleKind: ProjectRoundHoleKind
   let activeRoundHoleDiameterMM: Double
-  let showsDetailedTools: Bool
-  let collapsedGroupIDs: Set<String>
 }
 
 struct ToolPaletteActions {
@@ -65,9 +65,6 @@ struct ToolPaletteActions {
   let applyActivePatternLineStyleToSelection: () -> Void
   let setActiveRoundHoleKind: (ProjectRoundHoleKind) -> Void
   let setActiveRoundHoleDiameter: (Double) -> Bool
-  let setActiveRoundHoleDiameterInputValid: (Bool) -> Void
-  let setShowsDetailedTools: (Bool) -> Void
-  let setGroupCollapsed: (Bool, String) -> Void
 }
 
 struct ConstraintEntryHUDState {
@@ -126,10 +123,17 @@ struct OutputRequestSheetActions {
 
 struct BottomWorkbenchState {
   let selectedEntity: CanvasEntity?
+  let selectedFreeText: ProjectFreeText?
+  let selectionText: String
   let layers: [ProjectLayer]
   let constraintStatus: ConstraintStatus
   let constraints: [ProjectConstraint]
   let parameters: [ProjectParameter]
+}
+
+struct OutputPreviewPanelState {
+  let pageCount: Int?
+  let warnings: [String]
 }
 
 /// Immutable render input for the workspace shell.
@@ -137,19 +141,21 @@ struct BottomWorkbenchState {
 /// Child components keep their own focused state values; this aggregate only
 /// prevents the view hierarchy from reaching back into `AppCoordinator`.
 struct WorkspaceViewState {
-  let toolPanelWidth: CGFloat
   let inspectorPanelWidth: CGFloat
   let inspectorPanelVisible: Bool
-  let compactDrawer: CompactDrawer?
+  let overlayInspectorVisible: Bool
   let windowLayoutMode: WindowLayoutMode
   let toolbarState: CADToolbarState
   let toolPaletteState: ToolPaletteState
   let canvasRenderInput: LeatherCanvasRenderInput
   let canvasInteractionInput: LeatherCanvasInteractionInput
+  let rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   let constraintEntryHUDState: ConstraintEntryHUDState
   let canvasStatusBarState: CanvasStatusBarState
+  let canvasCursorLocation: CGPoint?
   let bottomWorkbenchState: BottomWorkbenchState
   let inspectorPanelModel: InspectorPanelModel
+  let outputPreviewPanelState: OutputPreviewPanelState
   let layerDeletionDialogState: LayerDeletionDialogState
   let outputRequestSheetState: OutputRequestSheetState
   let recoveryChooserState: RecoveryChooserState
@@ -178,9 +184,7 @@ struct WorkspaceViewActions {
   let outputRequestSheetActions: OutputRequestSheetActions
   let documentSaveConfirmationActions: DocumentSaveConfirmationActions
   let recoveryChooserActions: RecoveryChooserActions
-  let setToolPanelWidth: (CGFloat) -> Void
   let setInspectorPanelWidth: (CGFloat) -> Void
-  let showCompactDrawer: (CompactDrawer?) -> Void
   let updateWindowLayoutMode: (WindowLayoutMode) -> Void
   let dismissAlert: () -> Void
   let dismissOutputRequest: () -> Void
@@ -194,8 +198,11 @@ struct WorkspaceViewActions {
 }
 
 struct WorkspaceCanvasSurfaceState {
+  var operationHint: String? = nil
+  var cursorLocation: CGPoint? = nil
   let canvasRenderInput: LeatherCanvasRenderInput
   let canvasInteractionInput: LeatherCanvasInteractionInput
+  let rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   let constraintEntryHUDState: ConstraintEntryHUDState
   let pasteOptionsPresentation: PasteOptionsPresentation?
 }
@@ -205,17 +212,4 @@ struct WorkspaceCanvasSurfaceActions {
   let constraintEntryHUDActions: ConstraintEntryHUDActions
   let selectPastePlacement: (PastePlacementMode) -> Void
   let dismissPasteOptions: () -> Void
-}
-
-struct WorkspaceCanvasLayoutState {
-  let inspectorPanelWidth: CGFloat
-  let inspectorPanelVisible: Bool
-  let compactDrawer: CompactDrawer?
-  let toolPaletteState: ToolPaletteState
-}
-
-struct WorkspaceCanvasLayoutActions {
-  let setInspectorPanelWidth: (CGFloat) -> Void
-  let showCompactDrawer: (CompactDrawer?) -> Void
-  let toolPaletteActions: ToolPaletteActions
 }

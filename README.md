@@ -12,7 +12,7 @@ KawaCADは、レザークラフトの型紙制作を目的としたmacOS向け�
 
 ## ビルドと実行
 
-SwiftパッケージはmacOS 13以降に対応しています。完全なXcode環境とRustツールチェーンが必要です。
+SwiftパッケージはmacOS 27以降に対応しています。Xcode 27以降とRustツールチェーンが必要です。
 
 ```sh
 cargo build -p kawacad-core-process

@@ -34,7 +34,6 @@ struct PasteOptionsOverlay: View {
           .font(.system(size: LeatherDesignMetrics.Typography.section, weight: .semibold))
           .padding(.horizontal, 8)
           .padding(.vertical, 5)
-          .background(.regularMaterial, in: Capsule())
       }
       .menuStyle(.borderlessButton)
 
@@ -47,6 +46,8 @@ struct PasteOptionsOverlay: View {
       .accessibilityLabel(AppStrings.tr("paste_options.dismiss"))
     }
     .frame(minHeight: 28)
+    .canvasPanelGlass(in: .capsule)
+    .contentShape(Capsule())
     .accessibilityIdentifier(AccessibilityIdentifier.pasteOptions)
     .accessibilityLabel(AppStrings.tr("paste_options.label"))
     .accessibilityValue(

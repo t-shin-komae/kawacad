@@ -7,7 +7,6 @@ struct WorkspaceInspector: View {
   var body: some View {
     InspectorPanel(model: model)
       .frame(width: width)
-      .background(MacVisualEffectBackground(style: .sidebar))
       .overlay(alignment: .leading) {
         Rectangle()
           .fill(LeatherColors.panelStroke.opacity(0.65))

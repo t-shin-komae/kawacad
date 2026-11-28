@@ -486,7 +486,7 @@ KawaCAD は、macOS の UI / adapter と OS 非依存の Rust Core を分離す�
 
 | 領域 | 方針 |
 | --- | --- |
-| Swift/macOS | SwiftUI、AppKit、Core Graphics。macOS 13 以降の UI、ファイルダイアログ、PDF 保存、直接印刷を担当 |
+| Swift/macOS | SwiftUI、AppKit、Core Graphics。macOS 27 以降の UI、ファイルダイアログ、PDF 保存、直接印刷を担当 |
 | Rust Core | 図形、拘束、派生要素、パラメータ、パーツ、履歴、保存、表示状態、出力中間表現を担当 |
 | `kawacad-core-process` | macOS UI と Core の標準入出力 JSON 境界を担当 |
 | Output Engine | Core が確定した出力中間表現を PDF または印刷用描画データへ変換 |

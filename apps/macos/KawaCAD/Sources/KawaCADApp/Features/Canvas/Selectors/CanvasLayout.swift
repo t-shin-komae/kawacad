@@ -29,6 +29,21 @@ struct CanvasLayout {
     )
   }
 
+  static func outputPreviewPageModelRect(_ page: OutputPage) -> CGRect {
+    let width = CGFloat(page.widthMm)
+    let height = CGFloat(page.heightMm)
+    let centerX = CGFloat(page.gridColumn) * width
+    let centerY = CGFloat(page.gridRow) * height
+    return CGRect(x: centerX - width / 2, y: centerY - height / 2, width: width, height: height)
+  }
+
+  static func outputPreviewModelBounds(_ pages: [OutputPage]) -> CGRect? {
+    guard let first = pages.first else { return nil }
+    return pages.dropFirst().reduce(outputPreviewPageModelRect(first)) {
+      $0.union(outputPreviewPageModelRect($1))
+    }
+  }
+
   static func constraintMarkerRect(
     position: ModelPoint,
     stackIndex: Int,
@@ -46,8 +61,8 @@ struct CanvasLayout {
 
   static func constraintMarkerOffset(for stackIndex: Int) -> CGSize {
     CGSize(
-      width: 10.0 + CGFloat(stackIndex % 4) * 24.0,
-      height: -24.0 - CGFloat(stackIndex / 4) * 24.0
+      width: 10.0 + CGFloat(stackIndex % 4) * 28.0,
+      height: -24.0 - CGFloat(stackIndex / 4) * 28.0
     )
   }
 

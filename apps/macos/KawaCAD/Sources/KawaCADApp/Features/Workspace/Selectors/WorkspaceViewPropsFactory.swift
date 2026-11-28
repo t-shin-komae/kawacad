@@ -31,42 +31,50 @@ struct WorkspaceViewPropsFactory {
   private var selectedEntityIDs: Set<String> { handler.selectedEntityIDs }
   private var selectedEntity: CanvasEntity? { handler.selectedEntity }
   private var selectedEntities: [CanvasEntity] { handler.selectedEntities }
+  private var selectedRoundHole: ProjectRoundHole? { handler.selectedRoundHole }
+  private var selectedConstraint: ProjectConstraint? { handler.selectedConstraint }
+  private var selectedMeasurementAnnotation: ProjectMeasurementAnnotation? {
+    handler.selectedMeasurementAnnotation
+  }
+  private var selectedFreeText: ProjectFreeText? { handler.selectedFreeText }
+  private var selectedStitchStartPoint: ProjectStitchStartPoint? {
+    handler.selectedStitchStartPoint
+  }
   private var coreSnapshot: LeatherDocumentSnapshot? { handler.coreSnapshot }
   private var aggregatedConstraintStatus: ConstraintStatus { handler.aggregatedConstraintStatus }
   private var outputPreviewSummaryText: String? { handler.outputPreviewSummaryText }
   private var statusMessage: String { handler.statusMessage }
-  private func setToolPanelWidth(_ value: CGFloat) { handler.setToolPanelWidth(value) }
   private func setToolPaletteVisible(_ visible: Bool) { handler.setToolPaletteVisible(visible) }
   private func setInspectorPanelWidth(_ value: CGFloat) { handler.setInspectorPanelWidth(value) }
-  private func showCompactDrawer(_ drawer: CompactDrawer?) { handler.showCompactDrawer(drawer) }
   private func updateWindowLayoutMode(_ mode: WindowLayoutMode) {
     handler.updateWindowLayoutMode(mode)
   }
   private func setBottomWorkbenchVisible(_ visible: Bool) {
     handler.setBottomWorkbenchVisible(visible)
   }
-  private func setDetailedToolsVisible(_ visible: Bool) { handler.setDetailedToolsVisible(visible) }
-  private func setToolGroupCollapsed(_ collapsed: Bool, groupID: String) {
-    handler.setToolGroupCollapsed(collapsed, groupID: groupID)
-  }
   var workspaceViewState: WorkspaceViewState {
     WorkspaceViewState(
-      toolPanelWidth: workspaceLayout.toolPanelWidth,
       inspectorPanelWidth: workspaceLayout.inspectorPanelWidth,
       inspectorPanelVisible: workspacePreferences.inspectorPanelVisible,
-      compactDrawer: workspaceLayout.compactDrawer,
+      overlayInspectorVisible: workspaceLayout.overlayInspectorVisible,
       windowLayoutMode: workspaceLayout.windowLayoutMode,
       toolbarState: toolbarState,
       toolPaletteState: toolPaletteState,
       canvasRenderInput: actions.canvas.canvasRenderInput,
       canvasInteractionInput: actions.canvas.canvasInteractionInput,
+      rectangleDimensionEntryDraft: canvasPresentation.rectangleDimensionEntryDraft,
       constraintEntryHUDState: constraintEntryHUDState,
       canvasStatusBarState: canvasStatusBarState,
+      canvasCursorLocation: canvasPresentation.cursorCanvasPoint,
       bottomWorkbenchState: bottomWorkbenchState,
       inspectorPanelModel: InspectorFeatureModelFactory.make(
         actionHandlers: actions,
         inspectorPresentation: inspectorPresentation,
         canvasPresentation: canvasPresentation
+      ),
+      outputPreviewPanelState: OutputPreviewPanelState(
+        pageCount: outputPresentation.previewBuildResult?.outputDocumentModel.pageCount,
+        warnings: outputPresentation.previewBuildResult?.warnings.map(\.message) ?? []
       ),
       layerDeletionDialogState: layerDeletionDialogState,
       outputRequestSheetState: outputRequestSheetState,
@@ -93,9 +101,7 @@ struct WorkspaceViewPropsFactory {
       outputRequestSheetActions: outputRequestSheetActions,
       documentSaveConfirmationActions: documentSaveConfirmationActions,
       recoveryChooserActions: recoveryChooserActions,
-      setToolPanelWidth: { [self] in setToolPanelWidth($0) },
       setInspectorPanelWidth: { [self] in setInspectorPanelWidth($0) },
-      showCompactDrawer: { [self] in showCompactDrawer($0) },
       updateWindowLayoutMode: { [self] in updateWindowLayoutMode($0) },
       dismissAlert: { [self] in documentPresentation.setAlertMessage(nil) },
       dismissOutputRequest: { [self] in outputPresentation.setRequestDraft(nil) },
@@ -126,28 +132,19 @@ struct WorkspaceViewPropsFactory {
       pointSnapEnabled: workspacePreferences.pointSnapEnabled,
       inspectorPanelVisible: workspacePreferences.inspectorPanelVisible,
       toolPaletteVisible: workspaceLayout.toolPaletteVisible,
-      compactDrawer: workspaceLayout.compactDrawer
+      overlayInspectorVisible: workspaceLayout.overlayInspectorVisible
     )
   }
 
   var toolbarActions: CADToolbarActions {
     let bindings = KawaCADUIBindings(handler: actions)
     return CADToolbarActions(
-      toggleToolPalette: { [self] mode in
-        if mode == .compact {
-          showCompactDrawer(.tools)
-        } else {
-          setToolPaletteVisible(!workspaceLayout.toolPaletteVisible)
-        }
-      },
-      toggleInspector: { [self] mode in
-        if mode == .compact {
-          showCompactDrawer(.inspector)
-        } else {
-          bindings.toolbar.setInspectorPanelVisible(
-            !workspacePreferences.inspectorPanelVisible
-          )
-        }
+      toggleToolPalette: { [self] in setToolPaletteVisible(!workspaceLayout.toolPaletteVisible) },
+      toggleInspector: { [self] in
+        let visible =
+          workspaceLayout.windowLayoutMode == .compact
+          ? workspaceLayout.overlayInspectorVisible : workspacePreferences.inspectorPanelVisible
+        handler.setInspectorVisibleInCurrentLayout(!visible)
       },
       setActiveLayer: bindings.toolbar.setActiveLayer,
       setViewMode: bindings.menu.setViewMode,
@@ -171,23 +168,41 @@ struct WorkspaceViewPropsFactory {
     case .outputPreview:
       visibleEntityCount = coreSnapshot?.outputPreviewSummary.visibleEntityCount ?? entities.count
     }
-    let selectionText =
-      selectedEntityIDs.count > 1
-      ? AppStrings.tr("status_item.selection_count", selectedEntityIDs.count)
-      : selectedEntity?.label ?? AppStrings.tr("workbench.none_selected")
+    let selectionText = currentSelectionText
     let cursorCoordinateText =
       canvasPresentation.cursorModelPoint.map {
         AppStrings.tr("status_item.coordinate_value", $0.xMM, $0.yMM)
       } ?? AppStrings.tr("status_item.coordinate_none")
     return CanvasStatusBarState(
+      viewMode: canvasPresentation.viewMode,
       visibleEntityCount: visibleEntityCount,
       selectionText: selectionText,
       cursorCoordinateText: cursorCoordinateText,
       outputPreviewSummaryText: outputPreviewSummaryText,
       outputPreviewHasWarnings: !(outputPresentation.previewBuildResult?.warnings.isEmpty ?? true),
-      statusMessage: statusMessage,
+      statusMessage: statusMessage == selectionText ? "" : statusMessage,
       bottomWorkbenchVisible: workspacePreferences.bottomWorkbenchVisible
     )
+  }
+
+  private var currentSelectionText: String {
+    if selectedEntityIDs.count > 1 {
+      return AppStrings.tr("status_item.selection_count", selectedEntityIDs.count)
+    } else if selectedRoundHole != nil {
+      return AppStrings.tr("status_item.round_hole_selected")
+    } else if let selectedEntity {
+      return selectedEntity.label
+    } else if selectedConstraint != nil {
+      return AppStrings.tr("status_item.constraint_selected")
+    } else if selectedMeasurementAnnotation != nil {
+      return AppStrings.tr("status_item.measurement_selected")
+    } else if selectedFreeText != nil {
+      return AppStrings.tr("status_item.free_text_selected")
+    } else if selectedStitchStartPoint != nil {
+      return AppStrings.tr("status_item.stitch_point_selected")
+    } else {
+      return AppStrings.tr("workbench.none_selected")
+    }
   }
 
   var canvasStatusBarActions: CanvasStatusBarActions {
@@ -196,14 +211,13 @@ struct WorkspaceViewPropsFactory {
 
   var toolPaletteState: ToolPaletteState {
     ToolPaletteState(
+      viewMode: canvasPresentation.viewMode,
       selectedTool: canvasPresentation.selectedTool,
       sharedStyles: sharedStyles,
       activePatternLineStyleID: canvasPresentation.activePatternLineStyleID,
       selectedEntityCount: selectedEntities.count,
       activeRoundHoleKind: canvasPresentation.activeRoundHoleKind,
       activeRoundHoleDiameterMM: canvasPresentation.activeRoundHoleDiameterMM,
-      showsDetailedTools: workspacePreferences.detailedToolsVisible,
-      collapsedGroupIDs: workspacePreferences.collapsedToolGroupIDs
     )
   }
 
@@ -217,11 +231,6 @@ struct WorkspaceViewPropsFactory {
       },
       setActiveRoundHoleKind: { [self] in actions.document.setActiveRoundHoleKind($0) },
       setActiveRoundHoleDiameter: { [self] in actions.document.setActiveRoundHoleDiameter($0) },
-      setActiveRoundHoleDiameterInputValid: { [self] in
-        actions.canvas.setActiveRoundHoleDiameterInputValid($0)
-      },
-      setShowsDetailedTools: { [self] in setDetailedToolsVisible($0) },
-      setGroupCollapsed: { [self] in setToolGroupCollapsed($0, groupID: $1) }
     )
   }
 
@@ -304,6 +313,8 @@ struct WorkspaceViewPropsFactory {
   var bottomWorkbenchState: BottomWorkbenchState {
     BottomWorkbenchState(
       selectedEntity: selectedEntity,
+      selectedFreeText: selectedFreeText,
+      selectionText: currentSelectionText,
       layers: layers,
       constraintStatus: aggregatedConstraintStatus,
       constraints: constraints,

@@ -155,12 +155,7 @@ enum WorkspaceViewStateFactory {
     }
     if !buildResult.warnings.isEmpty {
       return AppStrings.tr(
-        "status_item.output_preview_warnings",
-        buildResult.warnings.map(\.message).joined(
-          separator: AppStrings.tr(
-            "status_item.output_preview_warning_separator"
-          )
-        )
+        "status_item.output_preview_warning_count", buildResult.warnings.count
       )
     }
     return AppStrings.tr(

@@ -1,4 +1,52 @@
 struct ConstraintTargetPreflight {
+  static func measurementSelection(
+    target: CanvasSelectionTarget,
+    entity: CanvasEntity,
+    entities: [CanvasEntity]
+  ) -> (target: CanvasSelectionTarget, entity: CanvasEntity) {
+    guard target.isLineTarget,
+      let sourceID = entity.sourceEntityID,
+      let sourceEntity = entities.first(where: { $0.id == sourceID })
+    else {
+      return (target, entity)
+    }
+    return (
+      CanvasSelectionTarget(
+        entityID: sourceEntity.id,
+        entityLabel: sourceEntity.label,
+        entityKind: sourceEntity.kind,
+        controlPoint: nil,
+        point: target.point
+      ),
+      sourceEntity
+    )
+  }
+
+  static func acceptsMeasurementTarget(
+    _ target: CanvasSelectionTarget,
+    entity: CanvasEntity,
+    entities: [CanvasEntity],
+    tool: CanvasTool
+  ) -> Bool {
+    let normalized = measurementSelection(target: target, entity: entity, entities: entities)
+    return normalized.entity.derivedElementID == nil
+      && tool.acceptsSelectionTarget(
+        normalized.target, entity: normalized.entity, pendingTargetCount: 0)
+  }
+
+  static func acceptsTarget(
+    _ target: CanvasSelectionTarget,
+    tool: CanvasTool,
+    entity: CanvasEntity,
+    pendingTargetCount: Int,
+    selectedDerivedElement: ProjectDerivedElement?
+  ) -> Bool {
+    tool.acceptsSelectionTarget(target, entity: entity, pendingTargetCount: pendingTargetCount)
+      && (entity.derivedElementID == nil
+        || allowsDerivedTarget(
+          tool: tool, entity: entity, selectedDerivedElement: selectedDerivedElement))
+  }
+
   static func supportsOffsetTarget(_ target: CanvasSelectionTarget) -> Bool {
     target.isLineTarget
       || target.entityKind == .circle

@@ -115,6 +115,7 @@ struct InspectorActionHandlerDependencies {
 struct PartActionHandlerDependencies {
   let selection: ActionHandlerSelectionDependencies
   let inspectorPresentation: InspectorPresentationState
+  let workspaceLayout: WorkspaceLayoutState
   let partLibraryState: PartLibraryState
   let commandFactory: DocumentCommandFactory
 }
@@ -198,6 +199,7 @@ extension PartActionHandlerDependencyProviding {
   var inspectorPresentation: InspectorPresentationState {
     handlerDependencies.inspectorPresentation
   }
+  var workspaceLayout: WorkspaceLayoutState { handlerDependencies.workspaceLayout }
   var partLibraryState: PartLibraryState { handlerDependencies.partLibraryState }
   var commandFactory: DocumentCommandFactory { handlerDependencies.commandFactory }
 }
@@ -283,6 +285,7 @@ extension AppActionHandlerContext {
     PartActionHandlerDependencies(
       selection: selectionDependencies,
       inspectorPresentation: inspectorPresentation,
+      workspaceLayout: workspaceLayout,
       partLibraryState: partLibraryState,
       commandFactory: commandFactory
     )

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct InspectorSelectionTab: View {
   let model: SelectionInspectorModel
+  @State private var showsWholeDrawingConstraints = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
@@ -38,30 +39,39 @@ struct InspectorSelectionTab: View {
         }
       }
 
-      if !model.data.constraints.isEmpty {
-        InspectorSection(title: AppStrings.tr("inspector.constraint"), symbolName: "link") {
-          ForEach(model.data.constraints) { constraint in
-            HStack(spacing: 8) {
-              Button {
-                model.actions.selectConstraint(constraint.id)
-              } label: {
-                VStack(alignment: .leading, spacing: 3) {
-                  Text(constraint.kind)
-                    .font(.system(size: 12, weight: .semibold))
-                  Text(constraint.status.displayName)
-                    .font(.system(size: LeatherDesignMetrics.Typography.label))
-                    .foregroundStyle(LeatherColors.secondaryInk)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+      if !model.data.selectionConstraints.isEmpty {
+        if model.data.showsWholeDrawingConstraints {
+          VStack(alignment: .leading, spacing: 8) {
+            Button {
+              withAnimation(.easeInOut(duration: 0.16)) {
+                showsWholeDrawingConstraints.toggle()
               }
-              .buttonStyle(.plain)
-              Button(role: .destructive) {
-                model.actions.deleteConstraint(constraint)
-              } label: {
-                Image(systemName: "trash")
+            } label: {
+              HStack(spacing: 8) {
+                Image(systemName: showsWholeDrawingConstraints ? "chevron.down" : "chevron.right")
+                  .font(.system(size: 10, weight: .semibold))
+                Label(
+                  AppStrings.tr(
+                    "inspector.whole_drawing_constraint_count",
+                    model.data.selectionConstraints.count),
+                  systemImage: "link"
+                )
+                .font(.system(size: 12, weight: .semibold))
+                Spacer(minLength: 0)
               }
-              .buttonStyle(.borderless)
+              .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+
+            if showsWholeDrawingConstraints {
+              constraintRows
+            }
+          }
+        } else {
+          InspectorSection(
+            title: AppStrings.tr("inspector.related_constraints"), symbolName: "link"
+          ) {
+            constraintRows
           }
         }
       }
@@ -118,11 +128,40 @@ struct InspectorSelectionTab: View {
 
       DocumentOverview(appState: model.documentOverviewModel)
     }
+    .onChange(of: model.data.showsWholeDrawingConstraints) { _, showsWholeDrawing in
+      if showsWholeDrawing { showsWholeDrawingConstraints = false }
+    }
   }
 
   private var selectedConstraint: ProjectConstraint? {
     model.data.selectedConstraintID.flatMap { selectedID in
       model.data.constraints.first(where: { $0.id == selectedID })
+    }
+  }
+
+  private var constraintRows: some View {
+    ForEach(model.data.selectionConstraints) { constraint in
+      HStack(spacing: 8) {
+        Button {
+          model.actions.selectConstraint(constraint.id)
+        } label: {
+          VStack(alignment: .leading, spacing: 3) {
+            Text(constraint.kind)
+              .font(.system(size: 13, weight: .semibold))
+            Text(constraint.status.displayName)
+              .font(.system(size: LeatherDesignMetrics.Typography.label))
+              .foregroundStyle(LeatherColors.secondaryInk)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        Button(role: .destructive) {
+          model.actions.deleteConstraint(constraint)
+        } label: {
+          Image(systemName: "trash")
+        }
+        .buttonStyle(.borderless)
+      }
     }
   }
 }

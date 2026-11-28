@@ -26,15 +26,15 @@ struct DocumentSaveConfirmationDialog: View {
         Button(AppStrings.tr("document.save_confirmation.discard"), role: .destructive) {
           actions.discard()
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.bordered)
         .leatherControlHeight()
-        .tint(.red)
         .accessibilityLabel(AppStrings.tr("document.save_confirmation.discard"))
 
         Button(AppStrings.tr("menu.save")) {
           actions.save()
         }
         .keyboardShortcut(.defaultAction)
+        .buttonStyle(.borderedProminent)
         .leatherControlHeight()
       }
     }
