@@ -74,10 +74,35 @@ fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {
     assert_eq!(position(&document), (15.0, 2.0));
 
     document
+        .apply_command(DocumentCommand::AddParameter(parameter(
+            "parameter:length",
+            "length",
+            40.0,
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:length",
+            ConstraintKind::SegmentLength,
+            vec![entity_target("entity:line")],
+            Some(ConstraintValue::Parameter("parameter:length".to_owned())),
+        )))
+        .unwrap();
+    assert_approx_eq(position(&document).0.hypot(position(&document).1), 20.0);
+    document
+        .apply_command(DocumentCommand::SetParameterValue {
+            parameter_id: "parameter:length".to_owned(),
+            value_mm: 50.0,
+        })
+        .unwrap();
+    let marker = position(&document);
+    assert_approx_eq(marker.0.hypot(marker.1), 25.0);
+
+    document
         .apply_command(DocumentCommand::DeleteEntity("entity:line".to_owned()))
         .unwrap();
     assert!(document.constraints().is_empty());
-    assert_eq!(position(&document), (15.0, 2.0));
+    assert_eq!(position(&document), marker);
 }
 
 #[test]

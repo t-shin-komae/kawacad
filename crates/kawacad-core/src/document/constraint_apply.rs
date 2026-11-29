@@ -119,6 +119,13 @@ pub(in crate::document) fn solve_constraint_system(
     }
     preserve_line_endpoint_shapes_after_coincident(parameters, &mut updated_entities, constraints)?;
     solve_axis_aligned_line_rectangles(parameters, &mut updated_entities, constraints)?;
+    // Dimensions and other constraints may have moved a midpoint's reference segment.
+    for constraint in constraints
+        .iter()
+        .filter(|constraint| constraint.kind == ConstraintKind::Midpoint)
+    {
+        apply_constraint_effect_to_entities(parameters, &mut updated_entities, constraint)?;
+    }
     Ok(updated_entities)
 }
 
