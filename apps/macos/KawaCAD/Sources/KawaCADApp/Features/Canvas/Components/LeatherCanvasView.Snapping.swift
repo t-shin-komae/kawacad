@@ -2,6 +2,20 @@ import AppKit
 import KawaCADOutput
 import SwiftUI
 
+enum CanvasSnapKind {
+  case point
+  case midpoint
+  case intersection
+
+  var priority: Int {
+    switch self {
+    case .point: return 0
+    case .intersection: return 1
+    case .midpoint: return 2
+    }
+  }
+}
+
 extension LeatherCanvasView {
   func snappedModelPoint(
     for point: CGPoint,
@@ -9,18 +23,21 @@ extension LeatherCanvasView {
     excluding excludedTarget: CanvasSelectionTarget? = nil
   ) -> ModelPoint {
     let rawPoint = modelPoint(for: point, in: pageRect)
-    var snapped = rawPoint
-    if gridSnapEnabled {
-      snapped = ModelPoint(
-        xMM: (snapped.xMM / gridSpacingMM).rounded() * gridSpacingMM,
-        yMM: (snapped.yMM / gridSpacingMM).rounded() * gridSpacingMM
-      )
-    }
     if pointSnapEnabled,
       let nearest = nearestSnapPoint(to: rawPoint, in: pageRect, excluding: excludedTarget)
     {
-      snapped = nearest
+      interactionController.updateSnap(
+        indicator: nearest.point, kind: nearest.kind, suppression: nil)
+      return nearest.point
     }
+    guard gridSnapEnabled else {
+      interactionController.clearSnap()
+      return rawPoint
+    }
+    let snapped = ModelPoint(
+      xMM: (rawPoint.xMM / gridSpacingMM).rounded() * gridSpacingMM,
+      yMM: (rawPoint.yMM / gridSpacingMM).rounded() * gridSpacingMM
+    )
     interactionController.updateSnap(indicator: snapped, suppression: nil)
     return snapped
   }
@@ -39,67 +56,64 @@ extension LeatherCanvasView {
     return snappedModelPoint(for: point, in: pageRect, excluding: excludedTarget)
   }
 
-  func lineToolModelPoint(
-    for point: CGPoint,
-    in pageRect: CGRect,
-    modifiers: CanvasPlacementModifiers
-  ) -> ModelPoint {
-    placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
-  }
-
-  func nearestSnapPoint(
+  private func nearestSnapPoint(
     to point: ModelPoint,
     in pageRect: CGRect,
     excluding excludedTarget: CanvasSelectionTarget?
-  ) -> ModelPoint? {
-    let scale = canvasScale(in: pageRect)
-    let thresholdMM = 10.0 / scale
-    let entitySnapPoints =
-      visibleEntities
-      .flatMap(\.snapPointTargets)
-      .map { item in
-        (
-          target: item.target,
-          point: item.point,
-          priority: item.target == nil ? 2 : 0
-        )
+  ) -> (point: ModelPoint, kind: CanvasSnapKind)? {
+    let thresholdMM = 10.0 / canvasScale(in: pageRect)
+    let entities = visibleEntities
+    let entitySnapPoints = entities.flatMap(\.snapPointTargets).compactMap {
+      item
+        -> (point: ModelPoint, kind: CanvasSnapKind, distanceMM: Double)? in
+      let distanceMM = distance(item.point, point)
+      guard distanceMM <= thresholdMM, item.target == nil || item.target != excludedTarget else {
+        return nil
       }
-    let intersectionSnapPoints = lineIntersectionSnapPoints().map { point in
-      (target: Optional<CanvasSelectionTarget>.none, point: point, priority: 1)
+      return (item.point, item.target == nil ? .midpoint : .point, distanceMM)
     }
-    return (entitySnapPoints + intersectionSnapPoints)
-      .filter { item in item.target == nil || item.target != excludedTarget }
+    let intersections = lineIntersectionSnapPoints(
+      near: point, radiusMM: thresholdMM, entities: entities
+    )
+    .compactMap { candidate -> (point: ModelPoint, kind: CanvasSnapKind, distanceMM: Double)? in
+      let distanceMM = distance(candidate, point)
+      guard distanceMM <= thresholdMM else { return nil }
+      return (candidate, .intersection, distanceMM)
+    }
+    let candidates = entitySnapPoints + intersections
+    guard let closest = candidates.map(\.distanceMM).min() else { return nil }
+    return
+      candidates
+      .filter { $0.distanceMM <= closest + thresholdMM * 0.25 }
       .min { first, second in
-        let firstDistance = distance(first.point, point)
-        let secondDistance = distance(second.point, point)
-        if abs(firstDistance - secondDistance) <= thresholdMM * 0.25 {
-          return first.priority < second.priority
-        }
-        return firstDistance < secondDistance
+        if first.kind == second.kind { return first.distanceMM < second.distanceMM }
+        return first.kind.priority < second.kind.priority
       }
-      .flatMap { item in
-        distance(item.point, point) <= thresholdMM ? item.point : nil
-      }
+      .map { ($0.point, $0.kind) }
   }
 
-  func lineIntersectionSnapPoints() -> [ModelPoint] {
-    let segments = visibleEntities.flatMap(\.lineSelectionTargets)
+  private func lineIntersectionSnapPoints(
+    near point: ModelPoint, radiusMM: Double, entities: [CanvasEntity]
+  ) -> [ModelPoint] {
+    let segments = entities.flatMap(\.lineSelectionTargets).filter { segment in
+      let (start, end) = (segment.start, segment.end)
+      return point.xMM + radiusMM >= min(start.xMM, end.xMM)
+        && point.xMM - radiusMM <= max(start.xMM, end.xMM)
+        && point.yMM + radiusMM >= min(start.yMM, end.yMM)
+        && point.yMM - radiusMM <= max(start.yMM, end.yMM)
+    }
     var points: [ModelPoint] = []
     for firstIndex in segments.indices {
-      for secondIndex in segments.index(after: firstIndex)..<segments.endIndex {
-        let first = segments[firstIndex]
-        let second = segments[secondIndex]
+      let first = segments[firstIndex]
+      for second in segments.dropFirst(firstIndex + 1) {
         guard first.target.entityID != second.target.entityID,
           let point = segmentIntersection(
             firstStart: first.start,
             firstEnd: first.end,
             secondStart: second.start,
             secondEnd: second.end
-          ),
-          !points.contains(where: { distance($0, point) <= 0.0001 })
-        else {
-          continue
-        }
+          )
+        else { continue }
         points.append(point)
       }
     }

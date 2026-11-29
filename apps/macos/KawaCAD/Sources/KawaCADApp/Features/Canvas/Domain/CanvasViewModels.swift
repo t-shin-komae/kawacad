@@ -5,6 +5,7 @@ struct CanvasPlacementModifiers: Hashable {
   var forceAxis: Bool = false
   var suppressesSnap: Bool = false
   var duplicatesOnDrag: Bool = false
+  var keepsGeometricSnapPosition: Bool = false
 
   init(forceAxis: Bool = false, suppressesSnap: Bool = false, duplicatesOnDrag: Bool = false) {
     self.forceAxis = forceAxis

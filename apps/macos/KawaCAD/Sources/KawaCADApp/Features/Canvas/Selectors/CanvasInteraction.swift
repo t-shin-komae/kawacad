@@ -238,7 +238,7 @@ struct CanvasInteraction {
       )
     case .offset, .fillet, .horizontal, .vertical, .distance, .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength,
-      .coincident, .symmetric, .diameter, .radius, .fixed,
+      .coincident, .concentric, .symmetric, .diameter, .radius, .fixed,
       .parallel, .perpendicular, .tangent, .equalLength, .angle, .pointOnLine,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:

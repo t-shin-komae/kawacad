@@ -256,7 +256,9 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     let pointerInput = CanvasInteraction.pointerInput(for: event, in: self)
     let point = pointerInput.point
     let pageRect = pageRect(in: bounds)
-    updateCursorPoint(for: point, in: pageRect)
+    let placementPoint =
+      updateCursorPoint(for: point, in: pageRect, modifiers: pointerInput.modifiers)
+      ?? modelPoint(for: point, in: pageRect)
     updateHoveredConstraintMarker(for: point, in: pageRect)
     updateHoveredConstraintTarget(for: point, in: pageRect)
     let interactionResult = interactionController.mouseDownResult(
@@ -264,17 +266,9 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
         isInsideCanvas: canvasBoundsRect(in: pageRect).contains(point),
         selectedTool: selectedTool,
         isSettingPartOrigin: isSettingPartOrigin,
-        modifiers: pointerInput.modifiers,
-        placementPoint: placementModelPoint(
-          for: point,
-          in: pageRect,
-          modifiers: pointerInput.modifiers
-        ),
-        linePoint: lineToolModelPoint(
-          for: point,
-          in: pageRect,
-          modifiers: pointerInput.modifiers
-        ),
+        modifiers: placementModifiers(pointerInput.modifiers),
+        placementPoint: placementPoint,
+        linePoint: placementPoint,
         constraintTarget: preferredConstraintTarget(at: point, in: pageRect),
         selectionInput: selectedTool == .select
           ? selectionInput(
@@ -815,24 +809,12 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
       refreshAccessibilityState()
     }
     updatePointerState(at: point, in: pageRect)
-    updateCursorPoint(for: point, in: pageRect)
+    let placementPoint = updateCursorPoint(for: point, in: pageRect, modifiers: modifiers)
     updateHoveredConstraintMarker(for: point, in: pageRect)
     updateHoveredConstraintTarget(for: point, in: pageRect)
     updateCursor()
-    guard !isOutputPreviewMode else {
-      return
-    }
-    guard canvasBoundsRect(in: pageRect).contains(point) else {
-      return
-    }
-    guard draftStartPoint != nil else {
-      return
-    }
-    let modelPoint =
-      selectedTool == .line
-      ? lineToolModelPoint(for: point, in: pageRect, modifiers: modifiers)
-      : placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
-    commandExecutor.hoverPoint(modelPoint, modifiers: modifiers)
+    guard !isOutputPreviewMode, draftStartPoint != nil, let placementPoint else { return }
+    commandExecutor.hoverPoint(placementPoint, modifiers: placementModifiers(modifiers))
   }
 
   override func mouseEntered(with event: NSEvent) {
@@ -859,21 +841,36 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     commandExecutor.clearHoverConstraint()
     commandExecutor.updateCursorPoint(nil, nil)
     interactionController.clearHover()
+    interactionController.clearSnap()
     updateCursor()
     invalidateDrawing()
   }
 
-  private func updateCursorPoint(for point: CGPoint, in pageRect: CGRect) {
+  private func placementModifiers(_ modifiers: CanvasPlacementModifiers) -> CanvasPlacementModifiers
+  {
+    var placement = modifiers
+    let snap = interactionController.snapshot
+    placement.keepsGeometricSnapPosition = snap.snapIndicatorPoint != nil && snap.snapKind != .point
+    return placement
+  }
+
+  @discardableResult
+  private func updateCursorPoint(
+    for point: CGPoint, in pageRect: CGRect,
+    modifiers: CanvasPlacementModifiers = CanvasPlacementModifiers()
+  ) -> ModelPoint? {
     guard canvasBoundsRect(in: pageRect).contains(point) else {
       interactionController.clearSnap()
       commandExecutor.updateCursorPoint(nil, nil)
       interactionController.clearHover()
       invalidateDrawing()
-      return
+      return nil
     }
 
-    commandExecutor.updateCursorPoint(snappedModelPoint(for: point, in: pageRect), point)
+    let placementPoint = placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
+    commandExecutor.updateCursorPoint(placementPoint, point)
     invalidateDrawing()
+    return placementPoint
   }
 
   private func updateHoveredConstraintTarget(for point: CGPoint, in pageRect: CGRect) {

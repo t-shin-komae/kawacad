@@ -50,6 +50,7 @@ struct CanvasInteractionSnapshot {
   let constraintHoverPoint: CGPoint?
   let interactionState: CanvasInteractionState
   let snapIndicatorPoint: ModelPoint?
+  let snapKind: CanvasSnapKind
   let snapSuppressionPoint: ModelPoint?
   let contextMenuModelPoint: ModelPoint?
   let contextMenuFreeTextID: String?
@@ -195,6 +196,7 @@ struct CanvasInteractionController {
   private var constraintHoverPoint: CGPoint?
   private var interactionState = CanvasInteractionState()
   private var snapIndicatorPoint: ModelPoint?
+  private var snapKind: CanvasSnapKind = .point
   private var snapSuppressionPoint: ModelPoint?
   private var contextMenuModelPoint: ModelPoint?
   private var contextMenuFreeTextID: String?
@@ -208,6 +210,7 @@ struct CanvasInteractionController {
       constraintHoverPoint: constraintHoverPoint,
       interactionState: interactionState,
       snapIndicatorPoint: snapIndicatorPoint,
+      snapKind: snapKind,
       snapSuppressionPoint: snapSuppressionPoint,
       contextMenuModelPoint: contextMenuModelPoint,
       contextMenuFreeTextID: contextMenuFreeTextID,
@@ -227,8 +230,11 @@ struct CanvasInteractionController {
     constraintHoverPoint = nil
   }
 
-  mutating func updateSnap(indicator: ModelPoint?, suppression: ModelPoint?) {
+  mutating func updateSnap(
+    indicator: ModelPoint?, kind: CanvasSnapKind = .point, suppression: ModelPoint?
+  ) {
     snapIndicatorPoint = indicator
+    snapKind = kind
     snapSuppressionPoint = suppression
   }
 
@@ -621,8 +627,7 @@ struct CanvasInteractionController {
     measurementDragState = nil
     dimensionConstraintDragState = nil
     freeTextDragState = nil
-    snapIndicatorPoint = nil
-    snapSuppressionPoint = nil
+    clearSnap()
     hoveredConstraintTarget = nil
     constraintHoverPoint = nil
     contextMenuModelPoint = nil

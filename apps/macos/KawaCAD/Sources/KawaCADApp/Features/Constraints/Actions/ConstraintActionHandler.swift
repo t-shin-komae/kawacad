@@ -477,6 +477,19 @@ extension ConstraintActionHandler {
         )
       }
 
+    case .concentric:
+      guard entity.kind == .circle || entity.kind == .arc else { return }
+      collectConstraintTarget(entity.entitySelectionTarget, requiredCount: 2) { targets in
+        let centerTargets = targets.compactMap { target in
+          entities.first(where: { $0.id == target.entityID })?.defaultPointSelectionTarget
+        }
+        guard centerTargets.count == 2 else { return }
+        applyConstraintUsingCoreNormalization(
+          kind: CanvasTool.concentric.constraintKind,
+          targets: centerTargets.map(\.constraintJSON)
+        )
+      }
+
     case .coincident:
       guard
         let pointTarget = ConstraintTargetPreflight.pointTarget(

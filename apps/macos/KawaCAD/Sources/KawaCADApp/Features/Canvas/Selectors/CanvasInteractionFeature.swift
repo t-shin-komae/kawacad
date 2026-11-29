@@ -11,7 +11,7 @@ enum CanvasInteractionFeature {
     linePointSnapToleranceMM: Double,
     gridSpacingMM: Double
   ) -> ModelPoint {
-    guard !modifiers.suppressesSnap else {
+    guard !modifiers.suppressesSnap, !modifiers.keepsGeometricSnapPosition else {
       return point
     }
     if pointSnapEnabled,
@@ -84,6 +84,9 @@ enum CanvasInteractionFeature {
     linePointSnapToleranceMM: Double,
     gridSpacingMM: Double
   ) -> LinePlacementEnd {
+    if modifiers.keepsGeometricSnapPosition {
+      return LinePlacementEnd(point: point, target: nil, orientation: nil)
+    }
     if !modifiers.suppressesSnap,
       pointSnapEnabled,
       let nearest = nearestLinePointTarget(
@@ -317,6 +320,8 @@ enum CanvasInteractionFeature {
       return AppStrings.tr("status.constraint_select_point_on_line_initial")
     case .coincident:
       return AppStrings.tr("status.constraint_select_coincident_initial")
+    case .concentric:
+      return tool.idleMessage
     case .horizontal, .vertical:
       return AppStrings.tr("status.constraint_select_point_or_line_initial", tool.displayName)
     case .parallel, .perpendicular, .equalLength, .angle, .lineLineDistance:

@@ -28,7 +28,8 @@ struct ToolPalette: View {
       id: "constraint",
       title: AppStrings.tr("tool.group.constraint"),
       tools: [
-        .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent, .equalLength,
+        .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
+        .equalLength,
         .angle, .symmetric, .pointOnLine, .fixed,
       ]
     ),
