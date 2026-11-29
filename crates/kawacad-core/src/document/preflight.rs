@@ -37,6 +37,11 @@ impl ProjectDocument {
             ConstraintKind::Angle => self.preflight_angle_constraint(targets),
             ConstraintKind::Tangent => self.preflight_tangent_constraint(targets),
             ConstraintKind::PointOnLine => self.preflight_point_on_line_constraint(targets),
+            ConstraintKind::Midpoint => {
+                let result = self.preflight_result(kind, targets, None);
+                midpoint_constraint_targets(&self.entities, &result.normalized_targets)?;
+                Ok(result)
+            }
             _ => Ok(self.preflight_result(kind, targets, None)),
         }
     }
@@ -289,6 +294,7 @@ impl ProjectDocument {
                 | ConstraintKind::HorizontalDistance
                 | ConstraintKind::VerticalDistance
                 | ConstraintKind::PointOnLine
+                | ConstraintKind::Midpoint
                 | ConstraintKind::Coincident
                 | ConstraintKind::Fixed
                 | ConstraintKind::Symmetric
@@ -316,7 +322,9 @@ impl ProjectDocument {
             .collect::<Vec<_>>();
         if matches!(
             kind,
-            ConstraintKind::PointLineDistance | ConstraintKind::PointOnLine
+            ConstraintKind::PointLineDistance
+                | ConstraintKind::PointOnLine
+                | ConstraintKind::Midpoint
         ) && normalized.len() == 2
             && preflight_point_for_target(&self.entities, &normalized[1]).is_ok()
             && line_for_entity_target(&self.entities, &normalized[0]).is_ok()

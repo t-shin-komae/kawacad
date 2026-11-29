@@ -125,10 +125,12 @@ extension CanvasDrawing {
         marker.lineWidth = 2
         marker.stroke()
       }
-    case .select, .point, .roundHole, .stitchStartPoint, .freeText, .offset, .fillet, .coincident,
+    case .select, .point, .roundHole, .stitchStartPoint, .freeText, .mirrorCopy, .trimLine,
+      .extendLine, .offset, .fillet,
+      .coincident,
       .concentric,
       .horizontal, .vertical, .parallel, .perpendicular, .tangent,
-      .symmetric, .pointOnLine, .equalLength, .angle, .distance, .horizontalDistance,
+      .symmetric, .pointOnLine, .midpoint, .equalLength, .angle, .distance, .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength, .diameter, .radius, .fixed,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -678,6 +680,37 @@ extension CanvasDrawing {
       drawConstraintTarget(hoveredConstraintTarget, selected: false, in: pageRect)
     }
 
+    if selectedTool == .mirrorCopy,
+      let axisID = interactionSnapshot().hoveredConstraintTarget?.entityID,
+      let axis = visibleEntities.first(where: { $0.id == axisID })
+    {
+      NSGraphicsContext.saveGraphicsState()
+      NSGraphicsContext.current?.cgContext.setAlpha(0.48)
+      for entity in visibleEntities where selectedEntityIDs.contains(entity.id) {
+        if let copy = entity.mirroredCopy(across: axis, id: "mirror-preview:\(entity.id)") {
+          drawEntity(copy, in: pageRect)
+        }
+      }
+      NSGraphicsContext.restoreGraphicsState()
+    }
+
+    if selectedTool == .trimLine || selectedTool == .extendLine,
+      let boundaryID = pendingConstraintTargets.first?.entityID,
+      let boundary = visibleEntities.first(where: { $0.id == boundaryID }),
+      let target = interactionSnapshot().hoveredConstraintTarget,
+      let entity = visibleEntities.first(where: { $0.id == target.entityID }),
+      let click = target.point,
+      let edit = entity.editedLine(to: boundary, at: click, extending: selectedTool == .extendLine),
+      case .line(let start, let end, _) = edit.geometry
+    {
+      let path = NSBezierPath()
+      path.move(to: canvasPoint(for: start, in: pageRect))
+      path.line(to: canvasPoint(for: end, in: pageRect))
+      path.lineWidth = 2
+      CanvasVisualHierarchy.targetHoveredStroke.setStroke()
+      path.stroke()
+    }
+
     if let constraintHoverPoint = interactionSnapshot().constraintHoverPoint {
       drawConstraintGuidanceBadge(near: constraintHoverPoint)
     }
@@ -848,6 +881,20 @@ extension CanvasDrawing {
       return pendingConstraintTargets.isEmpty
         ? AppStrings.tr("canvas.constraint_hint.point")
         : AppStrings.tr("canvas.constraint_hint.next_point")
+    case .mirrorCopy:
+      return AppStrings.tr("canvas.constraint_hint.next_axis")
+    case .trimLine, .extendLine:
+      if pendingConstraintTargets.isEmpty { return AppStrings.tr("tool.idle.line_edit") }
+      return AppStrings.tr(
+        selectedTool == .trimLine ? "status.trim_line_select_side" : "status.extend_line_select_end"
+      )
+    case .midpoint:
+      guard let pending = pendingConstraintTargets.first else {
+        return AppStrings.tr("canvas.constraint_hint.point_or_line")
+      }
+      return pending.isPointTarget
+        ? AppStrings.tr("canvas.constraint_hint.line")
+        : AppStrings.tr("canvas.constraint_hint.point")
     case .concentric:
       return pendingConstraintTargets.isEmpty
         ? AppStrings.tr("canvas.constraint_hint.circle_or_arc")

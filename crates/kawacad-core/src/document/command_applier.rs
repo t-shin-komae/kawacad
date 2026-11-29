@@ -1639,7 +1639,7 @@ fn stitch_start_target_entity(
         .cloned()
         .ok_or(CommandError::InvalidValue {
             field: "stitch start point resolvedIndex",
-            reason: "must reference an existing resolved line, center line, or arc",
+            reason: "must reference an existing resolved line, center line, circle, or arc",
         })?;
     ensure_stitch_target_entity(&entity)?;
     Ok(entity)
@@ -1648,13 +1648,16 @@ fn stitch_start_target_entity(
 pub(in crate::document) fn ensure_stitch_target_entity(entity: &Entity) -> CommandResult {
     if matches!(
         entity.kind,
-        EntityKind::LineSegment(_) | EntityKind::CenterLine(_) | EntityKind::Arc(_)
+        EntityKind::LineSegment(_)
+            | EntityKind::CenterLine(_)
+            | EntityKind::Circle(_)
+            | EntityKind::Arc(_)
     ) {
         return Ok(());
     }
     Err(CommandError::InvalidValue {
         field: "stitch start point target",
-        reason: "must reference a line, center line, or arc",
+        reason: "must reference a line, center line, circle, or arc",
     })
 }
 
@@ -1671,9 +1674,16 @@ fn point_on_stitch_target(entity: Entity, ratio: f64) -> CommandResult<Point2> {
                 arc.center.y_mm + arc.radius_mm * angle.sin(),
             ))
         }
-        EntityKind::Point(_) | EntityKind::Circle(_) => Err(CommandError::InvalidValue {
+        EntityKind::Circle(circle) => {
+            let angle = ratio.rem_euclid(1.0) * std::f64::consts::TAU;
+            Ok(Point2::new(
+                circle.center.x_mm + circle.radius_mm * angle.cos(),
+                circle.center.y_mm + circle.radius_mm * angle.sin(),
+            ))
+        }
+        EntityKind::Point(_) => Err(CommandError::InvalidValue {
             field: "stitch start point target",
-            reason: "must reference a line, center line, or arc",
+            reason: "must reference a line, center line, circle, or arc",
         }),
     }
 }

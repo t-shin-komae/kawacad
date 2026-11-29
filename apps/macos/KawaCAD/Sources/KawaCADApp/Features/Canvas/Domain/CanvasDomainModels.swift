@@ -23,6 +23,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case centerLine
   case horizontalCenterLine
   case verticalCenterLine
+  case mirrorCopy
+  case trimLine
+  case extendLine
   case offset
   case fillet
   case coincident
@@ -36,6 +39,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case angle
   case symmetric
   case pointOnLine
+  case midpoint
   case distance
   case horizontalDistance
   case verticalDistance
@@ -67,6 +71,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .centerLine: return .system("line.diagonal.arrow")
     case .horizontalCenterLine: return .centerLine(.horizontal)
     case .verticalCenterLine: return .centerLine(.vertical)
+    case .mirrorCopy: return .system("arrow.left.and.right.righttriangle.left.righttriangle.right")
+    case .trimLine: return .system("scissors")
+    case .extendLine: return .system("arrow.right.to.line")
     case .offset: return .system("arrow.up.and.line.horizontal.and.arrow.down")
     case .fillet: return .fillet
     case .coincident: return .system("scope")
@@ -79,6 +86,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .equalLength: return .system("ruler")
     case .angle: return .angle
     case .symmetric: return .symmetric
+    case .midpoint: return .system("triangle")
     case .pointOnLine: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .distance: return .dimension(.distance)
     case .horizontalDistance: return .horizontalDistance
@@ -114,6 +122,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .centerLine: return AppStrings.tr("tool.center_line")
     case .horizontalCenterLine: return AppStrings.tr("tool.horizontal_center_line")
     case .verticalCenterLine: return AppStrings.tr("tool.vertical_center_line")
+    case .mirrorCopy: return AppStrings.tr("tool.mirror_copy")
+    case .trimLine: return AppStrings.tr("tool.trim_line")
+    case .extendLine: return AppStrings.tr("tool.extend_line")
     case .offset: return AppStrings.tr("tool.offset")
     case .fillet: return AppStrings.tr("tool.fillet")
     case .coincident: return AppStrings.tr("tool.coincident")
@@ -127,6 +138,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return AppStrings.tr("tool.angle")
     case .symmetric: return AppStrings.tr("tool.symmetric")
     case .pointOnLine: return AppStrings.tr("tool.point_on_line")
+    case .midpoint: return AppStrings.tr("tool.midpoint")
     case .distance: return AppStrings.tr("tool.distance")
     case .horizontalDistance: return AppStrings.tr("tool.horizontal_distance")
     case .verticalDistance: return AppStrings.tr("tool.vertical_distance")
@@ -148,7 +160,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
       .freeText,
-      .centerLine, .horizontalCenterLine, .verticalCenterLine, .offset, .fillet:
+      .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine, .extendLine,
+      .offset, .fillet:
       return AppStrings.tr("tool.group.drawing")
     case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
       .diameter, .radius:
@@ -156,7 +169,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
       .equalLength,
       .angle, .symmetric,
-      .pointOnLine, .fixed:
+      .pointOnLine, .midpoint, .fixed:
       return AppStrings.tr("tool.group.constraint")
     case .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -170,10 +183,13 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .offset, .fillet,
       .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
       return true
-    case .point, .centerLine, .horizontalCenterLine, .verticalCenterLine, .coincident, .concentric,
+    case .point, .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine,
+      .extendLine, .coincident,
+      .concentric,
       .horizontal,
       .vertical,
       .parallel, .perpendicular, .tangent, .equalLength, .angle, .symmetric, .pointOnLine,
+      .midpoint,
       .lineLineDistance,
       .fixed, .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius,
       .measureDiameter,
@@ -212,6 +228,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .centerLine: return AppStrings.tr("tool.idle.center_line")
     case .horizontalCenterLine: return AppStrings.tr("tool.idle.horizontal_center_line")
     case .verticalCenterLine: return AppStrings.tr("tool.idle.vertical_center_line")
+    case .mirrorCopy: return AppStrings.tr("tool.idle.mirror_copy")
+    case .trimLine, .extendLine: return AppStrings.tr("tool.idle.line_edit")
     case .offset: return AppStrings.tr("tool.idle.offset")
     case .fillet: return AppStrings.tr("tool.idle.fillet")
     case .coincident: return AppStrings.tr("tool.idle.coincident")
@@ -225,6 +243,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return AppStrings.tr("tool.idle.angle")
     case .symmetric: return AppStrings.tr("tool.idle.symmetric")
     case .pointOnLine: return AppStrings.tr("tool.idle.point_on_line")
+    case .midpoint: return AppStrings.tr("tool.idle.midpoint")
     case .distance: return AppStrings.tr("tool.idle.distance")
     case .horizontalDistance: return AppStrings.tr("tool.idle.horizontal_distance")
     case .verticalDistance: return AppStrings.tr("tool.idle.vertical_distance")
@@ -257,10 +276,11 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isConstraintTool: Bool {
     switch self {
-    case .offset, .fillet, .coincident, .concentric, .horizontal, .vertical, .parallel,
+    case .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .coincident, .concentric,
+      .horizontal, .vertical, .parallel,
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
-      .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
+      .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed:
       return true
     case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
@@ -304,6 +324,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return "angle"
     case .symmetric: return "symmetric"
     case .pointOnLine: return "pointOnLine"
+    case .midpoint: return "midpoint"
     case .distance: return "distance"
     case .horizontalDistance: return "horizontalDistance"
     case .verticalDistance: return "verticalDistance"
@@ -320,7 +341,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .measureArcSweepAngle: return "arcSweepAngle"
     case .offset: return "offsetCurve"
     case .fillet: return "fillet"
-    case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
+    case .mirrorCopy, .trimLine, .extendLine, .select, .point, .line, .rectangle, .circle,
+      .roundHole, .stitchStartPoint, .arc,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine:
       return rawValue

@@ -1204,6 +1204,18 @@ fn project_to_entity(point: Point2, entity: &Entity) -> Option<(f64, f64)> {
             let projected = Point2::new(line.start.x_mm + dx * ratio, line.start.y_mm + dy * ratio);
             Some((ratio, distance(point, projected)))
         }
+        EntityKind::Circle(circle) => {
+            let dx = point.x_mm - circle.center.x_mm;
+            let dy = point.y_mm - circle.center.y_mm;
+            let distance_from_center = dx.hypot(dy);
+            if distance_from_center <= GEOMETRY_EPSILON_MM {
+                return None;
+            }
+            let turn = std::f64::consts::TAU;
+            let angle = dy.atan2(dx).rem_euclid(turn);
+            let ratio = (angle / turn).rem_euclid(1.0);
+            Some((ratio, (distance_from_center - circle.radius_mm).abs()))
+        }
         EntityKind::Arc(arc) => {
             if arc.radius_mm <= GEOMETRY_EPSILON_MM || arc.sweep_angle_rad.abs() <= f64::EPSILON {
                 return None;

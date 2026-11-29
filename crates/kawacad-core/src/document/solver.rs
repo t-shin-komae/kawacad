@@ -168,14 +168,19 @@ impl ConstraintSolver {
     ) -> CommandResult<Vec<Entity>> {
         let mut state = SolverState::new(base_entities, constraints);
         let propagation_graph = PropagationGraph::new(constraints);
+        let has_midpoint_constraints = constraints
+            .iter()
+            .any(|constraint| constraint.kind == ConstraintKind::Midpoint);
 
         loop {
             let _iteration = state.begin_iteration()?;
             let mut solved_entities =
                 solve_constraint_system(parameters, state.entities(), constraints)?;
-            let satisfaction =
-                SatisfactionCheck::evaluate(document, parameters, &solved_entities, constraints);
-            if satisfaction.has_non_coincident_conflicts() {
+            // Midpoint constraints can move endpoints before connected shapes are propagated.
+            if !has_midpoint_constraints
+                && SatisfactionCheck::evaluate(document, parameters, &solved_entities, constraints)
+                    .has_non_coincident_conflicts()
+            {
                 return Ok(solved_entities);
             }
 

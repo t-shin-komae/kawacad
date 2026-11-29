@@ -22,7 +22,7 @@ struct ToolPalette: View {
     ToolGroup(
       id: "derived",
       title: AppStrings.tr("sidebar.group.derived"),
-      tools: [.offset, .fillet]
+      tools: [.offset, .fillet, .mirrorCopy, .trimLine, .extendLine]
     ),
     ToolGroup(
       id: "constraint",
@@ -30,7 +30,7 @@ struct ToolPalette: View {
       tools: [
         .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
         .equalLength,
-        .angle, .symmetric, .pointOnLine, .fixed,
+        .angle, .symmetric, .pointOnLine, .midpoint, .fixed,
       ]
     ),
     ToolGroup(

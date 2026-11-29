@@ -1005,13 +1005,26 @@ fn stitch_placement_filters_unstyled_derived_targets_by_resolved_shape() {
     assert_eq!(stitch.resolved_index, Some(0));
     assert_approx_eq(stitch.position_ratio, 0.4);
 
-    let before = document.stitch_start_points().to_vec();
-    assert!(document
+    document
         .apply_command(DocumentCommand::PlaceStitchStartPoint {
             id: "stitch:derived-circle".into(),
             position: point(215.0, 0.0),
             candidate_target_ids: vec!["derived:circle-offset".into()],
             max_distance_mm: 2.0,
+        })
+        .unwrap();
+    let stitch = &document.stitch_start_points()[1];
+    assert_eq!(stitch.target_id, "derived:circle-offset");
+    assert_eq!(stitch.resolved_index, Some(0));
+    assert_approx_eq(stitch.position_ratio, 0.0);
+
+    let before = document.stitch_start_points().to_vec();
+    assert!(document
+        .apply_command(DocumentCommand::PlaceStitchStartPoint {
+            id: "stitch:center".into(),
+            position: point(200.0, 0.0),
+            candidate_target_ids: vec!["derived:circle-offset".into()],
+            max_distance_mm: 25.0,
         })
         .is_err());
     assert_eq!(document.stitch_start_points(), before.as_slice());

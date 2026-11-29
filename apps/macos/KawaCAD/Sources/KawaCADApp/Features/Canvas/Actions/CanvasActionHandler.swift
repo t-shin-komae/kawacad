@@ -27,6 +27,13 @@ extension CanvasActionHandler {
   }
 
   func cancelCurrentInteraction() {
+    let tool = canvasPresentation.selectedTool
+    if tool == .mirrorCopy
+      || ((tool == .trimLine || tool == .extendLine) && pendingConstraintTargets.isEmpty)
+    {
+      activateTool(.select)
+      return
+    }
     if canvasPresentation.rectangleDimensionEntryDraft != nil {
       cancelRectangleDimensionEntry()
       return
@@ -283,6 +290,12 @@ extension CanvasActionHandler {
     guard tool != canvasPresentation.selectedTool else {
       return
     }
+    if tool == .mirrorCopy,
+      selectedEntities.isEmpty || !selectedEntities.allSatisfy(\.supportsMirrorCopy)
+    {
+      statusMessage = AppStrings.tr("status.mirror_copy_select_sources")
+      return
+    }
     clearPlacementDraft()
     canvasPresentation.setPendingConstraintTargets([])
     canvasPresentation.setPendingConstraintValueDraft(nil)
@@ -405,6 +418,16 @@ extension CanvasActionHandler {
   }
 
   func selectTarget(_ target: CanvasSelectionTarget?) {
+    if canvasPresentation.selectedTool == .mirrorCopy {
+      applyMirrorCopy(using: target)
+      return
+    }
+    if canvasPresentation.selectedTool == .trimLine
+      || canvasPresentation.selectedTool == .extendLine
+    {
+      applyLineEdit(using: target, extending: canvasPresentation.selectedTool == .extendLine)
+      return
+    }
     if canvasPresentation.selectedTool.isConstraintTool
       || canvasPresentation.selectedTool.isMeasurementTool
     {
@@ -412,6 +435,71 @@ extension CanvasActionHandler {
       return
     }
     selectEntity(target?.entityID)
+  }
+
+  private func applyLineEdit(using target: CanvasSelectionTarget?, extending: Bool) {
+    guard let target, CanvasTargetKind.line.matches(target),
+      let line = entities.first(where: { $0.id == target.entityID && $0.derivedElementID == nil })
+    else { return }
+    guard let boundaryID = pendingConstraintTargets.first?.entityID,
+      let boundary = entities.first(where: { $0.id == boundaryID })
+    else {
+      canvasPresentation.setPendingConstraintTargets([line.entitySelectionTarget])
+      statusMessage = AppStrings.tr(
+        extending ? "status.extend_line_select_end" : "status.trim_line_select_side")
+      return
+    }
+    guard let click = target.point,
+      let edited = line.editedLine(to: boundary, at: click, extending: extending),
+      let request = commandFactory.makeUpdateEntityCommand(edited)
+    else {
+      statusMessage = AppStrings.tr("status.line_edit_no_intersection")
+      return
+    }
+
+    let derivedIDs = Set(derivedElements.map(\.id))
+    let result = cadSession.previewCommand(request.payload, viewMode: canvasPresentation.viewMode)
+    cadSession.clearCanvasPreview()
+    switch result {
+    case .failure(let error):
+      statusMessage = error.localizedDescription
+      return
+    case .success(let state):
+      guard derivedIDs == Set(state.derivedElements.map(\.id)),
+        state.entities.first(where: { $0.id == line.id })?.geometry == edited.geometry,
+        state.entities.first(where: { $0.id == boundary.id })?.geometry == boundary.geometry
+      else {
+        statusMessage = AppStrings.tr("status.line_edit_conflict")
+        return
+      }
+    }
+    guard executeDocumentCommand(request) else { return }
+    canvasPresentation.setPendingConstraintTargets([])
+    statusMessage = AppStrings.tr("command.line_edit")
+  }
+
+  private func applyMirrorCopy(using target: CanvasSelectionTarget?) {
+    guard let target,
+      let axis = entities.first(where: { $0.id == target.entityID }),
+      !selectedEntities.isEmpty
+    else { return }
+    let originals = selectedEntities
+    let copies = originals.compactMap { entity in
+      entity.mirroredCopy(across: axis, id: "entity:\(UUID().uuidString)")
+    }
+    guard copies.count == originals.count else { return }
+    let message = AppStrings.tr("command.mirror_copy")
+    let commands = copies.compactMap {
+      commandFactory.makeAddEntityCommand($0, successMessage: message)
+    }
+    guard commands.count == copies.count,
+      let request = commandFactory.makeCompoundCommand(commands, successMessage: message),
+      executeDocumentCommand(request)
+    else { return }
+    activateTool(.select)
+    canvasPresentation.setEntityIDs(Set(copies.map(\.id)))
+    canvasPresentation.setPrimaryEntityID(copies.first?.id)
+    statusMessage = message
   }
 
   func selectStitchStartPoint(_ stitchStartPointID: String?) {
@@ -538,10 +626,11 @@ extension CanvasActionHandler {
         applyEntityCommand(for: canvasPresentation.selectedTool, start: start, end: point)
       }
 
-    case .offset, .fillet, .coincident, .concentric, .horizontal, .vertical, .parallel,
+    case .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .coincident, .concentric,
+      .horizontal, .vertical, .parallel,
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
-      .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
+      .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
