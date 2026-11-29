@@ -138,7 +138,7 @@ struct EditorLiveTests {
     let offset = ProjectDerivedElement(
       id: "derived:review", layerID: nil, sourceEntityIDs: sources,
       distanceMM: 8, distanceParameterID: nil, direction: .inward)
-    let command = try #require(DocumentCommandFactory().makeAddDerivedElementCommand(offset))
+    let command = DocumentCommandFactory().makeAddDerivedElementCommand(offset)
     #expect(editor.actions.document.executeDocumentCommand(command))
 
     let original = ModelPoint(xMM: 8, yMM: -3)

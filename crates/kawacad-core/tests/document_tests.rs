@@ -49,7 +49,7 @@ fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
         )))
         .unwrap();
     let sources: Vec<_> = sides.iter().map(|(id, _, _)| (*id).to_owned()).collect();
-    let make_offset = |source_entity_ids, distance| {
+    let make_offset = |source_entity_ids, distance, direction| {
         DerivedElement::offset_curve(
             "derived:offset",
             None,
@@ -57,7 +57,7 @@ fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
                 source_entity_ids,
                 source_resolved_entity_ids: vec![],
                 distance: ConstraintValue::FixedMm(distance),
-                direction: OffsetDirection::Inward,
+                direction,
             },
         )
     };
@@ -65,6 +65,7 @@ fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
         .apply_command(DocumentCommand::AddDerivedElement(make_offset(
             sources.clone(),
             3.0,
+            OffsetDirection::Inward,
         )))
         .unwrap();
     let edge = ConstraintTarget::OffsetLine {
@@ -80,6 +81,24 @@ fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
             ],
         )
         .is_err());
+    let mut fixed_point = document.clone();
+    fixed_point
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:fixed",
+            ConstraintKind::Fixed,
+            vec![entity_target("entity:point")],
+            None,
+        )))
+        .unwrap();
+    assert!(fixed_point
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:offset",
+            ConstraintKind::PointOnLine,
+            vec![entity_target("entity:point"), edge.clone()],
+            None,
+        )))
+        .is_err());
+
     let prepared = document
         .preflight_constraint(
             ConstraintKind::PointOnLine,
@@ -106,8 +125,18 @@ fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
         .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
             sources.into_iter().rev().collect(),
             5.0,
+            OffsetDirection::Inward,
         )))
         .unwrap();
+    assert_eq!(position(&document), (10.0, 5.0));
+
+    assert!(document
+        .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
+            vec!["entity:top".to_owned()],
+            5.0,
+            OffsetDirection::Left,
+        )))
+        .is_err());
     assert_eq!(position(&document), (10.0, 5.0));
 
     document
