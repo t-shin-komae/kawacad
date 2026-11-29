@@ -630,7 +630,8 @@ extension CanvasActionHandler {
           canvasPresentation.setDraftArcSweepAngle(placement.sweepAngleRad)
         }
       } else {
-        canvasPresentation.setDraftCurrentPoint(arcPlacementStartPoint(center: start, to: point))
+        canvasPresentation.setDraftCurrentPoint(
+          arcPlacementStartPoint(center: start, to: point, modifiers: modifiers))
         canvasPresentation.setDraftArcSweepAngle(nil)
       }
     } else {

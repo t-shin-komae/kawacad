@@ -128,6 +128,16 @@ struct EditorInteractionTests {
       to: intersectionOnCanvas, modifiers: CanvasPlacementModifiers(suppressesSnap: true),
       timestamp: nil)
     #expect(draftView.interactionSnapshot().snapIndicatorPoint == nil)
+
+    editor.actions.canvas.activateTool(.arc)
+    editor.canvasPresentation.setDraftStartPoint(ModelPoint(xMM: -10, yMM: -11))
+    let arcView = makeCanvas(editor)
+    arcView.pointerMoved(
+      to: midpointOnCanvas, modifiers: CanvasPlacementModifiers(), timestamp: nil)
+    #expect(arcView.interactionSnapshot().snapKind == .midpoint)
+    #expect(editor.canvasPresentation.draftCurrentPoint == midpoint)
+    arcView.mouseDown(with: midpointClick)
+    #expect(editor.canvasPresentation.draftArcStartPoint == midpoint)
   }
 
   @Test("キャンバスを離れるとポインタ座標を消す")
