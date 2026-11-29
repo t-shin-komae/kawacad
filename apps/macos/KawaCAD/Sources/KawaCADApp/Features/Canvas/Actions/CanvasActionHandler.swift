@@ -598,6 +598,24 @@ extension CanvasActionHandler {
         sweepReferenceRad: placement.sweepAngleRad
       )
 
+    case .regularPentagon, .regularHexagon, .regularOctagon:
+      let vertex = drawingPlacementPoint(point, modifiers: modifiers)
+      guard let center = canvasPresentation.draftStartPoint else {
+        canvasPresentation.setDraftStartPoint(vertex)
+        canvasPresentation.setDraftCurrentPoint(vertex)
+        statusMessage = canvasPresentation.selectedTool.placementContinuationMessage
+        return
+      }
+      guard CanvasInteractionFeature.distance(center, vertex) > 0.0001 else {
+        statusMessage = AppStrings.tr("status.regular_polygon_requires_radius")
+        return
+      }
+      if applyRegularPolygonEntityCommand(
+        center: center, vertex: vertex, tool: canvasPresentation.selectedTool)
+      {
+        clearPlacementDraft()
+      }
+
     case .line, .rectangle, .circle, .centerLine, .horizontalCenterLine, .verticalCenterLine:
       guard let start = canvasPresentation.draftStartPoint else {
         let placementPoint =
@@ -730,7 +748,9 @@ extension CanvasActionHandler {
     } else if canvasPresentation.selectedTool == .line {
       canvasPresentation.setDraftCurrentPoint(
         linePlacementEndPoint(from: start, to: point, modifiers: modifiers).point)
-    } else if canvasPresentation.selectedTool == .rectangle {
+    } else if canvasPresentation.selectedTool == .rectangle
+      || canvasPresentation.selectedTool.regularPolygonSideCount != nil
+    {
       canvasPresentation.setDraftCurrentPoint(drawingPlacementPoint(point, modifiers: modifiers))
     } else if canvasPresentation.selectedTool == .arc {
       if let arcStartPoint = canvasPresentation.draftArcStartPoint {

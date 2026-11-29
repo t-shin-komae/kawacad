@@ -29,6 +29,113 @@ use kawacad_core::stitch_start_points::StitchStartPoint;
 use support::*;
 
 #[test]
+fn regular_polygons_keep_their_shape_through_resize_move_and_reload() {
+    for count in [5, 6, 8] {
+        let mut document = ProjectDocument::new("Regular polygon");
+        let ids: Vec<_> = (0..count).map(|i| format!("entity:side-{i}")).collect();
+        let vertices: Vec<_> = (0..count)
+            .map(|i| {
+                let angle = i as f64 * std::f64::consts::TAU / count as f64;
+                point(20.0 * angle.cos(), 20.0 * angle.sin())
+            })
+            .collect();
+        let mut commands: Vec<_> = (0..count)
+            .map(|i| {
+                DocumentCommand::AddEntity(line_entity(
+                    &ids[i],
+                    vertices[i],
+                    vertices[(i + 1) % count],
+                ))
+            })
+            .collect();
+        commands.push(DocumentCommand::AddConstraint(constraint(
+            "constraint:polygon",
+            ConstraintKind::RegularPolygon,
+            ids.iter().map(|id| entity_target(id)).collect(),
+            None,
+        )));
+        document
+            .apply_command(DocumentCommand::Compound(commands))
+            .unwrap();
+        let sides = |doc: &ProjectDocument| -> Vec<_> {
+            ids.iter()
+                .map(|id| match doc.entity(id).unwrap().kind {
+                    EntityKind::LineSegment(side) => side,
+                    _ => panic!("expected a line segment"),
+                })
+                .collect()
+        };
+        let assert_outline = |doc: &ProjectDocument, center_x: f64, center_y: f64| {
+            let sides = sides(doc);
+            for (i, side) in sides.iter().enumerate() {
+                assert_approx_eq(side.length_mm(), sides[0].length_mm());
+                assert_approx_eq(side.end.x_mm, sides[(i + 1) % count].start.x_mm);
+                assert_approx_eq(side.end.y_mm, sides[(i + 1) % count].start.y_mm);
+                let theta = i as f64 * std::f64::consts::TAU / count as f64;
+                let first = sides[0].start;
+                assert_approx_eq(
+                    side.start.x_mm,
+                    center_x + (first.x_mm - center_x) * theta.cos()
+                        - (first.y_mm - center_y) * theta.sin(),
+                );
+                assert_approx_eq(
+                    side.start.y_mm,
+                    center_y
+                        + (first.x_mm - center_x) * theta.sin()
+                        + (first.y_mm - center_y) * theta.cos(),
+                );
+            }
+        };
+        document
+            .apply_command(DocumentCommand::MoveControlPoint {
+                target: point_target(&ids[0], ControlPointKind::Start),
+                position: point(7.0, 18.0),
+                allow_projection: false,
+            })
+            .unwrap();
+        assert_outline(&document, 0.0, 0.0);
+        assert_approx_eq(sides(&document)[0].start.x_mm, 7.0);
+        assert_approx_eq(sides(&document)[0].start.y_mm, 18.0);
+
+        let json = document.to_json_pretty_string().unwrap();
+        let mut document = ProjectDocument::from_json_str(&json).unwrap();
+        document
+            .apply_command(DocumentCommand::AddConstraint(constraint(
+                "constraint:dimension",
+                ConstraintKind::SegmentLength,
+                vec![entity_target(&ids[2])],
+                Some(ConstraintValue::FixedMm(30.0)),
+            )))
+            .unwrap();
+        assert_outline(&document, 0.0, 0.0);
+        assert_approx_eq(sides(&document)[0].length_mm(), 30.0);
+
+        document
+            .apply_command(DocumentCommand::MoveEntities {
+                entity_ids: ids.clone(),
+                delta: point(12.0, -9.0),
+                allow_single_line_stretch: false,
+            })
+            .unwrap();
+        assert_outline(&document, 12.0, -9.0);
+        document.undo().unwrap();
+        assert_outline(&document, 0.0, 0.0);
+        document.redo().unwrap();
+        assert_outline(&document, 12.0, -9.0);
+
+        assert!(document
+            .apply_command(DocumentCommand::AddConstraint(constraint(
+                "constraint:incompatible-length",
+                ConstraintKind::SegmentLength,
+                vec![entity_target(&ids[1])],
+                Some(ConstraintValue::FixedMm(37.0)),
+            )))
+            .is_err());
+        assert_approx_eq(sides(&document)[0].length_mm(), 30.0);
+    }
+}
+
+#[test]
 fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
     let mut document = ProjectDocument::new("Point on offset edge");
     let sides = [
@@ -4041,6 +4148,7 @@ fn kawa_schema_constraint_kinds_match_public_constraint_kind_json() {
         ConstraintKind::Diameter,
         ConstraintKind::Radius,
         ConstraintKind::EqualSegmentLength,
+        ConstraintKind::RegularPolygon,
     ]
     .into_iter()
     .map(|kind| serde_json::to_value(kind).expect("constraint kind should serialize"))

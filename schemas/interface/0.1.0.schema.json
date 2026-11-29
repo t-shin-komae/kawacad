@@ -985,7 +985,8 @@
                 "fixed",
                 "diameter",
                 "radius",
-                "equalSegmentLength"
+                "equalSegmentLength",
+                "regularPolygon"
               ]
             },
             "targets": {
@@ -1032,7 +1033,8 @@
             "fixed",
             "diameter",
             "radius",
-            "equalSegmentLength"
+            "equalSegmentLength",
+            "regularPolygon"
           ]
         },
         "value": { "$ref": "#/$defs/constraintValue" },

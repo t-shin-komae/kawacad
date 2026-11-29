@@ -774,6 +774,18 @@ impl ProjectDocument {
             index,
             &self.constraints,
         )?;
+        if self.entities[index].kind != updated_entities[index].kind {
+            if let Some(polygon) =
+                polygon_constraint_for_side(&self.constraints, &self.entities[index].id)
+            {
+                apply_polygon_side_edit(
+                    &self.entities,
+                    &mut updated_entities,
+                    polygon,
+                    &self.entities[index].id,
+                )?;
+            }
+        }
         let moved_targets = moved_point_targets_between(&self.entities, &updated_entities);
         if !moved_targets.is_empty() {
             PropagationGraph::new(&self.constraints).propagate_connected_endpoint_changes(
@@ -850,6 +862,11 @@ impl ProjectDocument {
         let mut normalized = BTreeSet::new();
         for requested_id in requested_ids {
             if self.entity(&requested_id).is_some() {
+                if let Some(polygon) = polygon_constraint_for_side(&self.constraints, &requested_id)
+                {
+                    normalized.insert(constraint_target_entity_id(&polygon.targets[0]).to_owned());
+                    continue;
+                }
                 let paired_fillet_sources = self
                     .derived_elements
                     .iter()

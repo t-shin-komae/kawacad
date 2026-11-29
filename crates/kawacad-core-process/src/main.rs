@@ -1230,6 +1230,7 @@ fn constraint_kind_name(kind: ConstraintKind) -> &'static str {
         ConstraintKind::Perpendicular => "perpendicular",
         ConstraintKind::Tangent => "tangent",
         ConstraintKind::Symmetric => "symmetric",
+        ConstraintKind::RegularPolygon => "regularPolygon",
         ConstraintKind::Distance => "distance",
         ConstraintKind::HorizontalDistance => "horizontalDistance",
         ConstraintKind::VerticalDistance => "verticalDistance",

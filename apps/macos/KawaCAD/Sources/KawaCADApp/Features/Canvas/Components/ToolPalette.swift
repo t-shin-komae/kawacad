@@ -20,6 +20,11 @@ struct ToolPalette: View {
 
   static let allToolGroups: [ToolGroup] = [
     ToolGroup(
+      id: "regular-polygon",
+      title: AppStrings.tr("tool.regular_polygon"),
+      tools: [.regularPentagon, .regularHexagon, .regularOctagon]
+    ),
+    ToolGroup(
       id: "derived",
       title: AppStrings.tr("sidebar.group.derived"),
       tools: [.offset, .fillet, .mirrorCopy, .trimLine, .extendLine, .pointOnCirclePlacement]

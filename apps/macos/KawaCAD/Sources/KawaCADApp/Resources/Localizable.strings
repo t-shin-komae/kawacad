@@ -894,3 +894,11 @@
 "derived.kind.fillet" = "フィレット";
 "status.offset_distance" = "オフセット距離";
 "status.line_width" = "線幅";
+
+"tool.regular_polygon" = "正多角形";
+"tool.regular_pentagon" = "正五角形";
+"tool.regular_hexagon" = "正六角形";
+"tool.regular_octagon" = "正八角形";
+"tool.idle.regular_polygon" = "正多角形の中心を指定";
+"tool.continuation.regular_polygon" = "最初の頂点を指定";
+"status.regular_polygon_requires_radius" = "中心から離れた位置に頂点を指定してください";

@@ -42,6 +42,19 @@ extension CanvasDrawing {
     let end = canvasPoint(for: draftCurrentPoint, in: pageRect)
     NSColor(calibratedRed: 0.231, green: 0.510, blue: 0.964, alpha: 0.60).setStroke()
     switch selectedTool {
+    case .regularPentagon, .regularHexagon, .regularOctagon:
+      guard let count = selectedTool.regularPolygonSideCount else { return }
+      let vertices = CanvasInteractionFeature.regularPolygonVertices(
+        center: draftStartPoint, firstVertex: draftCurrentPoint, count: count)
+      let path = NSBezierPath()
+      path.move(to: end)
+      for vertex in vertices.dropFirst() {
+        path.line(to: canvasPoint(for: vertex, in: pageRect))
+      }
+      path.close()
+      path.lineWidth = 2
+      path.setLineDash([6, 4], count: 2, phase: 0)
+      path.stroke()
     case .rectangle:
       let path = NSBezierPath(
         rect: CGRect(

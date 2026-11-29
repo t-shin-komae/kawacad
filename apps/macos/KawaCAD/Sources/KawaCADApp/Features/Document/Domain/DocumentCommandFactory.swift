@@ -452,7 +452,8 @@ struct DocumentCommandFactory {
       ]
       if let axis { lineGesture["axis"] = axis }
       gesture = lineGesture
-    case .select, .rectangle, .roundHole, .stitchStartPoint, .freeText, .mirrorCopy, .trimLine,
+    case .select, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .roundHole,
+      .stitchStartPoint, .freeText, .mirrorCopy, .trimLine,
       .extendLine, .coincident,
       .concentric,
       .horizontal,

@@ -123,6 +123,35 @@ struct EditorLiveTests {
     #expect(CanvasInteractionFeature.distance(try currentPoint(), original) < 0.0001)
   }
 
+  @Test("正六角形を作図し、辺長を変えても全辺が等しい")
+  func drawAndResizeRegularHexagon() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.regularHexagon)
+    try click(.init(xMM: 0, yMM: 0), in: editor)
+    try click(.init(xMM: 20, yMM: 0), in: editor)
+    let sides = editor.actions.document.entities.filter { $0.kind == .lineSegment }
+    #expect(sides.count == 6)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "regularPolygon" })
+    let side = try #require(sides.first)
+    let command = DocumentCommandFactory().makeAddConstraintCommand(
+      kind: "segmentLength", displayName: CanvasTool.segmentLength.displayName,
+      targets: [side.entitySelectionTarget.constraintJSON], value: ["fixedMm": 30.0])
+    #expect(editor.actions.document.executeDocumentCommand(command))
+    for side in editor.actions.document.entities {
+      if case .line(let start, let end, _) = side.geometry {
+        #expect(abs(CanvasInteractionFeature.distance(start, end) - 30) < 0.0001)
+      }
+    }
+    menu.undo()
+    menu.undo()
+    #expect(editor.actions.document.entities.isEmpty)
+    menu.redo()
+    #expect(editor.actions.document.entities.count == 6)
+  }
+
   @Test("閉じたオフセット輪郭の角を避けて一辺に直線上拘束を付ける")
   func constrainPointToOneOffsetEdge() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

@@ -252,6 +252,7 @@ fn constraint_dof_reduction(document: &ProjectDocument, constraint: &Constraint)
         | ConstraintKind::Diameter
         | ConstraintKind::Radius => 1,
         ConstraintKind::Symmetric | ConstraintKind::Midpoint => 2,
+        ConstraintKind::RegularPolygon => 4 * constraint.targets.len().saturating_sub(1),
     }
 }
 
@@ -553,6 +554,7 @@ pub(in crate::document) fn constraint_is_satisfied(
     constraint: &Constraint,
 ) -> bool {
     match constraint.kind {
+        ConstraintKind::RegularPolygon => polygon_is_regular(&document.entities, constraint),
         ConstraintKind::Coincident => match constraint.targets.as_slice() {
             [first, second] => match (
                 point_for_target(&document.entities, first),

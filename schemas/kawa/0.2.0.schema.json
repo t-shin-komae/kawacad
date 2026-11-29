@@ -735,7 +735,8 @@
         "fixed",
         "diameter",
         "radius",
-        "equalSegmentLength"
+        "equalSegmentLength",
+        "regularPolygon"
       ]
     },
     "constraintTarget": {

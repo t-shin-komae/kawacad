@@ -167,6 +167,12 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.line")) { uiBindings.menu.activateTool(.line) }
         .keyboardShortcut("3", modifiers: [.command])
       Button(AppStrings.tr("tool.rectangle")) { uiBindings.menu.activateTool(.rectangle) }
+      Menu(AppStrings.tr("tool.regular_polygon")) {
+        ForEach([CanvasTool.regularPentagon, .regularHexagon, .regularOctagon], id: \.self) {
+          tool in
+          Button(tool.displayName) { uiBindings.menu.activateTool(tool) }
+        }
+      }
       Button(AppStrings.tr("tool.circle")) { uiBindings.menu.activateTool(.circle) }
         .keyboardShortcut("4", modifiers: [.command])
       Button(AppStrings.tr("tool.round_hole")) { uiBindings.menu.activateTool(.roundHole) }

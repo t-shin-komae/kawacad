@@ -206,6 +206,30 @@ extension CanvasActionHandler {
     return executeDocumentCommand(compound)
   }
 
+  @discardableResult
+  func applyRegularPolygonEntityCommand(center: ModelPoint, vertex: ModelPoint, tool: CanvasTool)
+    -> Bool
+  {
+    guard let count = tool.regularPolygonSideCount else { return false }
+    let vertices = CanvasInteractionFeature.regularPolygonVertices(
+      center: center, firstVertex: vertex, count: count)
+    let sides = vertices.indices.map { index in
+      commandFactory.makeCreateLineGestureCommand(
+        start: vertices[index], end: vertices[(index + 1) % count],
+        layerID: activeDrawingLayerID(for: tool), styleID: drawingSharedStyleID(for: tool),
+        startTarget: nil, endTarget: nil, axis: nil)
+    }
+    let regularity = commandFactory.makeAddConstraintCommand(
+      kind: "regularPolygon", displayName: AppStrings.tr("tool.regular_polygon"),
+      targets: sides.map { CoreConstraintTarget.entity($0.entityID).jsonObject })
+    guard
+      let compound = commandFactory.makeCompoundCommand(
+        sides.map(\.request) + [regularity],
+        successMessage: AppStrings.tr("command.entity_added", tool.displayName))
+    else { return false }
+    return executeDocumentCommand(compound)
+  }
+
   func drawingPlacementPoint(
     _ point: ModelPoint,
     modifiers: CanvasPlacementModifiers = CanvasPlacementModifiers()

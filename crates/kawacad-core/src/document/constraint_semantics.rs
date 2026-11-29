@@ -158,6 +158,21 @@ pub(in crate::document) fn validate_constraint_semantics(
             )?;
             require_two_lines_or_one_arc(document, constraint)
         }
+        ConstraintKind::RegularPolygon => {
+            ensure_value_kind(
+                &constraint.value,
+                AllowedConstraintValue::None,
+                "regular polygon value",
+            )?;
+            polygon_sides(&document.entities, constraint)?;
+            if !polygon_is_regular(&document.entities, constraint) {
+                return Err(CommandError::InvalidValue {
+                    field: "regular polygon",
+                    reason: "sides must form a closed regular polygon",
+                });
+            }
+            Ok(())
+        }
         ConstraintKind::Symmetric => {
             ensure_value_kind(
                 &constraint.value,
@@ -186,6 +201,7 @@ fn constraint_targets_are_equivalent(
 ) -> bool {
     match first.kind {
         ConstraintKind::Fixed
+        | ConstraintKind::RegularPolygon
         | ConstraintKind::PointOnCircle
         | ConstraintKind::SegmentLength
         | ConstraintKind::Diameter
@@ -238,7 +254,8 @@ fn constraint_values_are_equivalent(
         | ConstraintKind::Symmetric
         | ConstraintKind::PointOnLine
         | ConstraintKind::Midpoint
-        | ConstraintKind::PointOnCircle => true,
+        | ConstraintKind::PointOnCircle
+        | ConstraintKind::RegularPolygon => true,
         ConstraintKind::SegmentLength
         | ConstraintKind::Distance
         | ConstraintKind::HorizontalDistance

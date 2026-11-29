@@ -158,11 +158,25 @@ enum CanvasInteractionFeature {
     activePatternDrawingStyleID: String?
   ) -> String? {
     switch tool {
-    case .line, .rectangle, .roundHole, .arc, .centerLine, .horizontalCenterLine,
+    case .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .roundHole, .arc,
+      .centerLine, .horizontalCenterLine,
       .verticalCenterLine, .offset:
       return activePatternDrawingStyleID
     default:
       return nil
+    }
+  }
+
+  static func regularPolygonVertices(center: ModelPoint, firstVertex: ModelPoint, count: Int)
+    -> [ModelPoint]
+  {
+    let x = firstVertex.xMM - center.xMM
+    let y = firstVertex.yMM - center.yMM
+    return (0..<count).map { index in
+      let angle = 2 * Double.pi * Double(index) / Double(count)
+      return ModelPoint(
+        xMM: center.xMM + x * cos(angle) - y * sin(angle),
+        yMM: center.yMM + x * sin(angle) + y * cos(angle))
     }
   }
 

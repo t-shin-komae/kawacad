@@ -228,7 +228,7 @@ struct CanvasInteraction {
     switch input.selectedTool {
     case .select:
       return CanvasInteractionResult(command: nil, shouldRedraw: false)
-    case .line, .rectangle:
+    case .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon:
       return CanvasInteractionResult(
         command: .placePoint(input.linePoint, input.modifiers),
         shouldRedraw: false

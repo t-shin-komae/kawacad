@@ -75,6 +75,8 @@ pub enum ConstraintKind {
     Tangent,
     /// 点対象を中心線に対して対称に保つ。
     Symmetric,
+    /// 順に並んだ線分で凸の正多角形を保つ。
+    RegularPolygon,
     /// 2つの点対象間の距離を拘束する。
     Distance,
     /// 2つの点対象間の水平距離を拘束する。

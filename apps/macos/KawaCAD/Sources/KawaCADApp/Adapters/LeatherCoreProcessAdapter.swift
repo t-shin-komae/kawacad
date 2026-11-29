@@ -1352,6 +1352,7 @@ enum LeatherCoreProcessAdapter {
     case "perpendicular": return AppStrings.tr("tool.perpendicular")
     case "tangent": return AppStrings.tr("tool.tangent")
     case "symmetric": return AppStrings.tr("tool.symmetric")
+    case "regularPolygon": return AppStrings.tr("tool.regular_polygon")
     case "distance": return AppStrings.tr("tool.distance")
     case "horizontalDistance": return AppStrings.tr("tool.horizontal_distance")
     case "verticalDistance": return AppStrings.tr("tool.vertical_distance")

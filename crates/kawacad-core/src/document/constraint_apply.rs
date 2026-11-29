@@ -108,6 +108,14 @@ pub(in crate::document) fn solve_constraint_system(
         .iter()
         .filter(|constraint| !matches!(constraint.kind, ConstraintKind::Tangent))
     {
+        if constraint.kind == ConstraintKind::SegmentLength
+            && constraint.targets.first().is_some_and(|target| {
+                polygon_constraint_for_side(constraints, constraint_target_entity_id(target))
+                    .is_some()
+            })
+        {
+            continue;
+        }
         apply_constraint_effect_to_entities(parameters, &mut updated_entities, constraint)?;
     }
     solve_axis_distance_pairs(parameters, &mut updated_entities, constraints)?;
@@ -137,7 +145,7 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
     match constraint.kind {
         ConstraintKind::Horizontal => apply_horizontal_constraint(entities, constraint),
         ConstraintKind::Vertical => apply_vertical_constraint(entities, constraint),
-        ConstraintKind::Fixed => Ok(()),
+        ConstraintKind::Fixed | ConstraintKind::RegularPolygon => Ok(()),
         ConstraintKind::Coincident => apply_coincident_constraint(entities, constraint),
         ConstraintKind::SegmentLength => {
             apply_segment_length_constraint(parameters, entities, constraint)
