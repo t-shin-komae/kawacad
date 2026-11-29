@@ -39,6 +39,7 @@ struct LeatherCanvasDraftDisplay {
   let selectedTool: CanvasTool
   let draftStartPoint: ModelPoint?
   let draftArcStartPoint: ModelPoint?
+  var draftBezierPoints: [ModelPoint] = []
   let draftCurrentPoint: ModelPoint?
   let draftArcSweepAngleRad: Double?
 }

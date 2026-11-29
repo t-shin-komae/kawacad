@@ -258,6 +258,31 @@ pub(in crate::document) fn apply_regular_polygons(
                 origin = difference(position, complex_product(transform, unit[first]));
             }
         }
+        if let Some((index, axis)) = constraints.iter().find_map(|item| {
+            let axis = match item.kind {
+                ConstraintKind::Horizontal => Point2::new(1.0, 0.0),
+                ConstraintKind::Vertical => Point2::new(0.0, 1.0),
+                _ => return None,
+            };
+            let [target] = item.targets.as_slice() else {
+                return None;
+            };
+            polygon
+                .targets
+                .iter()
+                .position(|side| side == target)
+                .map(|index| (index, axis))
+        }) {
+            let chord = difference(unit[(index + 1) % unit.len()], unit[index]);
+            let current = complex_product(transform, chord);
+            let axis = align_direction(axis, current);
+            let length = current.x_mm.hypot(current.y_mm);
+            transform =
+                relative_transform(Point2::new(axis.x_mm * length, axis.y_mm * length), chord);
+            if let Some((first, position)) = anchors.first().copied() {
+                origin = difference(position, complex_product(transform, unit[first]));
+            }
+        }
         project_polygon(entities, polygon, &unit, origin, transform)?;
     }
     Ok(())

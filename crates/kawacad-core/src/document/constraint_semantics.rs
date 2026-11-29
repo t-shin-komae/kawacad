@@ -142,6 +142,14 @@ pub(in crate::document) fn validate_constraint_semantics(
                 "parallel and perpendicular constraints require exactly two line targets",
             )
         }
+        ConstraintKind::SmoothJoin => {
+            ensure_value_kind(
+                &constraint.value,
+                AllowedConstraintValue::None,
+                "smooth join value",
+            )?;
+            smooth_join_targets(&document.entities, &constraint.targets).map(|_| ())
+        }
         ConstraintKind::Tangent => {
             ensure_value_kind(
                 &constraint.value,
@@ -207,6 +215,7 @@ fn constraint_targets_are_equivalent(
         | ConstraintKind::Diameter
         | ConstraintKind::Radius => first.targets == second.targets,
         ConstraintKind::Coincident
+        | ConstraintKind::SmoothJoin
         | ConstraintKind::Distance
         | ConstraintKind::HorizontalDistance
         | ConstraintKind::VerticalDistance
@@ -250,6 +259,7 @@ fn constraint_values_are_equivalent(
         | ConstraintKind::Parallel
         | ConstraintKind::Perpendicular
         | ConstraintKind::Tangent
+        | ConstraintKind::SmoothJoin
         | ConstraintKind::EqualSegmentLength
         | ConstraintKind::Symmetric
         | ConstraintKind::PointOnLine

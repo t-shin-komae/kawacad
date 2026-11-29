@@ -36,6 +36,21 @@ impl ProjectDocument {
             ConstraintKind::Radius => self.preflight_radius_constraint(targets),
             ConstraintKind::Angle => self.preflight_angle_constraint(targets),
             ConstraintKind::Tangent => self.preflight_tangent_constraint(targets),
+            ConstraintKind::SmoothJoin => {
+                let mut targets = targets;
+                if targets.len() == 2
+                    && self
+                        .entity(constraint_target_entity_id(&targets[0]))
+                        .is_some_and(|entity| matches!(entity.kind, EntityKind::CubicBezier(_)))
+                    && !self
+                        .entity(constraint_target_entity_id(&targets[1]))
+                        .is_some_and(|entity| matches!(entity.kind, EntityKind::CubicBezier(_)))
+                {
+                    targets.swap(0, 1);
+                }
+                smooth_join_targets(&self.entities, &targets)?;
+                Ok(self.preflight_result(kind, targets, None))
+            }
             ConstraintKind::PointOnLine
                 if targets
                     .iter()

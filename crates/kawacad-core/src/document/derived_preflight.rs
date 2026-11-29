@@ -599,6 +599,16 @@ fn base_segments(entities: &[Entity]) -> Vec<ContourSegment> {
                 end: line.end,
                 interior: Vec::new(),
             }),
+            EntityKind::CubicBezier(curve) => {
+                let points = curve.flatten(CURVE_TOLERANCE_MM);
+                Some(ContourSegment {
+                    entity_id: entity.id.clone(),
+                    source_id: entity.id.clone(),
+                    start: curve.start,
+                    end: curve.end,
+                    interior: points[1..points.len() - 1].to_vec(),
+                })
+            }
             EntityKind::Arc(arc) => {
                 let count = ((arc.sweep_angle_rad.abs() / (std::f64::consts::PI / 16.0)).ceil()
                     as usize)
@@ -724,7 +734,45 @@ fn offset_direction(entity: &Entity, click: Option<Point2>) -> OffsetDirection {
                 OffsetDirection::Left
             }
         }
+        EntityKind::CubicBezier(curve) => {
+            let points = curve.flatten(CURVE_TOLERANCE_MM);
+            let nearest = points
+                .windows(2)
+                .map(|pair| LineSegment::new(pair[0], pair[1]))
+                .min_by(|a, b| segment_distance(point, *a).total_cmp(&segment_distance(point, *b)));
+            if nearest.is_some_and(|line| signed_point_line_distance(point, line) < 0.0) {
+                OffsetDirection::Right
+            } else {
+                OffsetDirection::Left
+            }
+        }
         _ => OffsetDirection::Left,
+    }
+}
+
+fn segment_distance(point: Point2, line: LineSegment) -> f64 {
+    let projected = project_point_onto_line(point, line);
+    let vector = direction(line);
+    if dot_product(
+        Point2::new(
+            projected.x_mm - line.start.x_mm,
+            projected.y_mm - line.start.y_mm,
+        ),
+        vector,
+    ) < 0.0
+    {
+        distance_between(point, line.start)
+    } else if dot_product(
+        Point2::new(
+            projected.x_mm - line.end.x_mm,
+            projected.y_mm - line.end.y_mm,
+        ),
+        vector,
+    ) > 0.0
+    {
+        distance_between(point, line.end)
+    } else {
+        distance_between(point, projected)
     }
 }
 

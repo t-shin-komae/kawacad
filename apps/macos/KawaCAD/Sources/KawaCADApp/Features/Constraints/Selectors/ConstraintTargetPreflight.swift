@@ -51,6 +51,7 @@ struct ConstraintTargetPreflight {
     target.isLineTarget
       || target.entityKind == .circle
       || target.entityKind == .arc
+      || target.entityKind == .cubicBezier
       || target.entityKind == .centerLine
   }
 

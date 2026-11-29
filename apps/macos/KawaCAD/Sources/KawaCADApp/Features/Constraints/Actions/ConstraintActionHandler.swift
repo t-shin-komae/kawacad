@@ -409,17 +409,21 @@ extension ConstraintActionHandler {
         pointTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
       ) { targets in
         let targetPayloads = targets.map(\.constraintJSON)
+        let hasBezier = targets.contains { $0.entityKind == .cubicBezier }
         guard
           let result = coreConstraintPreflightResult(
-            kind: canvasPresentation.selectedTool.constraintKind,
+            kind: hasBezier ? "smoothJoin" : CanvasTool.tangent.constraintKind,
             targets: targetPayloads
           )
         else {
-          statusMessage = AppStrings.tr("status.tangent_requires_connected_line_arc")
+          statusMessage = AppStrings.tr(
+            hasBezier
+              ? "status.smooth_join_requires_endpoints"
+              : "status.tangent_requires_connected_line_arc")
           return
         }
         applyConstraint(
-          kind: canvasPresentation.selectedTool.constraintKind,
+          kind: result.kind,
           targets: CanvasInteractionFeature.constraintTargetPayloads(
             from: result, fallback: targetPayloads)
         )

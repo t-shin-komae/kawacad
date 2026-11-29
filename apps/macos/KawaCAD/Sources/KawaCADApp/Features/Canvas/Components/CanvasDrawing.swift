@@ -35,6 +35,11 @@ extension CanvasDrawing {
     marker.lineWidth = 2
     marker.stroke()
 
+    if selectedTool == .bezier {
+      drawBezierDraft(in: pageRect)
+      return
+    }
+
     guard let draftCurrentPoint, draftCurrentPoint != draftStartPoint else {
       return
     }
@@ -141,7 +146,8 @@ extension CanvasDrawing {
     case .pointOnCirclePlacement:
       CanvasVisualHierarchy.targetHoveredStroke.setFill()
       NSBezierPath(ovalIn: CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8)).fill()
-    case .pointOnCircle, .select, .point, .roundHole, .stitchStartPoint, .freeText, .mirrorCopy,
+    case .pointOnCircle, .select, .point, .bezier, .roundHole, .stitchStartPoint, .freeText,
+      .mirrorCopy,
       .trimLine,
       .extendLine, .offset, .fillet,
       .coincident,
@@ -557,6 +563,11 @@ extension CanvasDrawing {
         in: pageRect
       )
 
+    case .cubicBezier(let curve):
+      let path = NSBezierPath(cgPath: curve.path { canvasPoint(for: $0, in: pageRect) })
+      apply(style: style, to: path)
+      stroke.setStroke()
+      path.stroke()
     case .unsupported:
       break
     }
@@ -631,6 +642,16 @@ extension CanvasDrawing {
             yMM: center.yMM + radiusMM * sin(startAngleRad + sweepAngleRad)), "end"
         ),
       ]
+    case .cubicBezier(let curve):
+      if isEntitySelected(entity) {
+        drawBezierHandleGuides(curve, in: pageRect)
+        controls = [
+          (curve.start, "start"), (curve.end, "end"),
+          (curve.startHandle, "startHandle"), (curve.endHandle, "endHandle"),
+        ]
+      } else {
+        controls = [(curve.start, "start"), (curve.end, "end")]
+      }
     case .unsupported: controls = []
     }
     for (control, kind) in controls
@@ -650,6 +671,40 @@ extension CanvasDrawing {
       diamond.lineWidth = 1.5
       diamond.stroke()
     }
+  }
+
+  private func drawBezierDraft(in pageRect: CGRect) {
+    let points = renderInput.draft.draftBezierPoints
+    guard let start = points.first, let cursor = draftCurrentPoint else { return }
+    let path: NSBezierPath
+    switch points.count {
+    case 1:
+      path = NSBezierPath()
+      path.move(to: canvasPoint(for: start, in: pageRect))
+      path.line(to: canvasPoint(for: cursor, in: pageRect))
+    case 2, 3:
+      let end = points.count == 3 ? points[2] : cursor
+      let curve = CanvasBezier(start: start, startHandle: points[1], endHandle: cursor, end: end)
+      path = NSBezierPath(cgPath: curve.path { canvasPoint(for: $0, in: pageRect) })
+      drawBezierHandleGuides(curve, in: pageRect)
+    default:
+      return
+    }
+    CanvasVisualHierarchy.selectionStroke.setStroke()
+    path.lineWidth = 2
+    path.setLineDash([6, 4], count: 2, phase: 0)
+    path.stroke()
+  }
+
+  private func drawBezierHandleGuides(_ curve: CanvasBezier, in pageRect: CGRect) {
+    let path = NSBezierPath()
+    for (point, handle) in [(curve.start, curve.startHandle), (curve.end, curve.endHandle)] {
+      path.move(to: canvasPoint(for: point, in: pageRect))
+      path.line(to: canvasPoint(for: handle, in: pageRect))
+    }
+    path.setLineDash([4, 3], count: 2, phase: 0)
+    CanvasVisualHierarchy.selectionStroke.setStroke()
+    path.stroke()
   }
 
   func drawSelectionHighlight(around rect: CGRect) {

@@ -159,6 +159,7 @@ enum CanvasInteractionFeature {
   ) -> String? {
     switch tool {
     case .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .roundHole, .arc,
+      .bezier,
       .centerLine, .horizontalCenterLine,
       .verticalCenterLine, .offset:
       return activePatternDrawingStyleID

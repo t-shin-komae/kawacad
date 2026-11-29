@@ -10,7 +10,7 @@ struct ToolPalette: View {
 
   static let railWidth: CGFloat = 180
   private static let primaryDrawingTools: [CanvasTool] = [
-    .point, .line, .rectangle, .circle, .roundHole, .arc,
+    .point, .line, .rectangle, .circle, .roundHole, .arc, .bezier,
   ]
 
   let state: ToolPaletteState

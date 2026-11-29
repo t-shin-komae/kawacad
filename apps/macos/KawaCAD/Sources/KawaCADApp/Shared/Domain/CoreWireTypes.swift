@@ -222,6 +222,8 @@ enum CoreControlPoint: String, Codable, Hashable {
   case start
   case end
   case center
+  case startHandle
+  case endHandle
 }
 
 enum CoreConstraintTarget: Codable, Hashable {
@@ -554,6 +556,10 @@ extension CanvasControlPoint {
       return .end
     case .center:
       return .center
+    case .startHandle:
+      return .startHandle
+    case .endHandle:
+      return .endHandle
     case .radius:
       return .center
     }

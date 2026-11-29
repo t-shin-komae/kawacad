@@ -61,6 +61,8 @@ enum CanvasControlPoint: Hashable {
   case radius
   case arcStart
   case arcEnd
+  case startHandle
+  case endHandle
 
   var displayName: String {
     switch self {
@@ -70,6 +72,8 @@ enum CanvasControlPoint: Hashable {
     case .radius: return AppStrings.tr("control_point.radius")
     case .arcStart: return AppStrings.tr("control_point.arc_start")
     case .arcEnd: return AppStrings.tr("control_point.arc_end")
+    case .startHandle: return AppStrings.tr("control_point.start_handle")
+    case .endHandle: return AppStrings.tr("control_point.end_handle")
     }
   }
 
@@ -81,6 +85,8 @@ enum CanvasControlPoint: Hashable {
     case .radius: return "radius"
     case .arcStart: return "start"
     case .arcEnd: return "end"
+    case .startHandle: return "startHandle"
+    case .endHandle: return "endHandle"
     }
   }
 
@@ -88,7 +94,7 @@ enum CanvasControlPoint: Hashable {
     switch self {
     case .start, .end, .center, .arcStart, .arcEnd:
       return true
-    case .radius:
+    case .radius, .startHandle, .endHandle:
       return false
     }
   }
@@ -149,6 +155,7 @@ enum CanvasGeometry: Hashable {
   case line(start: ModelPoint, end: ModelPoint, centerLine: Bool)
   case circle(center: ModelPoint, radiusMM: Double)
   case arc(center: ModelPoint, radiusMM: Double, startAngleRad: Double, sweepAngleRad: Double)
+  case cubicBezier(CanvasBezier)
   case unsupported
 
   func translatedBy(dxMM: Double, dyMM: Double) -> CanvasGeometry {
@@ -164,6 +171,8 @@ enum CanvasGeometry: Hashable {
       return .arc(
         center: center.translatedBy(dxMM: dxMM, dyMM: dyMM), radiusMM: radiusMM,
         startAngleRad: startAngleRad, sweepAngleRad: sweepAngleRad)
+    case .cubicBezier(let curve):
+      return .cubicBezier(curve.mapPoints { $0.translatedBy(dxMM: dxMM, dyMM: dyMM) })
     case .unsupported: return self
     }
   }
@@ -178,6 +187,10 @@ enum CanvasGeometry: Hashable {
       ]
     case .circle, .arc:
       return [AppStrings.tr("geometry.control_point.center")]
+    case .cubicBezier:
+      return [
+        AppStrings.tr("geometry.control_point.start"), AppStrings.tr("geometry.control_point.end"),
+      ]
     case .unsupported:
       return []
     }
@@ -505,6 +518,11 @@ struct CanvasEntity: Identifiable, Hashable {
         (controlPointSelectionTarget(.arcStart, point: start), start),
         (controlPointSelectionTarget(.arcEnd, point: end), end),
       ]
+    case .cubicBezier(let curve):
+      return [
+        (controlPointSelectionTarget(.start, point: curve.start), curve.start),
+        (controlPointSelectionTarget(.end, point: curve.end), curve.end),
+      ]
     case .unsupported:
       return []
     }
@@ -512,6 +530,11 @@ struct CanvasEntity: Identifiable, Hashable {
 
   var editPointTargets: [(target: CanvasSelectionTarget, point: ModelPoint)] {
     switch geometry {
+    case .cubicBezier(let curve):
+      return pointSelectionTargets + [
+        (controlPointSelectionTarget(.startHandle, point: curve.startHandle), curve.startHandle),
+        (controlPointSelectionTarget(.endHandle, point: curve.endHandle), curve.endHandle),
+      ]
     case .circle(let center, let radiusMM):
       let radiusHandle = ModelPoint(xMM: center.xMM + radiusMM, yMM: center.yMM)
       return pointSelectionTargets + [
@@ -601,6 +624,8 @@ struct CanvasEntity: Identifiable, Hashable {
           "sweepAngleRad": sweepAngleRad,
         ]
       ]
+    case .cubicBezier(let curve):
+      kindPayload = ["cubicBezier": curve.jsonObject]
     case .unsupported:
       return nil
     }
@@ -687,6 +712,7 @@ struct CanvasEntity: Identifiable, Hashable {
     if let value = jsonValue as? String {
       switch value {
       case "start":
+        if case .cubicBezier(let curve) = geometry { return curve.start }
         if case .line(let start, _, _) = geometry {
           return start
         }
@@ -697,6 +723,7 @@ struct CanvasEntity: Identifiable, Hashable {
           )
         }
       case "end":
+        if case .cubicBezier(let curve) = geometry { return curve.end }
         if case .line(_, let end, _) = geometry {
           return end
         }

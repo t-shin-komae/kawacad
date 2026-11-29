@@ -45,6 +45,8 @@ struct CanvasMarqueeSelection {
         startAngleRad: startAngleRad,
         sweepAngleRad: sweepAngleRad
       ).allSatisfy(rect.contains)
+    case .cubicBezier(let curve):
+      curve.sampledPoints().allSatisfy(rect.contains)
     case .unsupported:
       false
     }
@@ -66,6 +68,13 @@ struct CanvasMarqueeSelection {
         sweepAngleRad: sweepAngleRad,
         rect: rect
       )
+    case .cubicBezier(let curve):
+      {
+        let points = curve.sampledPoints()
+        return zip(points, points.dropFirst()).contains {
+          rect.intersectsSegment(from: $0.0, to: $0.1)
+        }
+      }()
     case .unsupported:
       false
     }

@@ -512,6 +512,14 @@ private struct OutputRequestPreviewCanvas: View {
         with: .color(color),
         style: strokeStyle
       )
+    case .cubicBezier(let start, let first, let second, let end):
+      var path = Path()
+      path.move(to: point(for: start, in: pageRect, page: nil))
+      path.addCurve(
+        to: point(for: end, in: pageRect, page: nil),
+        control1: point(for: first, in: pageRect, page: nil),
+        control2: point(for: second, in: pageRect, page: nil))
+      context.stroke(path, with: .color(color), style: strokeStyle)
     case .arc(let centerMm, let radiusMm, let startAngleRad, let sweepAngleRad):
       let center = point(for: centerMm, in: pageRect, page: nil)
       let radius = CGFloat(radiusMm) * (pageRect.width / CGFloat(model.pages.first?.widthMm ?? 1))

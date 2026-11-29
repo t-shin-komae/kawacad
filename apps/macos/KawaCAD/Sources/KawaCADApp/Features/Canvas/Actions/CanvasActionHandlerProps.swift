@@ -68,6 +68,7 @@ extension CanvasActionHandler {
         selectedTool: canvasPresentation.selectedTool,
         draftStartPoint: canvasPresentation.draftStartPoint,
         draftArcStartPoint: canvasPresentation.draftArcStartPoint,
+        draftBezierPoints: canvasPresentation.draftBezierPoints,
         draftCurrentPoint: canvasPresentation.draftCurrentPoint,
         draftArcSweepAngleRad: canvasPresentation.draftArcSweepAngleRad
       ),

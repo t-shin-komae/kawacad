@@ -22,6 +22,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case roundHole
   case stitchStartPoint
   case arc
+  case bezier
   case freeText
   case centerLine
   case horizontalCenterLine
@@ -73,6 +74,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .roundHole: return .system("smallcircle.filled.circle")
     case .stitchStartPoint: return .system("mappin.and.ellipse")
     case .arc: return .arc
+    case .bezier: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .freeText: return .system("textformat")
     case .centerLine: return .system("line.diagonal.arrow")
     case .horizontalCenterLine: return .centerLine(.horizontal)
@@ -128,6 +130,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .roundHole: return AppStrings.tr("tool.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.stitch_start_point")
     case .arc: return AppStrings.tr("tool.arc")
+    case .bezier: return AppStrings.tr("tool.bezier")
     case .freeText: return AppStrings.tr("tool.free_text")
     case .centerLine: return AppStrings.tr("tool.center_line")
     case .horizontalCenterLine: return AppStrings.tr("tool.horizontal_center_line")
@@ -172,7 +175,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .select, .point, .pointOnCirclePlacement, .line, .rectangle, .regularPentagon,
       .regularHexagon, .regularOctagon, .circle, .roundHole,
-      .stitchStartPoint, .arc,
+      .stitchStartPoint, .arc, .bezier,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine, .extendLine,
       .offset, .fillet:
@@ -195,7 +198,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .pointOnCircle, .pointOnCirclePlacement: return false
     case .select, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .circle,
-      .arc, .roundHole, .freeText, .stitchStartPoint,
+      .arc, .bezier, .roundHole, .freeText, .stitchStartPoint,
       .offset, .fillet,
       .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
       return true
@@ -242,6 +245,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .roundHole: return AppStrings.tr("tool.idle.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.idle.stitch_start_point")
     case .arc: return AppStrings.tr("tool.idle.arc")
+    case .bezier: return AppStrings.tr("tool.idle.bezier")
     case .freeText: return AppStrings.tr("tool.idle.free_text")
     case .centerLine: return AppStrings.tr("tool.idle.center_line")
     case .horizontalCenterLine: return AppStrings.tr("tool.idle.horizontal_center_line")
@@ -307,7 +311,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .segmentLength, .diameter, .radius, .fixed:
       return true
     case .select, .point, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon,
-      .circle, .roundHole, .stitchStartPoint, .arc,
+      .circle, .roundHole, .stitchStartPoint, .arc, .bezier,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
@@ -368,7 +372,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .fillet: return "fillet"
     case .mirrorCopy, .trimLine, .extendLine, .select, .point, .line, .rectangle, .regularPentagon,
       .regularHexagon, .regularOctagon, .circle,
-      .roundHole, .stitchStartPoint, .arc,
+      .roundHole, .stitchStartPoint, .arc, .bezier,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine:
       return rawValue
