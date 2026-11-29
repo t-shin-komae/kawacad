@@ -106,7 +106,7 @@ extension CanvasTool {
     case .trimLine, .extendLine:
       return .lineFirst([.line])
     case .pointOnLine:
-      return .pointFirst([.point, .line, .centerLine])
+      return .pointThenLine([.point, .line, .centerLine], derived: .allow)
     case .midpoint:
       return .pointThenLine([.point, .line])
     case .pointOnCircle:

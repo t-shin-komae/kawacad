@@ -99,17 +99,16 @@ pub(in crate::document) fn apply_circle_constraints(
         } else {
             y.atan2(x)
         };
-        let projected =
-            supporting_line_intersection(&working.entities, constraints, target, point, circle)
-                .or_else(|| {
-                    circle_intersection_with_axis_constraint(constraints, target, point, circle)
-                })
-                .unwrap_or_else(|| {
-                    Point2::new(
-                        circle.center.x_mm + circle.radius_mm * angle.cos(),
-                        circle.center.y_mm + circle.radius_mm * angle.sin(),
-                    )
-                });
+        let projected = supporting_line_intersection(&working, constraints, target, point, circle)
+            .or_else(|| {
+                circle_intersection_with_axis_constraint(constraints, target, point, circle)
+            })
+            .unwrap_or_else(|| {
+                Point2::new(
+                    circle.center.x_mm + circle.radius_mm * angle.cos(),
+                    circle.center.y_mm + circle.radius_mm * angle.sin(),
+                )
+            });
         set_point_for_target(&mut working.entities, target, projected)?;
     }
     entities.clone_from_slice(&working.entities);
@@ -117,7 +116,7 @@ pub(in crate::document) fn apply_circle_constraints(
 }
 
 fn supporting_line_intersection(
-    entities: &[Entity],
+    document: &ProjectDocument,
     constraints: &[Constraint],
     point_target: &ConstraintTarget,
     point: Point2,
@@ -137,7 +136,7 @@ fn supporting_line_intersection(
             } else {
                 return None;
             };
-            let line = line_for_entity_target(entities, other).ok()?;
+            let line = offset_line_for_target(document, other).ok()?;
             let length = line.length_mm();
             let ux = (line.end.x_mm - line.start.x_mm) / length;
             let uy = (line.end.y_mm - line.start.y_mm) / length;

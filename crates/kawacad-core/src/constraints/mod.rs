@@ -29,6 +29,13 @@ pub struct Constraint {
 pub enum ConstraintTarget {
     /// エンティティ全体を対象にする。
     Entity(EntityId),
+    /// 元の線分で識別するオフセット上の直線部分。
+    OffsetLine {
+        /// オフセット本体の ID。
+        offset_id: EntityId,
+        /// 直線部分の生成元の ID。
+        source_id: EntityId,
+    },
     /// エンティティ上の特定の制御点を対象にする。
     ControlPoint {
         /// 制御点を所有するエンティティの ID。

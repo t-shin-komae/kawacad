@@ -5,7 +5,7 @@ use kawacad_core::command::{
     CommandError, ConstraintCommandErrorCode, DocumentCommand, EntityMetric,
 };
 use kawacad_core::constraints::{
-    ConstraintKind, ConstraintStatus, ConstraintValue, ControlPointKind,
+    ConstraintKind, ConstraintStatus, ConstraintTarget, ConstraintValue, ControlPointKind,
 };
 use kawacad_core::derived::{
     DerivedElement, DerivedElementKind, Fillet, OffsetCurve, OffsetDirection,
@@ -27,6 +27,149 @@ use kawacad_core::shared_styles::SharedStyle;
 use kawacad_core::snapshot::CanvasViewMode;
 use kawacad_core::stitch_start_points::StitchStartPoint;
 use support::*;
+
+#[test]
+fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
+    let mut document = ProjectDocument::new("Point on offset edge");
+    let sides = [
+        ("entity:right", point(60.0, 0.0), point(60.0, 40.0)),
+        ("entity:bottom", point(0.0, 0.0), point(60.0, 0.0)),
+        ("entity:left", point(0.0, 40.0), point(0.0, 0.0)),
+        ("entity:top", point(60.0, 40.0), point(0.0, 40.0)),
+    ];
+    for (id, start, end) in sides {
+        document
+            .apply_command(DocumentCommand::AddEntity(line_entity(id, start, end)))
+            .unwrap();
+    }
+    document
+        .apply_command(DocumentCommand::AddEntity(point_entity(
+            "entity:point",
+            point(10.0, 7.0),
+        )))
+        .unwrap();
+    let sources: Vec<_> = sides.iter().map(|(id, _, _)| (*id).to_owned()).collect();
+    let make_offset = |source_entity_ids, distance, direction| {
+        DerivedElement::offset_curve(
+            "derived:offset",
+            None,
+            OffsetCurve {
+                source_entity_ids,
+                source_resolved_entity_ids: vec![],
+                distance: ConstraintValue::FixedMm(distance),
+                direction,
+            },
+        )
+    };
+    document
+        .apply_command(DocumentCommand::AddDerivedElement(make_offset(
+            sources.clone(),
+            3.0,
+            OffsetDirection::Inward,
+        )))
+        .unwrap();
+    let edge = ConstraintTarget::OffsetLine {
+        offset_id: "derived:offset".to_owned(),
+        source_id: "entity:bottom".to_owned(),
+    };
+    assert!(document
+        .preflight_constraint(
+            ConstraintKind::PointOnLine,
+            vec![
+                edge.clone(),
+                point_target("entity:left", ControlPointKind::Start)
+            ],
+        )
+        .is_err());
+    let mut fixed_point = document.clone();
+    fixed_point
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:fixed",
+            ConstraintKind::Fixed,
+            vec![entity_target("entity:point")],
+            None,
+        )))
+        .unwrap();
+    assert!(fixed_point
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:offset",
+            ConstraintKind::PointOnLine,
+            vec![entity_target("entity:point"), edge.clone()],
+            None,
+        )))
+        .is_err());
+
+    let prepared = document
+        .preflight_constraint(
+            ConstraintKind::PointOnLine,
+            vec![edge, entity_target("entity:point")],
+        )
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:offset",
+            prepared.kind,
+            prepared.normalized_targets,
+            None,
+        )))
+        .unwrap();
+
+    let position = |document: &ProjectDocument| {
+        let entity = document.entity("entity:point").unwrap();
+        (point_x(entity), point_y(entity))
+    };
+    assert_eq!(position(&document), (10.0, 3.0));
+    let json = document.to_json_pretty_string().unwrap();
+    let mut document = ProjectDocument::from_json_str(&json).unwrap();
+    let mut rounded = document.clone();
+    rounded
+        .apply_command(DocumentCommand::AddDerivedElement(DerivedElement::fillet(
+            "derived:fillet",
+            None,
+            Fillet {
+                source_entity_ids: sources.clone(),
+                radius: ConstraintValue::FixedMm(8.0),
+                closed: true,
+            },
+        )))
+        .unwrap();
+    rounded
+        .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
+            vec!["derived:fillet".to_owned()],
+            5.0,
+            OffsetDirection::Inward,
+        )))
+        .unwrap();
+    assert_eq!(position(&rounded), (10.0, 5.0));
+
+    document
+        .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
+            sources.into_iter().rev().collect(),
+            5.0,
+            OffsetDirection::Inward,
+        )))
+        .unwrap();
+    assert_eq!(position(&document), (10.0, 5.0));
+
+    assert!(document
+        .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
+            vec!["entity:top".to_owned()],
+            5.0,
+            OffsetDirection::Left,
+        )))
+        .is_err());
+    assert_eq!(position(&document), (10.0, 5.0));
+
+    document
+        .apply_command(DocumentCommand::DeleteDerivedElement(
+            "derived:offset".to_owned(),
+        ))
+        .unwrap();
+    assert!(document.constraints().is_empty());
+    assert_eq!(position(&document), (10.0, 5.0));
+    document.undo().unwrap();
+    assert_eq!(document.constraints().len(), 1);
+}
 
 #[test]
 fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {

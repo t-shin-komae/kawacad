@@ -517,6 +517,7 @@
 "status.axis_distance_constraint_target_required" = "水平距離/垂直距離拘束には2点が必要です";
 "status.point_on_line_target_not_supported" = "%@ は直線上拘束の対象にできません";
 "status.point_on_line_target_required" = "直線上拘束には点と線分が必要です";
+"status.point_on_line_select_edge" = "対象が一意になるよう、線分の途中を選択してください";
 "status.specify_constraint" = "%@を指定してください";
 "status.segment_length_constraint_not_supported" = "%@ には線分長拘束を追加できません";
 "status.diameter_constraint_not_supported" = "%@ には直径拘束を追加できません";

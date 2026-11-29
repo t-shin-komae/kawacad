@@ -1177,6 +1177,21 @@ fn remap_target(
                 field: "duplicate selection",
                 reason: "target has a dependency outside the selection",
             }),
+        ConstraintTarget::OffsetLine {
+            offset_id,
+            source_id,
+        } => {
+            let remapped = derived_map.get(&offset_id).zip(entity_map.get(&source_id));
+            remapped
+                .map(|(offset, source)| ConstraintTarget::OffsetLine {
+                    offset_id: offset.clone(),
+                    source_id: source.clone(),
+                })
+                .ok_or(CommandError::InvalidValue {
+                    field: "duplicate selection",
+                    reason: "offset line has a dependency outside the selection",
+                })
+        }
         ConstraintTarget::ControlPoint { entity_id, point } => entity_map
             .get(&entity_id)
             .or_else(|| derived_map.get(&entity_id))

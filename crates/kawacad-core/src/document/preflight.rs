@@ -36,6 +36,15 @@ impl ProjectDocument {
             ConstraintKind::Radius => self.preflight_radius_constraint(targets),
             ConstraintKind::Angle => self.preflight_angle_constraint(targets),
             ConstraintKind::Tangent => self.preflight_tangent_constraint(targets),
+            ConstraintKind::PointOnLine
+                if targets
+                    .iter()
+                    .any(|target| matches!(target, ConstraintTarget::OffsetLine { .. })) =>
+            {
+                let result = self.preflight_result(kind, targets, None);
+                offset_line_constraint_targets(self, &result.normalized_targets)?;
+                Ok(result)
+            }
             ConstraintKind::PointOnLine => self.preflight_point_on_line_constraint(targets),
             ConstraintKind::PointOnCircle => {
                 point_circle_targets(self, &targets)?;

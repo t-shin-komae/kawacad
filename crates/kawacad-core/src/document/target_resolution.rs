@@ -3,6 +3,7 @@ use super::*;
 pub(in crate::document) fn constraint_target_entity_id(target: &ConstraintTarget) -> &str {
     match target {
         ConstraintTarget::Entity(entity_id) => entity_id,
+        ConstraintTarget::OffsetLine { offset_id, .. } => offset_id,
         ConstraintTarget::ControlPoint { entity_id, .. } => entity_id,
     }
 }
@@ -10,6 +11,10 @@ pub(in crate::document) fn constraint_target_entity_id(target: &ConstraintTarget
 pub(in crate::document) fn constraint_target_id(target: &ConstraintTarget) -> String {
     match target {
         ConstraintTarget::Entity(entity_id) => entity_id.clone(),
+        ConstraintTarget::OffsetLine {
+            offset_id,
+            source_id,
+        } => format!("{offset_id}#{source_id}"),
         ConstraintTarget::ControlPoint { entity_id, point } => {
             format!("{entity_id}#{}", control_point_name(*point))
         }
@@ -323,6 +328,7 @@ fn line_endpoint_candidates(
         _ => return Ok(Vec::new()),
     };
     match target {
+        ConstraintTarget::OffsetLine { .. } => Ok(Vec::new()),
         ConstraintTarget::Entity(_) => Ok(vec![
             LineEndpointCandidate {
                 target: ConstraintTarget::ControlPoint {
@@ -380,6 +386,7 @@ fn arc_endpoint_candidates(
     let start = point_from_entity_control_point(entity, ControlPointKind::Start)?;
     let end = point_from_entity_control_point(entity, ControlPointKind::End)?;
     match target {
+        ConstraintTarget::OffsetLine { .. } => Ok(Vec::new()),
         ConstraintTarget::Entity(_) => Ok(vec![
             ArcEndpointCandidate {
                 target: ConstraintTarget::ControlPoint {
@@ -613,7 +620,7 @@ pub(in crate::document) fn matches_line_entity(kind: &EntityKind) -> bool {
 pub(in crate::document) fn matches_line_target(entity: &Entity, target: &ConstraintTarget) -> bool {
     match target {
         ConstraintTarget::Entity(_) => matches_line_entity(&entity.kind),
-        ConstraintTarget::ControlPoint { .. } => false,
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => false,
     }
 }
 
@@ -623,6 +630,7 @@ pub(in crate::document) fn matches_point_target(
 ) -> bool {
     match target {
         ConstraintTarget::Entity(_) => matches!(entity.kind, EntityKind::Point(_)),
+        ConstraintTarget::OffsetLine { .. } => false,
         ConstraintTarget::ControlPoint { point, .. } => {
             matches_control_point_for_entity(&entity.kind, *point)
         }
@@ -656,6 +664,10 @@ pub(in crate::document) fn point_for_target(
         CommandError::broken_reference("constraint", "entity", constraint_target_entity_id(target))
     })?;
     match target {
+        ConstraintTarget::OffsetLine { .. } => Err(CommandError::InvalidValue {
+            field: "constraint targets",
+            reason: "offset edges are not points",
+        }),
         ConstraintTarget::Entity(_) => match entity.kind {
             EntityKind::Point(point) => Ok(point),
             _ => Err(CommandError::InvalidValue {
@@ -684,10 +696,12 @@ pub(in crate::document) fn line_for_entity_target(
                 reason: "entity target must resolve to a line-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "line constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "line constraints require entity targets",
+            })
+        }
     }
 }
 
@@ -706,10 +720,12 @@ pub(in crate::document) fn circle_for_entity_target(
                 reason: "entity target must resolve to a circle-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "diameter constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "diameter constraints require entity targets",
+            })
+        }
     }
 }
 
@@ -733,10 +749,12 @@ pub(in crate::document) fn radius_entity_for_target(
                 reason: "entity target must resolve to a radius-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "radius constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "radius constraints require entity targets",
+            })
+        }
     }
 }
 
@@ -755,10 +773,12 @@ pub(in crate::document) fn arc_for_entity_target(
                 reason: "entity target must resolve to an arc",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "arc angle constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "arc angle constraints require entity targets",
+            })
+        }
     }
 }
 

@@ -227,10 +227,17 @@ enum CoreControlPoint: String, Codable, Hashable {
 enum CoreConstraintTarget: Codable, Hashable {
   case entity(String)
   case controlPoint(entityID: String, point: CoreControlPoint)
+  case offsetLine(offsetID: String, sourceID: String)
 
   private enum CodingKeys: String, CodingKey {
     case entity
     case controlPoint
+    case offsetLine
+  }
+
+  private enum OffsetLineCodingKeys: String, CodingKey {
+    case offsetID = "offset_id"
+    case sourceID = "source_id"
   }
 
   private enum ControlPointCodingKeys: String, CodingKey {
@@ -242,6 +249,15 @@ enum CoreConstraintTarget: Codable, Hashable {
     let container = try decoder.container(keyedBy: CodingKeys.self)
     if let entityID = try container.decodeIfPresent(String.self, forKey: .entity) {
       self = .entity(entityID)
+      return
+    }
+    if container.contains(.offsetLine) {
+      let line = try container.nestedContainer(
+        keyedBy: OffsetLineCodingKeys.self, forKey: .offsetLine)
+      self = .offsetLine(
+        offsetID: try line.decode(String.self, forKey: .offsetID),
+        sourceID: try line.decode(String.self, forKey: .sourceID)
+      )
       return
     }
     let pointContainer = try container.nestedContainer(
@@ -266,6 +282,10 @@ enum CoreConstraintTarget: Codable, Hashable {
       )
       try pointContainer.encode(entityID, forKey: .entityID)
       try pointContainer.encode(point, forKey: .point)
+    case .offsetLine(let offsetID, let sourceID):
+      var line = container.nestedContainer(keyedBy: OffsetLineCodingKeys.self, forKey: .offsetLine)
+      try line.encode(offsetID, forKey: .offsetID)
+      try line.encode(sourceID, forKey: .sourceID)
     }
   }
 
@@ -273,7 +293,7 @@ enum CoreConstraintTarget: Codable, Hashable {
     switch self {
     case .entity(let entityID):
       return entityID
-    case .controlPoint(let entityID, _):
+    case .controlPoint(let entityID, _), .offsetLine(let entityID, _):
       return entityID
     }
   }
@@ -282,6 +302,8 @@ enum CoreConstraintTarget: Codable, Hashable {
     switch self {
     case .entity(let entityID):
       return ["entity": entityID]
+    case .offsetLine(let offsetID, let sourceID):
+      return ["offsetLine": ["offset_id": offsetID, "source_id": sourceID]]
     case .controlPoint(let entityID, let point):
       return [
         "controlPoint": [
@@ -488,6 +510,10 @@ extension CoreConstraintTarget {
     switch self {
     case .entity(let entityID):
       .object(["entity": .string(entityID)])
+    case .offsetLine(let offsetID, let sourceID):
+      .object([
+        "offsetLine": .object(["offset_id": .string(offsetID), "source_id": .string(sourceID)])
+      ])
     case .controlPoint(let entityID, let point):
       .object([
         "controlPoint": .object([
@@ -501,6 +527,13 @@ extension CoreConstraintTarget {
   init?(jsonObject: [String: Any]) {
     if let entityID = jsonObject["entity"] as? String {
       self = .entity(entityID)
+      return
+    }
+    if let line = jsonObject["offsetLine"] as? [String: Any],
+      let offsetID = line["offset_id"] as? String,
+      let sourceID = line["source_id"] as? String
+    {
+      self = .offsetLine(offsetID: offsetID, sourceID: sourceID)
       return
     }
     guard let control = jsonObject["controlPoint"] as? [String: Any],

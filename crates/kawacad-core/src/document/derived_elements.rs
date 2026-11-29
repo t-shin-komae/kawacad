@@ -178,7 +178,24 @@ impl ProjectDocument {
             });
         }
 
-        let source_entities = if offset_curve.source_resolved_entity_ids.is_empty() {
+        let sources = self.resolve_offset_sources(offset_curve, stack)?;
+        offset_entities_for_sources(
+            &derived_element.id,
+            derived_element.layer_id.clone(),
+            derived_element.style_id.clone(),
+            &sources,
+            distance_mm,
+            offset_curve.direction,
+            &mut Default::default(),
+        )
+    }
+
+    fn resolve_offset_sources(
+        &self,
+        offset_curve: &OffsetCurve,
+        stack: &mut Vec<String>,
+    ) -> CommandResult<Vec<Entity>> {
+        let sources = if offset_curve.source_resolved_entity_ids.is_empty() {
             let mut sources = Vec::new();
             for source_id in &offset_curve.source_entity_ids {
                 if let Some(source) = self.entity(source_id) {
@@ -218,15 +235,78 @@ impl ProjectDocument {
                 })
                 .collect::<CommandResult<Vec<_>>>()?
         };
+        Ok(sources)
+    }
 
-        offset_entities_for_sources(
-            &derived_element.id,
-            derived_element.layer_id.clone(),
-            derived_element.style_id.clone(),
-            &source_entities,
+    pub(in crate::document) fn offset_line_edges(
+        &self,
+        derived: &DerivedElement,
+    ) -> CommandResult<Vec<(Entity, String)>> {
+        let DerivedElementKind::OffsetCurve(offset) = &derived.kind else {
+            return Ok(Vec::new());
+        };
+        let sources = self.resolve_offset_sources(offset, &mut vec![derived.id.clone()])?;
+        let mut origins = std::collections::BTreeMap::new();
+        let distance_mm =
+            resolve_length_value_mm(&self.parameters, Some(&offset.distance), "offset distance")?;
+        let resolved = offset_entities_for_sources(
+            &derived.id,
+            derived.layer_id.clone(),
+            derived.style_id.clone(),
+            &sources,
             distance_mm,
-            offset_curve.direction,
-        )
+            offset.direction,
+            &mut origins,
+        )?;
+        let roots = self.line_source_roots(&offset.source_entity_ids)?;
+        Ok(resolved
+            .into_iter()
+            .filter_map(|edge| {
+                let source = origins.get(&edge.id)?;
+                let root = roots.get(source)?;
+                Some((edge, root.clone()))
+            })
+            .collect())
+    }
+
+    fn line_source_roots(
+        &self,
+        source_ids: &[String],
+    ) -> CommandResult<std::collections::BTreeMap<String, String>> {
+        let mut roots = std::collections::BTreeMap::new();
+        for id in source_ids {
+            if self
+                .entity(id)
+                .is_some_and(|entity| matches_line_entity(&entity.kind))
+            {
+                roots.insert(id.clone(), id.clone());
+            } else if let Some(source) = self.derived_element(id) {
+                match &source.kind {
+                    DerivedElementKind::OffsetCurve(_) => {
+                        roots.extend(
+                            self.offset_line_edges(source)?
+                                .into_iter()
+                                .map(|(edge, root)| (edge.id, root)),
+                        );
+                    }
+                    DerivedElementKind::Fillet(fillet) => {
+                        let resolved = self.resolve_derived_element(source)?;
+                        let previous = self.line_source_roots(&fillet.source_entity_ids)?;
+                        roots.extend(
+                            resolved_source_ids(self, source, &resolved)
+                                .into_iter()
+                                .zip(resolved)
+                                .filter_map(|(source_id, edge)| {
+                                    previous
+                                        .get(&source_id?)
+                                        .map(|root| (edge.id, root.clone()))
+                                }),
+                        );
+                    }
+                }
+            }
+        }
+        Ok(roots)
     }
 
     fn resolve_fillet(
@@ -667,11 +747,27 @@ fn resolved_source_ids(
             } else {
                 &offset.source_resolved_entity_ids
             };
-            if source_ids.len() == resolved.len() {
-                return source_ids.iter().cloned().map(Some).collect();
-            }
-            let source_id = (source_ids.len() == 1).then(|| source_ids[0].clone());
-            vec![source_id; resolved.len()]
+            let sources = document
+                .offset_line_edges(derived_element)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(edge, source)| (edge.id, source))
+                .collect::<std::collections::BTreeMap<_, _>>();
+            resolved
+                .iter()
+                .enumerate()
+                .map(|(index, edge)| {
+                    if matches_line_entity(&edge.kind) {
+                        let source = sources.get(&edge.id)?;
+                        (sources.values().filter(|root| *root == source).count() == 1)
+                            .then(|| source.clone())
+                    } else if source_ids.len() == resolved.len() {
+                        Some(source_ids[index].clone())
+                    } else {
+                        (source_ids.len() == 1).then(|| source_ids[0].clone())
+                    }
+                })
+                .collect()
         }
         DerivedElementKind::Fillet(fillet) => {
             let mut sources = Vec::new();
@@ -690,16 +786,16 @@ fn resolved_source_ids(
             else {
                 return vec![None; resolved.len()];
             };
-            let mut next_line = 0;
+            let mut source_lines = ordered_sources
+                .iter()
+                .filter(|entity| matches_line_entity(&entity.kind));
             resolved
                 .iter()
                 .map(|entity| {
                     if !matches!(entity.kind, EntityKind::LineSegment(_)) {
                         return None;
                     }
-                    let source_id = ordered_sources.get(next_line).map(|item| item.id.clone());
-                    next_line += 1;
-                    source_id
+                    source_lines.next().map(|item| item.id.clone())
                 })
                 .collect()
         }
@@ -1402,6 +1498,7 @@ fn offset_entities_for_sources(
     sources: &[Entity],
     distance_mm: f64,
     direction: OffsetDirection,
+    line_origins: &mut std::collections::BTreeMap<String, String>,
 ) -> CommandResult<Vec<Entity>> {
     let ordered_sources = order_continuous_sources(sources)?;
     let sources = ordered_sources.as_slice();
@@ -1423,6 +1520,11 @@ fn offset_entities_for_sources(
             style_id: style_id.clone(),
             index: generated_index,
         })?;
+        for edge in &offset_entities {
+            if matches_line_entity(&edge.kind) {
+                line_origins.insert(edge.id.clone(), source.id.clone());
+            }
+        }
         generated_index += offset_entities.len();
 
         if !closed {
@@ -2185,6 +2287,7 @@ mod tests {
             &sources,
             1.0,
             OffsetDirection::Left,
+            &mut Default::default(),
         )
         .expect("open polyline should offset");
 

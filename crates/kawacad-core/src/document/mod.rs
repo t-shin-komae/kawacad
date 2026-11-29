@@ -13,6 +13,7 @@ mod history;
 mod io;
 mod measurement_annotations;
 mod metadata;
+mod offset_line_constraint;
 mod output_model_builder;
 mod parts;
 mod planar_geometry;
@@ -72,6 +73,7 @@ use entity_update::*;
 use history::HistoryStore;
 use io::DocumentIo;
 pub use metadata::{DocumentIoError, DocumentMetadata, DocumentValidationError};
+use offset_line_constraint::*;
 use output_model_builder::OutputModelBuilder;
 pub use parts::PartLibraryExport;
 use parts::*;
@@ -429,6 +431,11 @@ impl ProjectDocument {
             .map(|item| item.id.as_str())
             .collect::<BTreeSet<_>>();
         self.constraints.retain(|constraint| {
+            if is_offset_line_constraint(constraint) {
+                return !constraint.targets.iter().any(|target| matches!(target,
+                    ConstraintTarget::OffsetLine { offset_id, .. } if removed_derived_ids.contains(offset_id.as_str())
+                ));
+            }
             if constraint.kind != ConstraintKind::PointOnCircle {
                 return true;
             }
@@ -437,11 +444,11 @@ impl ProjectDocument {
             };
             !removed_derived_ids.contains(circle_id.as_str())
         });
-        let has_circle_constraint = self
-            .constraints
-            .iter()
-            .any(|constraint| constraint.kind == ConstraintKind::PointOnCircle);
-        if has_circle_constraint {
+        let has_derived_geometry_constraint = self.constraints.iter().any(|constraint| {
+            constraint.kind == ConstraintKind::PointOnCircle
+                || is_offset_line_constraint(constraint)
+        });
+        if has_derived_geometry_constraint {
             if self.derived_elements != previous.derived_elements {
                 let solved = ConstraintSolver::solve_constraints_from_entities(
                     self,
@@ -745,7 +752,8 @@ fn fixed_part_contents_match(
         let touches_part = |constraint: &&Constraint| {
             constraint.targets.iter().any(|target| match target {
                 ConstraintTarget::Entity(id)
-                | ConstraintTarget::ControlPoint { entity_id: id, .. } => owns(id),
+                | ConstraintTarget::ControlPoint { entity_id: id, .. }
+                | ConstraintTarget::OffsetLine { offset_id: id, .. } => owns(id),
             })
         };
         let before_constraints = before

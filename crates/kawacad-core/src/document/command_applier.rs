@@ -1163,7 +1163,10 @@ impl ProjectDocument {
             &constraint.id,
         )?;
         for (index, target) in constraint.targets.iter().enumerate() {
-            if !is_derived_circle_reference(self, constraint.kind, index, target) {
+            if !is_derived_circle_reference(self, constraint.kind, index, target)
+                && !(is_offset_line_constraint(&constraint)
+                    && matches!(target, ConstraintTarget::OffsetLine { .. }))
+            {
                 self.ensure_entity_exists("constraint", constraint_target_entity_id(target))?;
             }
         }
@@ -1270,7 +1273,10 @@ impl ProjectDocument {
     pub(crate) fn update_constraint(&mut self, constraint: Constraint) -> CommandResult {
         ensure_non_empty_id("constraint", &constraint.id)?;
         for (index, target) in constraint.targets.iter().enumerate() {
-            if !is_derived_circle_reference(self, constraint.kind, index, target) {
+            if !is_derived_circle_reference(self, constraint.kind, index, target)
+                && !(is_offset_line_constraint(&constraint)
+                    && matches!(target, ConstraintTarget::OffsetLine { .. }))
+            {
                 self.ensure_entity_exists("constraint", constraint_target_entity_id(target))?;
             }
         }

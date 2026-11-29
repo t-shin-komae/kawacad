@@ -37,10 +37,12 @@ pub(in crate::document) fn set_line_endpoint_for_entity_target(
                 reason: "entity target must resolve to a line-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "line constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "line constraints require entity targets",
+            })
+        }
     }
 }
 
@@ -67,10 +69,12 @@ pub(in crate::document) fn set_line_length_for_target(
                 reason: "entity target must resolve to a line-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "line constraints require line targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "line constraints require line targets",
+            })
+        }
     }
 }
 
@@ -93,10 +97,12 @@ pub(in crate::document) fn set_circle_diameter_for_target(
                 reason: "entity target must resolve to a circle-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "diameter constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "diameter constraints require entity targets",
+            })
+        }
     }
 }
 
@@ -123,10 +129,12 @@ pub(in crate::document) fn set_radius_for_target(
                 reason: "entity target must resolve to a radius-compatible entity",
             }),
         },
-        ConstraintTarget::ControlPoint { .. } => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "radius constraints require entity targets",
-        }),
+        ConstraintTarget::OffsetLine { .. } | ConstraintTarget::ControlPoint { .. } => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "radius constraints require entity targets",
+            })
+        }
     }
 }
 
@@ -149,6 +157,10 @@ pub(in crate::document) fn set_point_for_target(
                 reason: "entity target must resolve to a point-compatible entity",
             }),
         },
+        ConstraintTarget::OffsetLine { .. } => Err(CommandError::InvalidValue {
+            field: "constraint targets",
+            reason: "offset edges are not points",
+        }),
         ConstraintTarget::ControlPoint {
             point: control_point,
             ..

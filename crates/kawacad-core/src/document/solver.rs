@@ -176,16 +176,26 @@ impl ConstraintSolver {
             .iter()
             .any(|constraint| constraint.kind == ConstraintKind::PointOnCircle);
 
+        let has_offset_line_constraints = constraints.iter().any(is_offset_line_constraint);
         loop {
             let _iteration = state.begin_iteration()?;
             let mut solved_entities =
                 solve_constraint_system(parameters, state.entities(), constraints)?;
+            if has_offset_line_constraints {
+                apply_offset_line_constraints(
+                    document,
+                    parameters,
+                    &mut solved_entities,
+                    constraints,
+                )?;
+            }
             if has_circle_constraints {
                 apply_circle_constraints(document, parameters, &mut solved_entities, constraints)?;
             }
             // Midpoint and circle constraints can move endpoints before propagation.
             if !has_midpoint_constraints
                 && !has_circle_constraints
+                && !has_offset_line_constraints
                 && SatisfactionCheck::evaluate(document, parameters, &solved_entities, constraints)
                     .has_non_coincident_conflicts()
             {

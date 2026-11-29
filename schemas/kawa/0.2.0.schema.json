@@ -743,6 +743,22 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["offsetLine"],
+          "properties": {
+            "offsetLine": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["offset_id", "source_id"],
+              "properties": {
+                "offset_id": { "type": "string", "minLength": 1 },
+                "source_id": { "type": "string", "minLength": 1 }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": [
             "entity"
           ],
