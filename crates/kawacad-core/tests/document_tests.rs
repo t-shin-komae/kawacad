@@ -121,6 +121,27 @@ fn point_on_offset_edge_follows_the_same_side_of_a_closed_outline() {
     assert_eq!(position(&document), (10.0, 3.0));
     let json = document.to_json_pretty_string().unwrap();
     let mut document = ProjectDocument::from_json_str(&json).unwrap();
+    let mut rounded = document.clone();
+    rounded
+        .apply_command(DocumentCommand::AddDerivedElement(DerivedElement::fillet(
+            "derived:fillet",
+            None,
+            Fillet {
+                source_entity_ids: sources.clone(),
+                radius: ConstraintValue::FixedMm(8.0),
+                closed: true,
+            },
+        )))
+        .unwrap();
+    rounded
+        .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
+            vec!["derived:fillet".to_owned()],
+            5.0,
+            OffsetDirection::Inward,
+        )))
+        .unwrap();
+    assert_eq!(position(&rounded), (10.0, 5.0));
+
     document
         .apply_command(DocumentCommand::UpdateDerivedElement(make_offset(
             sources.into_iter().rev().collect(),

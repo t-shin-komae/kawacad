@@ -7,8 +7,12 @@ extension ConstraintActionHandler {
       let entity = entities.first(where: { $0.id == target.entityID })
     else {
       if canvasPresentation.selectedTool == .pointOnLine,
-        !canvasPresentation.pendingConstraintTargets.isEmpty
+        let first = canvasPresentation.pendingConstraintTargets.first
       {
+        statusMessage =
+          first.isPointTarget
+          ? AppStrings.tr("status.point_on_line_select_edge")
+          : AppStrings.tr("canvas.constraint_hint.point")
         return
       }
       canvasPresentation.setPendingConstraintTargets([])
@@ -506,29 +510,26 @@ extension ConstraintActionHandler {
       collectConstraintTarget(
         selectedTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
       ) { targets in
-        let targetPayloads = targets.map { selection in
+        let wireTargets = targets.map { selection in
           if let edge = entities.first(where: { $0.id == selection.entityID }),
             let offsetID = edge.derivedElementID, let sourceID = edge.sourceEntityID
           {
             return CoreConstraintTarget.offsetLine(offsetID: offsetID, sourceID: sourceID)
-              .jsonObject
           }
-          return selection.constraintJSON
+          return selection.wireTarget
         }
-        guard
-          let result = coreConstraintPreflightResult(
-            kind: canvasPresentation.selectedTool.constraintKind,
-            targets: targetPayloads
+        switch cadSession.preflightConstraint(
+          kind: CanvasTool.pointOnLine.constraintKind, targets: wireTargets)
+        {
+        case .success(let result):
+          applyConstraint(
+            kind: result.kind,
+            targets: CanvasInteractionFeature.constraintTargetPayloads(
+              from: result, fallback: wireTargets.map(\.jsonObject))
           )
-        else {
-          statusMessage = AppStrings.tr("status.point_on_line_target_required")
-          return
+        case .failure(let error):
+          presentCoreFailure(error, operation: "preflightConstraint")
         }
-        applyConstraint(
-          kind: result.kind,
-          targets: CanvasInteractionFeature.constraintTargetPayloads(
-            from: result, fallback: targetPayloads)
-        )
       }
 
     case .symmetric:
