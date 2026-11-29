@@ -63,10 +63,11 @@ struct CanvasHitTesting {
     at point: CGPoint,
     includeEditHandles: Bool = false
   ) -> [CanvasSelectionTarget] {
+    let usesBasePointsOnly = selectedTool == .pointOnLine || selectedTool == .tangent
     let hits =
       displayEntities
       .reversed()
-      .filter { selectedTool != .pointOnLine || $0.derivedElementID == nil }
+      .filter { !usesBasePointsOnly || $0.derivedElementID == nil }
       .flatMap { includeEditHandles ? $0.editPointTargets : $0.pointSelectionTargets }
       .filter { includeEditHandles || ($0.target.controlPoint?.isConstraintCompatible ?? true) }
       .filter { !includeEditHandles || $0.target.controlPoint != nil }

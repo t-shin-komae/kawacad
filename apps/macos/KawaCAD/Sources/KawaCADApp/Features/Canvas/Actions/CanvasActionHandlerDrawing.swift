@@ -256,7 +256,7 @@ extension CanvasActionHandler {
     let curve = CanvasBezier(
       start: points[0], startHandle: points[1], endHandle: point, end: points[2])
     let entity = CanvasEntity(
-      id: "entity:bezier-(UUID().uuidString.lowercased())",
+      id: "entity:bezier-\(commandFactory.uuidProvider())",
       label: CanvasTool.bezier.displayName, kind: .cubicBezier,
       layerID: activeDrawingLayerID(for: .bezier), styleID: drawingSharedStyleID(for: .bezier),
       geometry: .cubicBezier(curve))

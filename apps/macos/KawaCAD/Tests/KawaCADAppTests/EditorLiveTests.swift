@@ -136,6 +136,30 @@ struct EditorLiveTests {
     #expect(sides.count == 6)
     #expect(editor.actions.document.constraints.contains { $0.rawKind == "regularPolygon" })
     let side = try #require(sides.first)
+    guard case .line(let start, let end, _) = side.geometry else {
+      Issue.record("正六角形の辺が線分として作成されていません")
+      return
+    }
+    menu.activateTool(.select)
+    try click(.init(xMM: (start.xMM + end.xMM) / 2, yMM: (start.yMM + end.yMM) / 2), in: editor)
+    #expect(editor.canvasPresentation.selectedEntityID == side.id)
+    #expect(editor.actions.document.setSelectedLineLength(30))
+    let resized = editor.actions.document.entities
+    for original in sides {
+      let updated = try #require(resized.first { $0.id == original.id })
+      guard case .line(let oldStart, let oldEnd, _) = original.geometry,
+        case .line(let newStart, let newEnd, _) = updated.geometry
+      else {
+        Issue.record("辺長の編集後に線分が見つかりません")
+        return
+      }
+      #expect(abs(CanvasInteractionFeature.distance(newStart, newEnd) - 30) < 0.0001)
+      let expectedStart = ModelPoint(xMM: oldStart.xMM * 1.5, yMM: oldStart.yMM * 1.5)
+      let expectedEnd = ModelPoint(xMM: oldEnd.xMM * 1.5, yMM: oldEnd.yMM * 1.5)
+      #expect(CanvasInteractionFeature.distance(newStart, expectedStart) < 0.0001)
+      #expect(CanvasInteractionFeature.distance(newEnd, expectedEnd) < 0.0001)
+    }
+    menu.undo()
     let command = DocumentCommandFactory().makeAddConstraintCommand(
       kind: "segmentLength", displayName: CanvasTool.segmentLength.displayName,
       targets: [side.entitySelectionTarget.constraintJSON], value: ["fixedMm": 30.0])
@@ -194,6 +218,21 @@ struct EditorLiveTests {
     offset.updateValueText("3")
     offset.commit()
     #expect(editor.actions.document.derivedElements.count == 1)
+
+    menu.activateTool(.bezier)
+    let nextStart = ModelPoint(xMM: 51, yMM: 11)
+    try click(nextStart, in: editor)
+    try click(.init(xMM: 66, yMM: 7), in: editor)
+    try click(.init(xMM: 93, yMM: 5), in: editor)
+    try click(.init(xMM: 82, yMM: 13), in: editor)
+    let curves = editor.actions.document.entities.filter { $0.kind == .cubicBezier }
+    try #require(curves.count == 2)
+    #expect(Set(curves.map(\.id)).count == 2)
+
+    menu.activateTool(.tangent)
+    try click(curve.end, in: editor)
+    try click(nextStart, in: editor)
+    #expect(editor.actions.document.constraints.filter { $0.rawKind == "smoothJoin" }.count == 2)
 
     menu.exportPDFPanel()
     editor.actions.output.confirmOutputRequest(saveURL: pdf)
