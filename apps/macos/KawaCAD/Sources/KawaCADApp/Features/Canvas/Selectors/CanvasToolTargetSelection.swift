@@ -101,6 +101,10 @@ extension CanvasTool {
       return .pointThenLine([.line, .centerLine, .point])
     case .horizontalDistance, .verticalDistance:
       return .pointFirst([.point])
+    case .mirrorCopy:
+      return .lineFirst([.centerLine])
+    case .trimLine, .extendLine:
+      return .lineFirst([.line])
     case .pointOnLine:
       return .pointFirst([.point, .line, .centerLine])
     case .midpoint:

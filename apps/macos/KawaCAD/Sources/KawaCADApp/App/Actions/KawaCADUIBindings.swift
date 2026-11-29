@@ -195,7 +195,7 @@ struct KawaCADUIBindings {
       selectStitchStartPoint: { handler.canvas.selectStitchStartPoint($0) },
       updateFreeText: { handler.canvas.updateFreeText($0) },
       hoverConstraint: { handler.canvas.hoverConstraint($0) },
-      selectTarget: { handler.constraints.handleConstraintTargetSelection($0) },
+      selectTarget: { handler.canvas.selectTarget($0) },
       handleCanvasPlacement: { handler.canvas.handleCanvasPlacement($0, modifiers: $1) },
       handleCanvasHover: { handler.canvas.handleCanvasHover($0, modifiers: $1) },
       handleCanvasCursor: { handler.canvas.handleCanvasCursor($0, canvasPoint: $1) },
