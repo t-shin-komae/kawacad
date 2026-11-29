@@ -36,6 +36,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case angle
   case symmetric
   case pointOnLine
+  case midpoint
   case distance
   case horizontalDistance
   case verticalDistance
@@ -79,6 +80,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .equalLength: return .system("ruler")
     case .angle: return .angle
     case .symmetric: return .symmetric
+    case .midpoint: return .system("triangle")
     case .pointOnLine: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .distance: return .dimension(.distance)
     case .horizontalDistance: return .horizontalDistance
@@ -127,6 +129,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return AppStrings.tr("tool.angle")
     case .symmetric: return AppStrings.tr("tool.symmetric")
     case .pointOnLine: return AppStrings.tr("tool.point_on_line")
+    case .midpoint: return AppStrings.tr("tool.midpoint")
     case .distance: return AppStrings.tr("tool.distance")
     case .horizontalDistance: return AppStrings.tr("tool.horizontal_distance")
     case .verticalDistance: return AppStrings.tr("tool.vertical_distance")
@@ -156,7 +159,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
       .equalLength,
       .angle, .symmetric,
-      .pointOnLine, .fixed:
+      .pointOnLine, .midpoint, .fixed:
       return AppStrings.tr("tool.group.constraint")
     case .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -174,6 +177,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .horizontal,
       .vertical,
       .parallel, .perpendicular, .tangent, .equalLength, .angle, .symmetric, .pointOnLine,
+      .midpoint,
       .lineLineDistance,
       .fixed, .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius,
       .measureDiameter,
@@ -225,6 +229,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return AppStrings.tr("tool.idle.angle")
     case .symmetric: return AppStrings.tr("tool.idle.symmetric")
     case .pointOnLine: return AppStrings.tr("tool.idle.point_on_line")
+    case .midpoint: return AppStrings.tr("tool.idle.midpoint")
     case .distance: return AppStrings.tr("tool.idle.distance")
     case .horizontalDistance: return AppStrings.tr("tool.idle.horizontal_distance")
     case .verticalDistance: return AppStrings.tr("tool.idle.vertical_distance")
@@ -260,7 +265,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .offset, .fillet, .coincident, .concentric, .horizontal, .vertical, .parallel,
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
-      .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
+      .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed:
       return true
     case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
@@ -304,6 +309,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return "angle"
     case .symmetric: return "symmetric"
     case .pointOnLine: return "pointOnLine"
+    case .midpoint: return "midpoint"
     case .distance: return "distance"
     case .horizontalDistance: return "horizontalDistance"
     case .verticalDistance: return "verticalDistance"

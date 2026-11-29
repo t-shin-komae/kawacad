@@ -29,6 +29,58 @@ use kawacad_core::stitch_start_points::StitchStartPoint;
 use support::*;
 
 #[test]
+fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {
+    let mut document = ProjectDocument::new("Midpoint");
+    document
+        .apply_command(DocumentCommand::AddEntity(point_entity(
+            "entity:point",
+            point(4.0, 7.0),
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddEntity(line_entity(
+            "entity:line",
+            point(0.0, 0.0),
+            point(20.0, 0.0),
+        )))
+        .unwrap();
+    let targets = vec![entity_target("entity:line"), entity_target("entity:point")];
+    let prepared = document
+        .preflight_constraint(ConstraintKind::Midpoint, targets)
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:midpoint",
+            prepared.kind,
+            prepared.normalized_targets,
+            None,
+        )))
+        .unwrap();
+
+    let position = |document: &ProjectDocument| {
+        let entity = document.entity("entity:point").unwrap();
+        (point_x(entity), point_y(entity))
+    };
+    assert_eq!(position(&document), (10.0, 0.0));
+    let json = document.to_json_pretty_string().unwrap();
+    let mut document = ProjectDocument::from_json_str(&json).unwrap();
+    document
+        .apply_command(DocumentCommand::UpdateEntity(line_entity(
+            "entity:line",
+            point(0.0, 0.0),
+            point(30.0, 4.0),
+        )))
+        .unwrap();
+    assert_eq!(position(&document), (15.0, 2.0));
+
+    document
+        .apply_command(DocumentCommand::DeleteEntity("entity:line".to_owned()))
+        .unwrap();
+    assert!(document.constraints().is_empty());
+    assert_eq!(position(&document), (15.0, 2.0));
+}
+
+#[test]
 fn new_document_uses_expected_defaults_and_snapshot() {
     let document = ProjectDocument::new("Leather");
 
@@ -3541,6 +3593,7 @@ fn kawa_schema_constraint_kinds_match_public_constraint_kind_json() {
         ConstraintKind::PointLineDistance,
         ConstraintKind::LineLineDistance,
         ConstraintKind::PointOnLine,
+        ConstraintKind::Midpoint,
         ConstraintKind::SegmentLength,
         ConstraintKind::Angle,
         ConstraintKind::Fixed,

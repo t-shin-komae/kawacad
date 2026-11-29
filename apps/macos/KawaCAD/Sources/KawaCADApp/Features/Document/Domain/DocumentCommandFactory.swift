@@ -456,7 +456,8 @@ struct DocumentCommandFactory {
       .horizontal,
       .vertical,
       .parallel, .perpendicular, .tangent, .equalLength,
-      .angle, .symmetric, .pointOnLine, .distance, .horizontalDistance, .verticalDistance,
+      .angle, .symmetric, .pointOnLine, .midpoint, .distance, .horizontalDistance,
+      .verticalDistance,
       .lineLineDistance, .segmentLength, .diameter, .radius, .fixed, .offset, .fillet,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:

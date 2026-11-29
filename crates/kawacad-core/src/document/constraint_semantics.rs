@@ -71,6 +71,14 @@ pub(in crate::document) fn validate_constraint_semantics(
             )?;
             require_one_point_and_one_line(document, constraint)
         }
+        ConstraintKind::Midpoint => {
+            ensure_value_kind(
+                &constraint.value,
+                AllowedConstraintValue::None,
+                "midpoint constraint value",
+            )?;
+            midpoint_constraint_targets(&document.entities, &constraint.targets).map(|_| ())
+        }
         ConstraintKind::Diameter => {
             ensure_value_kind(
                 &constraint.value,
@@ -177,9 +185,8 @@ fn constraint_targets_are_equivalent(
         | ConstraintKind::Parallel
         | ConstraintKind::Perpendicular
         | ConstraintKind::LineLineDistance
-        | ConstraintKind::EqualSegmentLength => {
-            unordered_pair_targets_match(&first.targets, &second.targets)
-        }
+        | ConstraintKind::EqualSegmentLength
+        | ConstraintKind::Midpoint => unordered_pair_targets_match(&first.targets, &second.targets),
         ConstraintKind::Horizontal | ConstraintKind::Vertical => {
             match (first.targets.as_slice(), second.targets.as_slice()) {
                 ([first_target], [second_target]) => first_target == second_target,
@@ -214,7 +221,8 @@ fn constraint_values_are_equivalent(
         | ConstraintKind::Tangent
         | ConstraintKind::EqualSegmentLength
         | ConstraintKind::Symmetric
-        | ConstraintKind::PointOnLine => true,
+        | ConstraintKind::PointOnLine
+        | ConstraintKind::Midpoint => true,
         ConstraintKind::SegmentLength
         | ConstraintKind::Distance
         | ConstraintKind::HorizontalDistance

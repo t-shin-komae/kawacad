@@ -103,6 +103,8 @@ extension CanvasTool {
       return .pointFirst([.point])
     case .pointOnLine:
       return .pointFirst([.point, .line, .centerLine])
+    case .midpoint:
+      return .pointFirst([.point, .line])
     case .segmentLength, .lineLineDistance, .parallel, .perpendicular, .equalLength:
       return .lineFirst([.line, .centerLine])
     case .tangent:

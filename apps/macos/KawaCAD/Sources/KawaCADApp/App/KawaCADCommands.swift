@@ -203,6 +203,7 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.angle")) { uiBindings.menu.activateTool(.angle) }
       Button(AppStrings.tr("tool.symmetric")) { uiBindings.menu.activateTool(.symmetric) }
       Button(AppStrings.tr("tool.point_on_line")) { uiBindings.menu.activateTool(.pointOnLine) }
+      Button(AppStrings.tr("tool.midpoint")) { uiBindings.menu.activateTool(.midpoint) }
       Button(AppStrings.tr("tool.fixed")) { uiBindings.menu.activateTool(.fixed) }
       Divider()
       Button(InspectorTab.parameters.title) { showInspector(.parameters) }

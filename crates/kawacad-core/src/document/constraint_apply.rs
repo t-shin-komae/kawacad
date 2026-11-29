@@ -151,6 +151,10 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
             apply_line_line_distance_constraint(parameters, entities, constraint)
         }
         ConstraintKind::PointOnLine => apply_point_on_line_constraint(entities, constraint),
+        ConstraintKind::Midpoint => {
+            let (target, _, midpoint) = midpoint_constraint_targets(entities, &constraint.targets)?;
+            set_point_for_target(entities, target, midpoint)
+        }
         ConstraintKind::Parallel => apply_parallel_constraint(entities, constraint),
         ConstraintKind::Perpendicular => apply_perpendicular_constraint(entities, constraint),
         ConstraintKind::Tangent => apply_tangent_constraint(entities, constraint),
