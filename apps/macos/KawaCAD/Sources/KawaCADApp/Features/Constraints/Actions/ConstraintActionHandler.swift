@@ -416,6 +416,27 @@ extension ConstraintActionHandler {
         )
       }
 
+    case .midpoint:
+      guard
+        let selectedTarget = ConstraintTargetPreflight.pointOrLineTarget(
+          from: target, fallbackEntity: entity
+        ), selectedTarget.isPointTarget || CanvasTargetKind.line.matches(selectedTarget)
+      else {
+        statusMessage = AppStrings.tr("status.midpoint_target_required")
+        return
+      }
+      if let first = canvasPresentation.pendingConstraintTargets.first,
+        first.entityID == selectedTarget.entityID
+          || first.isPointTarget == selectedTarget.isPointTarget
+      {
+        statusMessage = AppStrings.tr("status.midpoint_target_required")
+        return
+      }
+      collectConstraintTarget(selectedTarget, requiredCount: 2) { targets in
+        applyConstraintUsingCoreNormalization(
+          kind: CanvasTool.midpoint.constraintKind, targets: targets.map(\.constraintJSON))
+      }
+
     case .pointOnLine:
       guard
         let selectedTarget = ConstraintTargetPreflight.pointOrLineTarget(

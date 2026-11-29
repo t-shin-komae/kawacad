@@ -15,7 +15,7 @@ enum CanvasSelectionPriority {
     entityTarget: CanvasSelectionTarget?,
     pendingTargets: [CanvasSelectionTarget] = []
   ) -> CanvasSelectionTarget? {
-    if tool == .pointOnLine {
+    if tool == .pointOnLine || tool == .midpoint {
       let hasPendingPoint = pendingTargets.contains(where: \.isPointTarget)
       let hasPendingLine = pendingTargets.contains(where: \.isLineTarget)
       if hasPendingPoint && !hasPendingLine {

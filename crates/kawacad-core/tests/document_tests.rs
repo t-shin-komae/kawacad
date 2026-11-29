@@ -29,6 +29,83 @@ use kawacad_core::stitch_start_points::StitchStartPoint;
 use support::*;
 
 #[test]
+fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {
+    let mut document = ProjectDocument::new("Midpoint");
+    document
+        .apply_command(DocumentCommand::AddEntity(point_entity(
+            "entity:point",
+            point(4.0, 7.0),
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddEntity(line_entity(
+            "entity:line",
+            point(0.0, 0.0),
+            point(20.0, 0.0),
+        )))
+        .unwrap();
+    let targets = vec![entity_target("entity:line"), entity_target("entity:point")];
+    let prepared = document
+        .preflight_constraint(ConstraintKind::Midpoint, targets)
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:midpoint",
+            prepared.kind,
+            prepared.normalized_targets,
+            None,
+        )))
+        .unwrap();
+
+    let position = |document: &ProjectDocument| {
+        let entity = document.entity("entity:point").unwrap();
+        (point_x(entity), point_y(entity))
+    };
+    assert_eq!(position(&document), (10.0, 0.0));
+    let json = document.to_json_pretty_string().unwrap();
+    let mut document = ProjectDocument::from_json_str(&json).unwrap();
+    document
+        .apply_command(DocumentCommand::UpdateEntity(line_entity(
+            "entity:line",
+            point(0.0, 0.0),
+            point(30.0, 4.0),
+        )))
+        .unwrap();
+    assert_eq!(position(&document), (15.0, 2.0));
+
+    document
+        .apply_command(DocumentCommand::AddParameter(parameter(
+            "parameter:length",
+            "length",
+            40.0,
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:length",
+            ConstraintKind::SegmentLength,
+            vec![entity_target("entity:line")],
+            Some(ConstraintValue::Parameter("parameter:length".to_owned())),
+        )))
+        .unwrap();
+    assert_approx_eq(position(&document).0.hypot(position(&document).1), 20.0);
+    document
+        .apply_command(DocumentCommand::SetParameterValue {
+            parameter_id: "parameter:length".to_owned(),
+            value_mm: 50.0,
+        })
+        .unwrap();
+    let marker = position(&document);
+    assert_approx_eq(marker.0.hypot(marker.1), 25.0);
+
+    document
+        .apply_command(DocumentCommand::DeleteEntity("entity:line".to_owned()))
+        .unwrap();
+    assert!(document.constraints().is_empty());
+    assert_eq!(position(&document), marker);
+}
+
+#[test]
 fn new_document_uses_expected_defaults_and_snapshot() {
     let document = ProjectDocument::new("Leather");
 
@@ -599,6 +676,69 @@ fn stitch_start_points_support_line_arc_offset_save_load_and_output() {
 }
 
 #[test]
+fn stitch_start_points_follow_circle_and_circular_offset_at_the_same_angle() {
+    let mut document = ProjectDocument::new("Circular Stitch Start");
+    document
+        .apply_command(DocumentCommand::AddEntity(circle_entity(
+            "entity:circle",
+            point(0.0, 0.0),
+            20.0,
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddDerivedElement(
+            DerivedElement::offset_curve(
+                "derived:circle",
+                Some("layer:cut-line".to_owned()),
+                OffsetCurve {
+                    source_entity_ids: vec!["entity:circle".to_owned()],
+                    source_resolved_entity_ids: Vec::new(),
+                    distance: ConstraintValue::FixedMm(3.0),
+                    direction: OffsetDirection::Outward,
+                },
+            ),
+        ))
+        .unwrap();
+
+    for (id, target, y) in [
+        ("stitch-start:circle", "entity:circle", 20.0),
+        ("stitch-start:offset", "derived:circle", 23.0),
+    ] {
+        document
+            .apply_command(DocumentCommand::PlaceStitchStartPoint {
+                id: id.to_owned(),
+                position: point(0.0, y),
+                candidate_target_ids: vec![target.to_owned()],
+                max_distance_mm: 1.0,
+            })
+            .unwrap();
+        assert_output_has_stitch_start_marker(&document, id, point(0.0, y));
+    }
+    for stitch_start in document.stitch_start_points() {
+        assert_approx_eq(stitch_start.position_ratio, 0.25);
+    }
+
+    let json = document.to_json_pretty_string().unwrap();
+    let mut document = ProjectDocument::from_json_str(&json).unwrap();
+    document
+        .apply_command(DocumentCommand::SetDerivedDistance {
+            derived_element_id: "derived:circle".to_owned(),
+            value: ConstraintValue::FixedMm(5.0),
+        })
+        .unwrap();
+    assert_output_has_stitch_start_marker(&document, "stitch-start:offset", point(0.0, 25.0));
+    document
+        .apply_command(DocumentCommand::UpdateEntity(circle_entity(
+            "entity:circle",
+            point(2.0, 1.0),
+            20.0,
+        )))
+        .unwrap();
+    assert_output_has_stitch_start_marker(&document, "stitch-start:circle", point(2.0, 21.0));
+    assert_output_has_stitch_start_marker(&document, "stitch-start:offset", point(2.0, 26.0));
+}
+
+#[test]
 fn stitch_start_points_reject_invalid_targets_without_state_change() {
     let mut document = ProjectDocument::new("Invalid Stitch Start");
     document
@@ -636,7 +776,6 @@ fn stitch_start_points_reject_invalid_targets_without_state_change() {
 
     for invalid in [
         StitchStartPoint::new("stitch-start:cut", "entity:cut", None, 0.5),
-        StitchStartPoint::new("stitch-start:circle", "entity:circle", None, 0.5),
         StitchStartPoint::new("stitch-start:missing", "entity:missing", None, 0.5),
         StitchStartPoint::new("stitch-start:bad-index", "derived:offset", Some(3), 0.5),
         StitchStartPoint::new("stitch-start:ratio-low", "entity:stitch", None, -0.1),
@@ -3541,6 +3680,7 @@ fn kawa_schema_constraint_kinds_match_public_constraint_kind_json() {
         ConstraintKind::PointLineDistance,
         ConstraintKind::LineLineDistance,
         ConstraintKind::PointOnLine,
+        ConstraintKind::Midpoint,
         ConstraintKind::SegmentLength,
         ConstraintKind::Angle,
         ConstraintKind::Fixed,

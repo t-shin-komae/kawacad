@@ -236,10 +236,11 @@ struct CanvasInteraction {
         command: .placePoint(input.placementPoint, input.modifiers),
         shouldRedraw: false
       )
-    case .offset, .fillet, .horizontal, .vertical, .distance, .horizontalDistance,
+    case .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .horizontal, .vertical, .distance,
+      .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength,
       .coincident, .concentric, .symmetric, .diameter, .radius, .fixed,
-      .parallel, .perpendicular, .tangent, .equalLength, .angle, .pointOnLine,
+      .parallel, .perpendicular, .tangent, .equalLength, .angle, .pointOnLine, .midpoint,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
       return CanvasInteractionResult(

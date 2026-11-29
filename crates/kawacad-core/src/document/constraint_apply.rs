@@ -119,6 +119,13 @@ pub(in crate::document) fn solve_constraint_system(
     }
     preserve_line_endpoint_shapes_after_coincident(parameters, &mut updated_entities, constraints)?;
     solve_axis_aligned_line_rectangles(parameters, &mut updated_entities, constraints)?;
+    // Dimensions and other constraints may have moved a midpoint's reference segment.
+    for constraint in constraints
+        .iter()
+        .filter(|constraint| constraint.kind == ConstraintKind::Midpoint)
+    {
+        apply_constraint_effect_to_entities(parameters, &mut updated_entities, constraint)?;
+    }
     Ok(updated_entities)
 }
 
@@ -151,6 +158,10 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
             apply_line_line_distance_constraint(parameters, entities, constraint)
         }
         ConstraintKind::PointOnLine => apply_point_on_line_constraint(entities, constraint),
+        ConstraintKind::Midpoint => {
+            let (target, _, midpoint) = midpoint_constraint_targets(entities, &constraint.targets)?;
+            set_point_for_target(entities, target, midpoint)
+        }
         ConstraintKind::Parallel => apply_parallel_constraint(entities, constraint),
         ConstraintKind::Perpendicular => apply_perpendicular_constraint(entities, constraint),
         ConstraintKind::Tangent => apply_tangent_constraint(entities, constraint),

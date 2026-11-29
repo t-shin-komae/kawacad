@@ -241,6 +241,96 @@ struct CanvasEntity: Identifiable, Hashable {
     self.sourceEntityID = sourceEntityID
   }
 
+  func editedLine(to boundary: CanvasEntity, at click: ModelPoint, extending: Bool) -> CanvasEntity?
+  {
+    guard id != boundary.id, derivedElementID == nil, boundary.derivedElementID == nil,
+      case .line(let start, let end, false) = geometry,
+      case .line(let boundaryStart, let boundaryEnd, false) = boundary.geometry
+    else { return nil }
+
+    let dx = end.xMM - start.xMM
+    let dy = end.yMM - start.yMM
+    let length = hypot(dx, dy)
+    let bx = boundaryEnd.xMM - boundaryStart.xMM
+    let by = boundaryEnd.yMM - boundaryStart.yMM
+    let boundaryLength = hypot(bx, by)
+    let tolerance = 0.0001
+    guard length > tolerance, boundaryLength > tolerance else { return nil }
+    let ux = dx / length
+    let uy = dy / length
+    let vx = bx / boundaryLength
+    let vy = by / boundaryLength
+    let cross = ux * vy - uy * vx
+    guard abs(cross) > 1e-12 else { return nil }
+    let offsetX = boundaryStart.xMM - start.xMM
+    let offsetY = boundaryStart.yMM - start.yMM
+    let distanceAlongLine = (offsetX * vy - offsetY * vx) / cross
+    let distanceAlongBoundary = (offsetX * uy - offsetY * ux) / cross
+    guard (-tolerance...boundaryLength + tolerance).contains(distanceAlongBoundary) else {
+      return nil
+    }
+    let clickDistance = (click.xMM - start.xMM) * ux + (click.yMM - start.yMM) * uy
+    let replaceStart: Bool
+    if extending {
+      replaceStart = clickDistance < length / 2
+      guard replaceStart ? distanceAlongLine < -tolerance : distanceAlongLine > length + tolerance
+      else { return nil }
+    } else {
+      guard distanceAlongLine > tolerance, distanceAlongLine < length - tolerance,
+        abs(clickDistance - distanceAlongLine) > tolerance
+      else { return nil }
+      replaceStart = clickDistance < distanceAlongLine
+    }
+    let intersection = ModelPoint(
+      xMM: start.xMM + distanceAlongLine * ux, yMM: start.yMM + distanceAlongLine * uy)
+    return CanvasEntity(
+      id: id, label: label, kind: kind, layerID: layerID, styleID: styleID,
+      geometry: .line(
+        start: replaceStart ? intersection : start, end: replaceStart ? end : intersection,
+        centerLine: false))
+  }
+
+  var supportsMirrorCopy: Bool {
+    derivedElementID == nil && (kind == .lineSegment || kind == .circle || kind == .arc)
+  }
+
+  func mirroredCopy(across axis: CanvasEntity, id: String) -> CanvasEntity? {
+    guard supportsMirrorCopy, axis.kind == .centerLine, axis.derivedElementID == nil,
+      case .line(let origin, let end, _) = axis.geometry
+    else { return nil }
+    let deltaX = end.xMM - origin.xMM
+    let deltaY = end.yMM - origin.yMM
+    let length = hypot(deltaX, deltaY)
+    guard length.isFinite, length > 0 else { return nil }
+    let unitX = deltaX / length
+    let unitY = deltaY / length
+
+    func reflect(_ point: ModelPoint) -> ModelPoint {
+      let normalDistance = (point.yMM - origin.yMM) * unitX - (point.xMM - origin.xMM) * unitY
+      return ModelPoint(
+        xMM: point.xMM + 2 * normalDistance * unitY,
+        yMM: point.yMM - 2 * normalDistance * unitX)
+    }
+
+    let reflected: CanvasGeometry
+    switch geometry {
+    case .line(let start, let end, _):
+      reflected = .line(start: reflect(start), end: reflect(end), centerLine: false)
+    case .circle(let center, let radius):
+      reflected = .circle(center: reflect(center), radiusMM: radius)
+    case .arc(let center, let radius, let start, let sweep):
+      let startAngle = 2 * atan2(unitY, unitX) - start
+      reflected = .arc(
+        center: reflect(center), radiusMM: radius,
+        startAngleRad: atan2(sin(startAngle), cos(startAngle)),
+        sweepAngleRad: -sweep)
+    default:
+      return nil
+    }
+    return CanvasEntity(
+      id: id, label: label, kind: kind, layerID: layerID, styleID: styleID, geometry: reflected)
+  }
+
   func withConstraintStatus(_ status: ConstraintStatus, remainingDof: Int) -> CanvasEntity {
     CanvasEntity(
       id: id,

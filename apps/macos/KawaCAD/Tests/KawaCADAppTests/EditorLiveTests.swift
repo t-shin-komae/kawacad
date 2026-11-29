@@ -91,6 +91,142 @@ struct EditorLiveTests {
     #expect(editor.actions.document.constraints.count == 1)
   }
 
+  @Test("キャンバスの中点拘束が点を線分の中央に移動する")
+  func constrainPointToLineMidpoint() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.line)
+    try click(ModelPoint(xMM: 0, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 30, yMM: 0), in: editor)
+    menu.activateTool(.point)
+    let original = ModelPoint(xMM: 6, yMM: -10)
+    try click(original, in: editor)
+
+    let pointID = try #require(editor.actions.document.entities.first { $0.kind == .point }?.id)
+    func currentPoint() throws -> ModelPoint {
+      let geometry = try #require(
+        editor.actions.document.entities.first { $0.id == pointID }?.geometry)
+      guard case .point(let position) = geometry else {
+        throw CocoaError(.validationMissingMandatoryProperty)
+      }
+      return position
+    }
+    menu.activateTool(.midpoint)
+    try click(original, in: editor)
+    try click(ModelPoint(xMM: 22, yMM: 0), in: editor)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "midpoint" })
+    #expect(
+      CanvasInteractionFeature.distance(try currentPoint(), ModelPoint(xMM: 15, yMM: 0)) < 0.0001)
+    menu.undo()
+    #expect(CanvasInteractionFeature.distance(try currentPoint(), original) < 0.0001)
+  }
+
+  @Test("中心線で線分と円弧を鏡像コピーし1回でUndoできる")
+  func mirrorSelectedGeometryAcrossCenterLine() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.centerLine)
+    try click(ModelPoint(xMM: 0, yMM: -25), in: editor)
+    try click(ModelPoint(xMM: 0, yMM: 55), in: editor)
+    menu.activateTool(.line)
+    try click(ModelPoint(xMM: 10, yMM: 5), in: editor)
+    try click(ModelPoint(xMM: 20, yMM: 15), in: editor)
+    menu.activateTool(.arc)
+    try click(ModelPoint(xMM: 30, yMM: 20), in: editor)
+    try click(ModelPoint(xMM: 35, yMM: 20), in: editor)
+    try click(ModelPoint(xMM: 30, yMM: 25), in: editor)
+
+    let originals = editor.actions.document.entities
+    #expect(originals.count == 3)
+    let sourceIDs = Set(originals.filter { $0.kind != .centerLine }.map(\.id))
+    menu.activateTool(.select)
+    editor.actions.canvas.selectEntities(sourceIDs)
+    menu.activateTool(.mirrorCopy)
+    try click(ModelPoint(xMM: 0, yMM: 0), in: editor)
+
+    let originalIDs = Set(originals.map(\.id))
+    let copies = editor.actions.document.entities.filter { !originalIDs.contains($0.id) }
+    #expect(copies.count == 2)
+    let line = try #require(copies.first { $0.kind == .lineSegment })
+    let arc = try #require(copies.first { $0.kind == .arc })
+    guard case .line(let start, let end, _) = line.geometry,
+      case .arc(let center, let radius, let startAngle, let sweep) = arc.geometry
+    else {
+      Issue.record("鏡像の形状が一致しません")
+      return
+    }
+    #expect(CanvasInteractionFeature.distance(start, ModelPoint(xMM: -10, yMM: 5)) < 0.0001)
+    #expect(CanvasInteractionFeature.distance(end, ModelPoint(xMM: -20, yMM: 15)) < 0.0001)
+    #expect(CanvasInteractionFeature.distance(center, ModelPoint(xMM: -30, yMM: 20)) < 0.0001)
+    #expect(abs(radius - 5) < 0.0001)
+    #expect(abs(cos(startAngle) + 1) < 0.0001)
+    #expect(abs(sweep + .pi / 2) < 0.0001)
+    menu.undo()
+    #expect(Set(editor.actions.document.entities.map(\.id)) == originalIDs)
+  }
+
+  @Test(
+    "トリムと延長は同じ線分IDを保って境界の交点まで端点を移動する",
+    arguments: [CanvasTool.trimLine, .extendLine])
+  func editLineToIntersection(tool: CanvasTool) throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.line)
+    try click(ModelPoint(xMM: 12, yMM: -25), in: editor)
+    try click(ModelPoint(xMM: 12, yMM: 25), in: editor)
+    menu.activateTool(.select)
+
+    let originalLength = tool == .trimLine ? 20.0 : 8.0
+    menu.activateTool(.line)
+    try click(ModelPoint(xMM: 0, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: originalLength, yMM: 0), in: editor)
+    let id = try #require(editor.actions.document.entities.last?.id)
+    func lineEnd() throws -> ModelPoint {
+      let geometry = try #require(editor.actions.document.entities.first { $0.id == id }?.geometry)
+      guard case .line(_, let end, _) = geometry else {
+        throw CocoaError(.validationMissingMandatoryProperty)
+      }
+      return end
+    }
+    let original = try lineEnd()
+
+    menu.activateTool(tool)
+    try click(ModelPoint(xMM: 12, yMM: 12), in: editor)
+    try click(ModelPoint(xMM: originalLength - 0.5, yMM: 0), in: editor)
+    #expect(CanvasInteractionFeature.distance(try lineEnd(), ModelPoint(xMM: 12, yMM: 0)) < 0.0001)
+    #expect(editor.actions.document.entities.count == 2)
+    menu.undo()
+    #expect(try lineEnd() == original)
+    menu.redo()
+    #expect(CanvasInteractionFeature.distance(try lineEnd(), ModelPoint(xMM: 12, yMM: 0)) < 0.0001)
+  }
+
+  @Test("円周に縫い始め点を置ける")
+  func placeStitchStartOnCircle() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.circle)
+    try click(ModelPoint(xMM: 0, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 20, yMM: 0), in: editor)
+    let circle = try #require(editor.actions.document.entities.first)
+    menu.activateTool(.stitchStartPoint)
+    try click(ModelPoint(xMM: 0, yMM: 20), in: editor)
+    let marker = try #require(
+      editor.actions.canvas.canvasRenderInput.document.stitchStartPoints.first)
+    #expect(marker.targetID == circle.id)
+    #expect(abs(marker.positionRatio - 0.25) < 0.0001)
+    menu.undo()
+    #expect(editor.actions.canvas.canvasRenderInput.document.stitchStartPoints.isEmpty)
+  }
+
   @Test("既存の.kawaを開いて別名保存でき、PDFの用紙はA4になる")
   func openLegacyDocumentAndExportActualSize() throws {
     let directory = FileManager.default.temporaryDirectory

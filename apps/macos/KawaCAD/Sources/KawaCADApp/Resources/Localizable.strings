@@ -60,6 +60,8 @@
 "tool.angle" = "角度";
 "tool.symmetric" = "対称";
 "tool.point_on_line" = "直線上";
+"tool.midpoint" = "中点";
+"status.midpoint_target_required" = "別々の図形から点または制御点と線分を1つずつ選んでください";
 "tool.distance" = "距離";
 "tool.horizontal_distance" = "水平距離";
 "tool.vertical_distance" = "垂直距離";
@@ -69,6 +71,15 @@
 "tool.diameter" = "直径";
 "tool.radius" = "半径";
 "tool.fixed" = "固定";
+"tool.mirror_copy" = "鏡像コピー";
+"tool.trim_line" = "トリム";
+"tool.extend_line" = "延長";
+"tool.idle.line_edit" = "境界にする線分を選択";
+"status.trim_line_select_side" = "切り取る側の線分を選択";
+"status.extend_line_select_end" = "延長する側の端点付近を選択";
+"status.line_edit_no_intersection" = "選んだ側に有効な交点がありません";
+"status.line_edit_conflict" = "既存の拘束または参照を維持できません";
+"command.line_edit" = "線分を交点まで編集しました";
 "tool.offset" = "オフセット";
 "tool.fillet" = "フィレット";
 "tool.free_text" = "テキスト";
@@ -92,7 +103,7 @@
 "tool.idle.round_hole" = "丸穴の中心をクリックします";
 "tool.idle.arc" = "円弧の中心をクリックします";
 "tool.idle.free_text" = "テキストを配置する位置をクリックします";
-"tool.idle.stitch_start_point" = "縫い始め点を置く縫い線をクリックします";
+"tool.idle.stitch_start_point" = "縫い始め点を置く線または円周をクリックします";
 "tool.idle.center_line" = "中心線の始点をクリックします";
 "tool.idle.horizontal_center_line" = "水平中心線の始点をクリックします";
 "tool.idle.vertical_center_line" = "垂直中心線の始点をクリックします";
@@ -107,6 +118,7 @@
 "tool.idle.angle" = "角度を固定する線分2つ、または円弧をクリックします";
 "tool.idle.symmetric" = "対称にする点2つと対称軸を順にクリックします";
 "tool.idle.point_on_line" = "直線上に保つ点と線分をクリックします";
+"tool.idle.midpoint" = "中点に置く点または制御点と、対象の線分を選びます";
 "tool.idle.distance" = "距離を固定する2点、または点と線分をクリックします";
 "tool.idle.horizontal_distance" = "2点間の水平距離を固定する点を2つクリックします";
 "tool.idle.vertical_distance" = "2点間の垂直距離を固定する点を2つクリックします";
@@ -115,6 +127,9 @@
 "tool.idle.diameter" = "直径を固定する円をクリックします";
 "tool.idle.radius" = "半径を固定する円または円弧をクリックします";
 "tool.idle.fixed" = "固定する点または中心点をクリックします";
+"tool.idle.mirror_copy" = "対称軸にする中心線を指定して鏡像を作成します";
+"status.mirror_copy_select_sources" = "鏡像コピーする線分、円、円弧を選択してください";
+"command.mirror_copy" = "鏡像を作成しました";
 "tool.idle.offset" = "オフセット元をクリックします（複数選択時は選択区間だけを使用）";
 "tool.idle.fillet" = "フィレットする接続線分を2本以上クリックします。複数選択時は選択セットを使います";
 "tool.idle.measure_distance" = "表示する2点距離をクリックします";

@@ -1236,6 +1236,7 @@ fn constraint_kind_name(kind: ConstraintKind) -> &'static str {
         ConstraintKind::PointLineDistance => "pointLineDistance",
         ConstraintKind::LineLineDistance => "lineLineDistance",
         ConstraintKind::PointOnLine => "pointOnLine",
+        ConstraintKind::Midpoint => "midpoint",
         ConstraintKind::SegmentLength => "segmentLength",
         ConstraintKind::Angle => "angle",
         ConstraintKind::Fixed => "fixed",
