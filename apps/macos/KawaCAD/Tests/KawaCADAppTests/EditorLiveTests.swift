@@ -227,6 +227,46 @@ struct EditorLiveTests {
     #expect(editor.actions.canvas.canvasRenderInput.document.stitchStartPoints.isEmpty)
   }
 
+  @Test("円周上に新規点を作り、中心にある既存点にも指定方向で円周上拘束を付ける")
+  func placePointOnCircleAndConstrainExistingPoint() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    let origin = ModelPoint(xMM: 0, yMM: 0)
+    menu.activateTool(.circle)
+    try click(origin, in: editor)
+    try click(ModelPoint(xMM: 20, yMM: 0), in: editor)
+    menu.activateTool(.pointOnCirclePlacement)
+    try click(ModelPoint(xMM: 20, yMM: 0), in: editor)
+    try click(origin, in: editor)
+    #expect(editor.actions.document.entities.count == 1)
+    try click(ModelPoint(xMM: 0, yMM: 30), in: editor)
+    #expect(editor.actions.document.constraints.count == 1)
+    let created = try #require(editor.actions.document.entities.first { $0.kind == .point })
+    if case .point(let position) = created.geometry {
+      #expect(CanvasInteractionFeature.distance(position, ModelPoint(xMM: 0, yMM: 20)) < 0.0001)
+    } else {
+      Issue.record("円周上の点が作成されていません")
+    }
+    menu.undo()
+    #expect(editor.actions.document.constraints.isEmpty)
+    #expect(editor.actions.document.entities.count == 1)
+
+    menu.activateTool(.point)
+    try click(origin, in: editor)
+    menu.activateTool(.pointOnCircle)
+    try click(origin, in: editor)
+    try click(ModelPoint(xMM: 0, yMM: -20), in: editor)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "pointOnCircle" })
+    let projected = try #require(editor.actions.document.entities.first { $0.kind == .point })
+    if case .point(let position) = projected.geometry {
+      #expect(CanvasInteractionFeature.distance(position, ModelPoint(xMM: 0, yMM: -20)) < 0.0001)
+    } else {
+      Issue.record("既存点が保持されていません")
+    }
+  }
+
   @Test("既存の.kawaを開いて別名保存でき、PDFの用紙はA4になる")
   func openLegacyDocumentAndExportActualSize() throws {
     let directory = FileManager.default.temporaryDirectory

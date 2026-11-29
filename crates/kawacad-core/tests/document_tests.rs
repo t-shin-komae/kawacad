@@ -143,6 +143,179 @@ fn midpoint_moves_the_other_endpoint_of_a_horizontal_segment() {
 }
 
 #[test]
+fn point_on_circular_offset_follows_changes_and_restores_after_undo_and_reload() {
+    let mut document = ProjectDocument::new("Point on circular offset");
+    document
+        .apply_command(DocumentCommand::AddEntity(circle_entity(
+            "entity:circle",
+            point(0.0, 0.0),
+            20.0,
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddEntity(point_entity(
+            "entity:point",
+            point(30.0, 0.0),
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddDerivedElement(
+            DerivedElement::offset_curve(
+                "derived:circle",
+                Some("layer:cut-line".to_owned()),
+                OffsetCurve {
+                    source_entity_ids: vec!["entity:circle".to_owned()],
+                    source_resolved_entity_ids: Vec::new(),
+                    distance: ConstraintValue::FixedMm(3.0),
+                    direction: OffsetDirection::Outward,
+                },
+            ),
+        ))
+        .unwrap();
+
+    let targets = vec![
+        entity_target("entity:point"),
+        entity_target("derived:circle"),
+    ];
+    document
+        .preflight_constraint(ConstraintKind::PointOnCircle, targets.clone())
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:circle",
+            ConstraintKind::PointOnCircle,
+            targets,
+            None,
+        )))
+        .unwrap();
+    let point_x_in = |document: &ProjectDocument| point_x(document.entity("entity:point").unwrap());
+    assert_approx_eq(point_x_in(&document), 23.0);
+    let json = document.to_json_pretty_string().unwrap();
+    let mut document = ProjectDocument::from_json_str(&json).unwrap();
+
+    document
+        .apply_command(DocumentCommand::SetDerivedDistance {
+            derived_element_id: "derived:circle".to_owned(),
+            value: ConstraintValue::FixedMm(5.0),
+        })
+        .unwrap();
+    assert_approx_eq(point_x_in(&document), 25.0);
+    document.undo().unwrap();
+    assert_approx_eq(point_x_in(&document), 23.0);
+    let mut invalidated = document.clone();
+    invalidated
+        .apply_command(DocumentCommand::SetDerivedDirection {
+            derived_element_id: "derived:circle".to_owned(),
+            direction: OffsetDirection::Inward,
+        })
+        .unwrap();
+    invalidated
+        .apply_command(DocumentCommand::UpdateEntity(circle_entity(
+            "entity:circle",
+            point(0.0, 0.0),
+            2.0,
+        )))
+        .unwrap();
+    assert!(invalidated.derived_elements().is_empty());
+    assert!(invalidated.constraints().is_empty());
+    assert_approx_eq(point_x_in(&invalidated), 17.0);
+    invalidated.undo().unwrap();
+    assert_eq!(invalidated.derived_elements().len(), 1);
+    assert_eq!(invalidated.constraints().len(), 1);
+
+    document
+        .apply_command(DocumentCommand::DeleteDerivedElement(
+            "derived:circle".to_owned(),
+        ))
+        .unwrap();
+    assert!(document.constraints().is_empty());
+    assert_approx_eq(point_x_in(&document), 23.0);
+}
+
+#[test]
+fn point_on_circle_can_share_a_horizontal_constraint() {
+    let mut document = ProjectDocument::new("Circle and horizontal");
+    document
+        .apply_command(DocumentCommand::AddEntity(circle_entity(
+            "entity:circle",
+            point(0.0, 0.0),
+            5.0,
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddEntity(point_entity(
+            "entity:point",
+            point(7.0, 2.0),
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddEntity(point_entity(
+            "entity:reference",
+            point(10.0, 3.0),
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:circle",
+            ConstraintKind::PointOnCircle,
+            vec![
+                entity_target("entity:point"),
+                entity_target("entity:circle"),
+            ],
+            None,
+        )))
+        .unwrap();
+    let mut tangent = document.clone();
+    tangent
+        .apply_command(DocumentCommand::AddEntity(line_entity(
+            "entity:tangent",
+            point(11.0, -2.0),
+            point(-5.0, 10.0),
+        )))
+        .unwrap();
+    tangent
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:point-on-line",
+            ConstraintKind::PointOnLine,
+            vec![
+                entity_target("entity:tangent"),
+                entity_target("entity:point"),
+            ],
+            None,
+        )))
+        .unwrap();
+    let placed = tangent.entity("entity:point").unwrap();
+    assert_approx_eq(point_x(placed), 3.0);
+    assert_approx_eq(point_y(placed), 4.0);
+
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:horizontal",
+            ConstraintKind::Horizontal,
+            vec![
+                entity_target("entity:reference"),
+                entity_target("entity:point"),
+            ],
+            None,
+        )))
+        .unwrap();
+    let placed = document.entity("entity:point").unwrap();
+    assert_approx_eq(point_x(placed), 4.0);
+    assert_approx_eq(point_y(placed), 3.0);
+
+    // At tangency there is exactly one position.
+    document
+        .apply_command(DocumentCommand::UpdateEntity(point_entity(
+            "entity:reference",
+            point(10.0, 5.0),
+        )))
+        .unwrap();
+    let placed = document.entity("entity:point").unwrap();
+    assert_approx_eq(point_x(placed), 0.0);
+    assert_approx_eq(point_y(placed), 5.0);
+}
+
+#[test]
 fn new_document_uses_expected_defaults_and_snapshot() {
     let document = ProjectDocument::new("Leather");
 
@@ -3718,6 +3891,7 @@ fn kawa_schema_constraint_kinds_match_public_constraint_kind_json() {
         ConstraintKind::LineLineDistance,
         ConstraintKind::PointOnLine,
         ConstraintKind::Midpoint,
+        ConstraintKind::PointOnCircle,
         ConstraintKind::SegmentLength,
         ConstraintKind::Angle,
         ConstraintKind::Fixed,

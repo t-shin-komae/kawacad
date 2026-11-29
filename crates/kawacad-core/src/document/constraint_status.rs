@@ -241,6 +241,7 @@ fn constraint_dof_reduction(document: &ProjectDocument, constraint: &Constraint)
         | ConstraintKind::PointLineDistance
         | ConstraintKind::LineLineDistance
         | ConstraintKind::PointOnLine
+        | ConstraintKind::PointOnCircle
         | ConstraintKind::SegmentLength
         | ConstraintKind::Parallel
         | ConstraintKind::Perpendicular
@@ -482,6 +483,7 @@ fn scalar_constraints_for_entity(document: &ProjectDocument, entity_id: &str) ->
             | ConstraintKind::PointLineDistance
             | ConstraintKind::LineLineDistance
             | ConstraintKind::PointOnLine
+            | ConstraintKind::PointOnCircle
             | ConstraintKind::SegmentLength
             | ConstraintKind::Parallel
             | ConstraintKind::Perpendicular
@@ -665,6 +667,14 @@ pub(in crate::document) fn constraint_is_satisfied(
                 Err(_) => false,
             }
         }
+        ConstraintKind::PointOnCircle => point_circle_targets(document, &constraint.targets)
+            .map(|(_, point, circle)| {
+                approx_eq(
+                    (point.x_mm - circle.center.x_mm).hypot(point.y_mm - circle.center.y_mm),
+                    circle.radius_mm,
+                )
+            })
+            .unwrap_or_else(|_| circle_offset_pending_removal(document, &constraint.targets)),
         ConstraintKind::Midpoint => {
             midpoint_constraint_targets(&document.entities, &constraint.targets)
                 .map(|(_, point, midpoint)| {
@@ -790,6 +800,7 @@ fn constraint_can_be_redundant_by_dof(constraint: &Constraint) -> bool {
             | ConstraintKind::LineLineDistance
             | ConstraintKind::PointOnLine
             | ConstraintKind::Midpoint
+            | ConstraintKind::PointOnCircle
             | ConstraintKind::SegmentLength
             | ConstraintKind::Angle
             | ConstraintKind::Diameter

@@ -186,6 +186,9 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.mirror_copy")) { uiBindings.menu.activateTool(.mirrorCopy) }
       Button(AppStrings.tr("tool.trim_line")) { uiBindings.menu.activateTool(.trimLine) }
       Button(AppStrings.tr("tool.extend_line")) { uiBindings.menu.activateTool(.extendLine) }
+      Button(AppStrings.tr("tool.point_on_circle_placement")) {
+        uiBindings.menu.activateTool(.pointOnCirclePlacement)
+      }
     }
 
     CommandMenu(AppStrings.tr("menu.constraint")) {
@@ -207,6 +210,7 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.symmetric")) { uiBindings.menu.activateTool(.symmetric) }
       Button(AppStrings.tr("tool.point_on_line")) { uiBindings.menu.activateTool(.pointOnLine) }
       Button(AppStrings.tr("tool.midpoint")) { uiBindings.menu.activateTool(.midpoint) }
+      Button(AppStrings.tr("tool.point_on_circle")) { uiBindings.menu.activateTool(.pointOnCircle) }
       Button(AppStrings.tr("tool.fixed")) { uiBindings.menu.activateTool(.fixed) }
       Divider()
       Button(InspectorTab.parameters.title) { showInspector(.parameters) }

@@ -1,6 +1,7 @@
 //! プロジェクトドキュメントのルートとドキュメント単位の変更ロジック。
 
 mod canvas_projection;
+mod circle_constraint;
 mod command_applier;
 mod constraint_apply;
 mod constraint_semantics;
@@ -55,6 +56,7 @@ use std::collections::BTreeSet;
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
 
+use circle_constraint::*;
 use command_applier::{
     stitch_start_point_position, translated_entity, validate_stitch_start_point, CommandApplier,
 };
@@ -399,17 +401,12 @@ impl ProjectDocument {
         let undo_entry = HistoryStore::capture_pending_entry(self)?;
         let mut candidate = self.clone();
         candidate.document_warnings.clear();
-        let result = CommandApplier::apply_command_without_history(&mut candidate, command);
-        if result.is_ok() {
-            candidate.prune_unresolvable_derived_elements();
-            candidate.prune_unresolvable_measurement_annotations();
-            candidate.reconcile_parts();
-            ensure_locked_parts_unchanged(self, &candidate)?;
-            *self = candidate;
-            self.history.record_applied_command(undo_entry);
-            self.refresh_constraint_statuses();
-        }
-        result
+        CommandApplier::apply_command_without_history(&mut candidate, command)?;
+        candidate.finalize_candidate(self)?;
+        *self = candidate;
+        self.history.record_applied_command(undo_entry);
+        self.refresh_constraint_statuses();
+        Ok(())
     }
 
     /// コマンド適用後の候補状態を、現在状態と履歴を変更せずに返す。
@@ -417,13 +414,66 @@ impl ProjectDocument {
         let mut candidate = self.clone();
         candidate.document_warnings.clear();
         CommandApplier::apply_command_without_history(&mut candidate, command)?;
-        candidate.prune_unresolvable_derived_elements();
-        candidate.prune_unresolvable_measurement_annotations();
-        candidate.reconcile_parts();
-        ensure_locked_parts_unchanged(self, &candidate)?;
+        candidate.finalize_candidate(self)?;
         candidate.history = self.history.clone();
         candidate.refresh_constraint_statuses();
         Ok(candidate)
+    }
+
+    fn finalize_candidate(&mut self, previous: &Self) -> CommandResult {
+        self.prune_unresolvable_derived_elements();
+        let removed_derived_ids = previous
+            .derived_elements
+            .iter()
+            .filter(|item| self.derived_element(&item.id).is_none())
+            .map(|item| item.id.as_str())
+            .collect::<BTreeSet<_>>();
+        self.constraints.retain(|constraint| {
+            if constraint.kind != ConstraintKind::PointOnCircle {
+                return true;
+            }
+            let Some(ConstraintTarget::Entity(circle_id)) = constraint.targets.get(1) else {
+                return true;
+            };
+            !removed_derived_ids.contains(circle_id.as_str())
+        });
+        let has_circle_constraint = self
+            .constraints
+            .iter()
+            .any(|constraint| constraint.kind == ConstraintKind::PointOnCircle);
+        if has_circle_constraint {
+            if self.derived_elements != previous.derived_elements {
+                let solved = ConstraintSolver::solve_constraints_from_entities(
+                    self,
+                    &self.parameters,
+                    &self.entities,
+                    &self.constraints,
+                )?;
+                self.ensure_constraints_not_conflicting(solved.clone(), self.constraints.clone())?;
+                self.entities = solved;
+            }
+            let unchanged_fixed = self
+                .constraints
+                .iter()
+                .filter(|constraint| {
+                    constraint.kind == ConstraintKind::Fixed
+                        && previous.constraints.iter().any(|prior| {
+                            prior.id == constraint.id
+                                && prior.kind == constraint.kind
+                                && prior.targets == constraint.targets
+                        })
+                })
+                .cloned()
+                .collect::<Vec<_>>();
+            ConstraintSolver::ensure_fixed_targets_preserved(
+                previous,
+                &self.entities,
+                &unchanged_fixed,
+            )?;
+        }
+        self.prune_unresolvable_measurement_annotations();
+        self.reconcile_parts();
+        ensure_locked_parts_unchanged(previous, self)
     }
 
     /// ID でエンティティを検索する。

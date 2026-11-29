@@ -158,6 +158,8 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
             apply_line_line_distance_constraint(parameters, entities, constraint)
         }
         ConstraintKind::PointOnLine => apply_point_on_line_constraint(entities, constraint),
+        // This constraint also needs access to resolved offset geometry.
+        ConstraintKind::PointOnCircle => Ok(()),
         ConstraintKind::Midpoint => {
             let (target, _, midpoint) = midpoint_constraint_targets(entities, &constraint.targets)?;
             set_point_for_target(entities, target, midpoint)

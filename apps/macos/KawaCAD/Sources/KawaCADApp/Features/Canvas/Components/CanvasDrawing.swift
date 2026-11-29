@@ -125,7 +125,11 @@ extension CanvasDrawing {
         marker.lineWidth = 2
         marker.stroke()
       }
-    case .select, .point, .roundHole, .stitchStartPoint, .freeText, .mirrorCopy, .trimLine,
+    case .pointOnCirclePlacement:
+      CanvasVisualHierarchy.targetHoveredStroke.setFill()
+      NSBezierPath(ovalIn: CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8)).fill()
+    case .pointOnCircle, .select, .point, .roundHole, .stitchStartPoint, .freeText, .mirrorCopy,
+      .trimLine,
       .extendLine, .offset, .fillet,
       .coincident,
       .concentric,
@@ -888,6 +892,14 @@ extension CanvasDrawing {
       return AppStrings.tr(
         selectedTool == .trimLine ? "status.trim_line_select_side" : "status.extend_line_select_end"
       )
+    case .pointOnCircle:
+      return AppStrings.tr(
+        pendingConstraintTargets.isEmpty
+          ? "status.point_on_circle_select_point" : "status.point_on_circle_select_circle")
+    case .pointOnCirclePlacement:
+      return AppStrings.tr(
+        pendingConstraintTargets.isEmpty
+          ? "status.point_on_circle_select_circle" : "status.point_on_circle_select_position")
     case .midpoint:
       guard let pending = pendingConstraintTargets.first else {
         return AppStrings.tr("canvas.constraint_hint.point_or_line")

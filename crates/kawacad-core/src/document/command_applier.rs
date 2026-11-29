@@ -1162,9 +1162,10 @@ impl ProjectDocument {
             "constraint",
             &constraint.id,
         )?;
-        for target in &constraint.targets {
-            let entity_id = constraint_target_entity_id(target);
-            self.ensure_entity_exists("constraint", entity_id)?;
+        for (index, target) in constraint.targets.iter().enumerate() {
+            if !is_derived_circle_reference(self, constraint.kind, index, target) {
+                self.ensure_entity_exists("constraint", constraint_target_entity_id(target))?;
+            }
         }
 
         if let Some(ConstraintValue::Parameter(parameter_id)) = &constraint.value {
@@ -1268,9 +1269,10 @@ impl ProjectDocument {
     /// 既存拘束を検証済みの新しい内容で置き換える。
     pub(crate) fn update_constraint(&mut self, constraint: Constraint) -> CommandResult {
         ensure_non_empty_id("constraint", &constraint.id)?;
-        for target in &constraint.targets {
-            let entity_id = constraint_target_entity_id(target);
-            self.ensure_entity_exists("constraint", entity_id)?;
+        for (index, target) in constraint.targets.iter().enumerate() {
+            if !is_derived_circle_reference(self, constraint.kind, index, target) {
+                self.ensure_entity_exists("constraint", constraint_target_entity_id(target))?;
+            }
         }
 
         if let Some(ConstraintValue::Parameter(parameter_id)) = &constraint.value {

@@ -25,6 +25,9 @@ enum CanvasSelectionPriority {
         return pointTarget ?? lineTarget ?? entityTarget
       }
     }
+    if tool == .pointOnCircle, !pendingTargets.isEmpty {
+      return entityTarget
+    }
     if tool == .symmetric, pendingTargets.count >= 2 {
       return lineTarget ?? pointTarget ?? entityTarget
     }

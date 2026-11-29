@@ -82,6 +82,8 @@ pub enum ConstraintKind {
     PointOnLine,
     /// 点対象を線分の中点に保つ。
     Midpoint,
+    /// 点対象を基準円の円周上に保つ。
+    PointOnCircle,
     /// 線分長を拘束する。
     SegmentLength,
     /// 互換性のある対象間の角度を拘束する。

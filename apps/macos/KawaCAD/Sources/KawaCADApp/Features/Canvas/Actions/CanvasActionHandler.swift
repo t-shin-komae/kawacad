@@ -28,6 +28,12 @@ extension CanvasActionHandler {
 
   func cancelCurrentInteraction() {
     let tool = canvasPresentation.selectedTool
+    if tool == .pointOnCirclePlacement, !pendingConstraintTargets.isEmpty {
+      canvasPresentation.setPendingConstraintTargets([])
+      clearPlacementDraft()
+      statusMessage = tool.idleMessage
+      return
+    }
     if tool == .mirrorCopy
       || ((tool == .trimLine || tool == .extendLine) && pendingConstraintTargets.isEmpty)
     {
@@ -418,6 +424,18 @@ extension CanvasActionHandler {
   }
 
   func selectTarget(_ target: CanvasSelectionTarget?) {
+    if canvasPresentation.selectedTool == .pointOnCirclePlacement {
+      guard let target, CanvasTargetKind.circle.matches(target),
+        let circle = entities.first(where: { $0.id == target.entityID }),
+        case .circle(let center, _) = circle.geometry
+      else { return }
+      canvasPresentation.setPendingConstraintTargets([circle.entitySelectionTarget])
+      canvasPresentation.setDraftStartPoint(center)
+      canvasPresentation.setDraftCurrentPoint(
+        target.point.flatMap { circle.pointOnCircle(toward: $0) })
+      statusMessage = AppStrings.tr("status.point_on_circle_select_position")
+      return
+    }
     if canvasPresentation.selectedTool == .mirrorCopy {
       applyMirrorCopy(using: target)
       return
@@ -527,6 +545,12 @@ extension CanvasActionHandler {
     case .roundHole:
       applyRoundHoleCommand(center: point)
 
+    case .pointOnCirclePlacement:
+      if addPointOnCircle(toward: point) {
+        canvasPresentation.setPendingConstraintTargets([])
+        clearPlacementDraft()
+      }
+
     case .stitchStartPoint:
       applyStitchStartPointCommand(at: point)
 
@@ -626,7 +650,8 @@ extension CanvasActionHandler {
         applyEntityCommand(for: canvasPresentation.selectedTool, start: start, end: point)
       }
 
-    case .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .coincident, .concentric,
+    case .pointOnCircle, .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .coincident,
+      .concentric,
       .horizontal, .vertical, .parallel,
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
@@ -700,7 +725,9 @@ extension CanvasActionHandler {
     guard let start = canvasPresentation.draftStartPoint else {
       return
     }
-    if canvasPresentation.selectedTool == .line {
+    if canvasPresentation.selectedTool == .pointOnCirclePlacement {
+      canvasPresentation.setDraftCurrentPoint(circlePlacementTarget?.pointOnCircle(toward: point))
+    } else if canvasPresentation.selectedTool == .line {
       canvasPresentation.setDraftCurrentPoint(
         linePlacementEndPoint(from: start, to: point, modifiers: modifiers).point)
     } else if canvasPresentation.selectedTool == .rectangle {
