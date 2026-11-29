@@ -674,7 +674,7 @@ pub(in crate::document) fn constraint_is_satisfied(
                     circle.radius_mm,
                 )
             })
-            .unwrap_or(false),
+            .unwrap_or_else(|_| circle_offset_pending_removal(document, &constraint.targets)),
         ConstraintKind::Midpoint => {
             midpoint_constraint_targets(&document.entities, &constraint.targets)
                 .map(|(_, point, midpoint)| {

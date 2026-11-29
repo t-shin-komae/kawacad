@@ -11,6 +11,20 @@ pub(in crate::document) fn is_derived_circle_reference(
         && matches!(target, ConstraintTarget::Entity(id) if document.derived_element(id).is_some())
 }
 
+// Entity edits solve against a candidate before document finalization removes
+// offsets invalidated by the edit and drops their dependent circle constraints.
+pub(in crate::document) fn circle_offset_pending_removal(
+    document: &ProjectDocument,
+    targets: &[ConstraintTarget],
+) -> bool {
+    let [_, ConstraintTarget::Entity(id)] = targets else {
+        return false;
+    };
+    document
+        .derived_element(id)
+        .is_some_and(|derived| document.resolve_derived_element(derived).is_err())
+}
+
 pub(in crate::document) fn point_circle_targets<'a>(
     document: &ProjectDocument,
     targets: &'a [ConstraintTarget],
@@ -74,7 +88,10 @@ pub(in crate::document) fn apply_circle_constraints(
         .iter()
         .filter(|item| item.kind == ConstraintKind::PointOnCircle)
     {
-        let (target, point, circle) = point_circle_targets(&working, &constraint.targets)?;
+        let (target, point, circle) = match point_circle_targets(&working, &constraint.targets) {
+            Err(_) if circle_offset_pending_removal(&working, &constraint.targets) => continue,
+            result => result?,
+        };
         let x = point.x_mm - circle.center.x_mm;
         let y = point.y_mm - circle.center.y_mm;
         let angle = if x.hypot(y) <= GEOMETRY_EPSILON_MM {
@@ -83,7 +100,10 @@ pub(in crate::document) fn apply_circle_constraints(
             y.atan2(x)
         };
         let projected =
-            circle_intersection_with_axis_constraint(constraints, target, point, circle)
+            supporting_line_intersection(&working.entities, constraints, target, point, circle)
+                .or_else(|| {
+                    circle_intersection_with_axis_constraint(constraints, target, point, circle)
+                })
                 .unwrap_or_else(|| {
                     Point2::new(
                         circle.center.x_mm + circle.radius_mm * angle.cos(),
@@ -94,6 +114,48 @@ pub(in crate::document) fn apply_circle_constraints(
     }
     entities.clone_from_slice(&working.entities);
     Ok(())
+}
+
+fn supporting_line_intersection(
+    entities: &[Entity],
+    constraints: &[Constraint],
+    point_target: &ConstraintTarget,
+    point: Point2,
+    circle: Circle,
+) -> Option<Point2> {
+    constraints
+        .iter()
+        .filter(|constraint| constraint.kind == ConstraintKind::PointOnLine)
+        .find_map(|constraint| {
+            let [first, second] = constraint.targets.as_slice() else {
+                return None;
+            };
+            let other = if first == point_target {
+                second
+            } else if second == point_target {
+                first
+            } else {
+                return None;
+            };
+            let line = line_for_entity_target(entities, other).ok()?;
+            let length = line.length_mm();
+            let ux = (line.end.x_mm - line.start.x_mm) / length;
+            let uy = (line.end.y_mm - line.start.y_mm) / length;
+            let cx = circle.center.x_mm - line.start.x_mm;
+            let cy = circle.center.y_mm - line.start.y_mm;
+            let distance = (cx * uy - cy * ux).abs();
+            if distance > circle.radius_mm + GEOMETRY_EPSILON_MM {
+                return None;
+            }
+            let from_start = cx * ux + cy * uy;
+            let foot_x = line.start.x_mm + from_start * ux;
+            let foot_y = line.start.y_mm + from_start * uy;
+            let distance = distance.min(circle.radius_mm);
+            let reach = ((circle.radius_mm - distance) * (circle.radius_mm + distance)).sqrt();
+            let direction = (point.x_mm - foot_x) * ux + (point.y_mm - foot_y) * uy;
+            let offset = reach.copysign(direction);
+            Some(Point2::new(foot_x + offset * ux, foot_y + offset * uy))
+        })
 }
 
 // The ordinary solver has already placed the point on the requested axis. Intersect

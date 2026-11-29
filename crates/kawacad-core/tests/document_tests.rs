@@ -202,6 +202,27 @@ fn point_on_circular_offset_follows_changes_and_restores_after_undo_and_reload()
     assert_approx_eq(point_x_in(&document), 25.0);
     document.undo().unwrap();
     assert_approx_eq(point_x_in(&document), 23.0);
+    let mut invalidated = document.clone();
+    invalidated
+        .apply_command(DocumentCommand::SetDerivedDirection {
+            derived_element_id: "derived:circle".to_owned(),
+            direction: OffsetDirection::Inward,
+        })
+        .unwrap();
+    invalidated
+        .apply_command(DocumentCommand::UpdateEntity(circle_entity(
+            "entity:circle",
+            point(0.0, 0.0),
+            2.0,
+        )))
+        .unwrap();
+    assert!(invalidated.derived_elements().is_empty());
+    assert!(invalidated.constraints().is_empty());
+    assert_approx_eq(point_x_in(&invalidated), 17.0);
+    invalidated.undo().unwrap();
+    assert_eq!(invalidated.derived_elements().len(), 1);
+    assert_eq!(invalidated.constraints().len(), 1);
+
     document
         .apply_command(DocumentCommand::DeleteDerivedElement(
             "derived:circle".to_owned(),
@@ -244,6 +265,29 @@ fn point_on_circle_can_share_a_horizontal_constraint() {
             None,
         )))
         .unwrap();
+    let mut tangent = document.clone();
+    tangent
+        .apply_command(DocumentCommand::AddEntity(line_entity(
+            "entity:tangent",
+            point(11.0, -2.0),
+            point(-5.0, 10.0),
+        )))
+        .unwrap();
+    tangent
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:point-on-line",
+            ConstraintKind::PointOnLine,
+            vec![
+                entity_target("entity:tangent"),
+                entity_target("entity:point"),
+            ],
+            None,
+        )))
+        .unwrap();
+    let placed = tangent.entity("entity:point").unwrap();
+    assert_approx_eq(point_x(placed), 3.0);
+    assert_approx_eq(point_y(placed), 4.0);
+
     document
         .apply_command(DocumentCommand::AddConstraint(constraint(
             "constraint:horizontal",
