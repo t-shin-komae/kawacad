@@ -114,8 +114,8 @@ struct EditorLiveTests {
       return position
     }
     menu.activateTool(.midpoint)
-    try click(original, in: editor)
     try click(ModelPoint(xMM: 22, yMM: 0), in: editor)
+    try click(original, in: editor)
     #expect(editor.actions.document.constraints.contains { $0.rawKind == "midpoint" })
     #expect(
       CanvasInteractionFeature.distance(try currentPoint(), ModelPoint(xMM: 15, yMM: 0)) < 0.0001)

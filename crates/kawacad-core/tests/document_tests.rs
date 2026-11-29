@@ -106,6 +106,43 @@ fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {
 }
 
 #[test]
+fn midpoint_moves_the_other_endpoint_of_a_horizontal_segment() {
+    let mut document = ProjectDocument::new("Midpoint and horizontal segment");
+    for (id, start, end) in [
+        ("entity:reference", point(0.0, 0.0), point(20.0, 0.0)),
+        ("entity:horizontal", point(0.0, 10.0), point(20.0, 10.0)),
+    ] {
+        document
+            .apply_command(DocumentCommand::AddEntity(line_entity(id, start, end)))
+            .unwrap();
+    }
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:horizontal",
+            ConstraintKind::Horizontal,
+            vec![entity_target("entity:horizontal")],
+            None,
+        )))
+        .unwrap();
+    document
+        .apply_command(DocumentCommand::AddConstraint(constraint(
+            "constraint:midpoint",
+            ConstraintKind::Midpoint,
+            vec![
+                point_target("entity:horizontal", ControlPointKind::Start),
+                entity_target("entity:reference"),
+            ],
+            None,
+        )))
+        .unwrap();
+    let EntityKind::LineSegment(line) = document.entity("entity:horizontal").unwrap().kind else {
+        panic!("expected a line");
+    };
+    assert_eq!(line.start, point(10.0, 0.0));
+    assert_approx_eq(line.end.y_mm, 0.0);
+}
+
+#[test]
 fn new_document_uses_expected_defaults_and_snapshot() {
     let document = ProjectDocument::new("Leather");
 
