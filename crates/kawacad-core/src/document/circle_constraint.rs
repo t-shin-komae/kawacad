@@ -36,10 +36,7 @@ pub(in crate::document) fn point_circle_targets<'a>(
     }
     let mut source_id = circle_id;
     let mut visited = BTreeSet::new();
-    loop {
-        let Some(derived) = document.derived_element(source_id) else {
-            break;
-        };
+    while let Some(derived) = document.derived_element(source_id) {
         let DerivedElementKind::OffsetCurve(offset) = &derived.kind else {
             return Err(invalid_targets());
         };
