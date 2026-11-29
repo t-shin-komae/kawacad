@@ -103,7 +103,7 @@
 "tool.idle.round_hole" = "丸穴の中心をクリックします";
 "tool.idle.arc" = "円弧の中心をクリックします";
 "tool.idle.free_text" = "テキストを配置する位置をクリックします";
-"tool.idle.stitch_start_point" = "縫い始め点を置く縫い線をクリックします";
+"tool.idle.stitch_start_point" = "縫い始め点を置く線または円周をクリックします";
 "tool.idle.center_line" = "中心線の始点をクリックします";
 "tool.idle.horizontal_center_line" = "水平中心線の始点をクリックします";
 "tool.idle.vertical_center_line" = "垂直中心線の始点をクリックします";

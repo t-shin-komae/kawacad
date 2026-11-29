@@ -207,6 +207,26 @@ struct EditorLiveTests {
     #expect(CanvasInteractionFeature.distance(try lineEnd(), ModelPoint(xMM: 12, yMM: 0)) < 0.0001)
   }
 
+  @Test("円周に縫い始め点を置ける")
+  func placeStitchStartOnCircle() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.circle)
+    try click(ModelPoint(xMM: 0, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 20, yMM: 0), in: editor)
+    let circle = try #require(editor.actions.document.entities.first)
+    menu.activateTool(.stitchStartPoint)
+    try click(ModelPoint(xMM: 0, yMM: 20), in: editor)
+    let marker = try #require(
+      editor.actions.canvas.canvasRenderInput.document.stitchStartPoints.first)
+    #expect(marker.targetID == circle.id)
+    #expect(abs(marker.positionRatio - 0.25) < 0.0001)
+    menu.undo()
+    #expect(editor.actions.canvas.canvasRenderInput.document.stitchStartPoints.isEmpty)
+  }
+
   @Test("既存の.kawaを開いて別名保存でき、PDFの用紙はA4になる")
   func openLegacyDocumentAndExportActualSize() throws {
     let directory = FileManager.default.temporaryDirectory
