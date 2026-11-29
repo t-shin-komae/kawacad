@@ -527,6 +527,41 @@ pub(in crate::document) fn point_line_with_expected_distance(
     }
 }
 
+pub(in crate::document) fn midpoint_constraint_targets<'a>(
+    entities: &[Entity],
+    targets: &'a [ConstraintTarget],
+) -> CommandResult<(&'a ConstraintTarget, Point2, Point2)> {
+    let invalid_targets = || CommandError::InvalidValue {
+        field: "constraint targets",
+        reason: "midpoint requires a point and a separate line segment",
+    };
+    let [first, second] = targets else {
+        return Err(invalid_targets());
+    };
+    for (point_target, line_target) in [(first, second), (second, first)] {
+        let ConstraintTarget::Entity(line_id) = line_target else {
+            continue;
+        };
+        if constraint_target_entity_id(point_target) == line_id {
+            continue;
+        }
+        let Some(EntityKind::LineSegment(line)) = entities
+            .iter()
+            .find(|entity| &entity.id == line_id)
+            .map(|entity| &entity.kind)
+        else {
+            continue;
+        };
+        let point = point_for_target(entities, point_target)?;
+        let midpoint = Point2::new(
+            line.start.x_mm * 0.5 + line.end.x_mm * 0.5,
+            line.start.y_mm * 0.5 + line.end.y_mm * 0.5,
+        );
+        return Ok((point_target, point, midpoint));
+    }
+    Err(invalid_targets())
+}
+
 pub(in crate::document) fn point_line_targets_from_constraint(
     document: &ProjectDocument,
     constraint: &Constraint,

@@ -30,7 +30,7 @@ struct ToolPalette: View {
       tools: [
         .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
         .equalLength,
-        .angle, .symmetric, .pointOnLine, .fixed,
+        .angle, .symmetric, .pointOnLine, .midpoint, .fixed,
       ]
     ),
     ToolGroup(

@@ -1358,6 +1358,7 @@ enum LeatherCoreProcessAdapter {
     case "pointLineDistance": return AppStrings.tr("tool.point_line_distance")
     case "lineLineDistance": return AppStrings.tr("tool.line_line_distance")
     case "pointOnLine": return AppStrings.tr("tool.point_on_line")
+    case "midpoint": return AppStrings.tr("tool.midpoint")
     case "segmentLength": return AppStrings.tr("tool.segment_length")
     case "angle": return AppStrings.tr("tool.angle")
     case "fixed": return AppStrings.tr("tool.fixed")

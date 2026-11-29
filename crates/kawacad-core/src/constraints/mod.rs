@@ -80,6 +80,8 @@ pub enum ConstraintKind {
     LineLineDistance,
     /// 点対象を線分系対象の支持直線上に保つ。
     PointOnLine,
+    /// 点対象を線分の中点に保つ。
+    Midpoint,
     /// 線分長を拘束する。
     SegmentLength,
     /// 互換性のある対象間の角度を拘束する。

@@ -91,6 +91,38 @@ struct EditorLiveTests {
     #expect(editor.actions.document.constraints.count == 1)
   }
 
+  @Test("キャンバスの中点拘束が点を線分の中央に移動する")
+  func constrainPointToLineMidpoint() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.line)
+    try click(ModelPoint(xMM: 0, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 30, yMM: 0), in: editor)
+    menu.activateTool(.point)
+    let original = ModelPoint(xMM: 6, yMM: -10)
+    try click(original, in: editor)
+
+    let pointID = try #require(editor.actions.document.entities.first { $0.kind == .point }?.id)
+    func currentPoint() throws -> ModelPoint {
+      let geometry = try #require(
+        editor.actions.document.entities.first { $0.id == pointID }?.geometry)
+      guard case .point(let position) = geometry else {
+        throw CocoaError(.validationMissingMandatoryProperty)
+      }
+      return position
+    }
+    menu.activateTool(.midpoint)
+    try click(original, in: editor)
+    try click(ModelPoint(xMM: 22, yMM: 0), in: editor)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "midpoint" })
+    #expect(
+      CanvasInteractionFeature.distance(try currentPoint(), ModelPoint(xMM: 15, yMM: 0)) < 0.0001)
+    menu.undo()
+    #expect(CanvasInteractionFeature.distance(try currentPoint(), original) < 0.0001)
+  }
+
   @Test("既存の.kawaを開いて別名保存でき、PDFの用紙はA4になる")
   func openLegacyDocumentAndExportActualSize() throws {
     let directory = FileManager.default.temporaryDirectory

@@ -128,7 +128,7 @@ extension CanvasDrawing {
     case .select, .point, .roundHole, .stitchStartPoint, .freeText, .offset, .fillet, .coincident,
       .concentric,
       .horizontal, .vertical, .parallel, .perpendicular, .tangent,
-      .symmetric, .pointOnLine, .equalLength, .angle, .distance, .horizontalDistance,
+      .symmetric, .pointOnLine, .midpoint, .equalLength, .angle, .distance, .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength, .diameter, .radius, .fixed,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -848,6 +848,13 @@ extension CanvasDrawing {
       return pendingConstraintTargets.isEmpty
         ? AppStrings.tr("canvas.constraint_hint.point")
         : AppStrings.tr("canvas.constraint_hint.next_point")
+    case .midpoint:
+      guard let pending = pendingConstraintTargets.first else {
+        return AppStrings.tr("canvas.constraint_hint.point_or_line")
+      }
+      return pending.isPointTarget
+        ? AppStrings.tr("canvas.constraint_hint.line")
+        : AppStrings.tr("canvas.constraint_hint.point")
     case .concentric:
       return pendingConstraintTargets.isEmpty
         ? AppStrings.tr("canvas.constraint_hint.circle_or_arc")

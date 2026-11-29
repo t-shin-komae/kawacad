@@ -541,7 +541,7 @@ extension CanvasActionHandler {
     case .offset, .fillet, .coincident, .concentric, .horizontal, .vertical, .parallel,
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
-      .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
+      .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:

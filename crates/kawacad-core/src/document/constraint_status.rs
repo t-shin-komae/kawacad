@@ -249,7 +249,7 @@ fn constraint_dof_reduction(document: &ProjectDocument, constraint: &Constraint)
         | ConstraintKind::EqualSegmentLength
         | ConstraintKind::Diameter
         | ConstraintKind::Radius => 1,
-        ConstraintKind::Symmetric => 2,
+        ConstraintKind::Symmetric | ConstraintKind::Midpoint => 2,
     }
 }
 
@@ -488,7 +488,7 @@ fn scalar_constraints_for_entity(document: &ProjectDocument, entity_id: &str) ->
             | ConstraintKind::Tangent
             | ConstraintKind::Angle
             | ConstraintKind::EqualSegmentLength => 1,
-            ConstraintKind::Symmetric => 2,
+            ConstraintKind::Symmetric | ConstraintKind::Midpoint => 2,
             _ => 0,
         })
         .sum()
@@ -665,6 +665,13 @@ pub(in crate::document) fn constraint_is_satisfied(
                 Err(_) => false,
             }
         }
+        ConstraintKind::Midpoint => {
+            midpoint_constraint_targets(&document.entities, &constraint.targets)
+                .map(|(_, point, midpoint)| {
+                    approx_eq(point.x_mm, midpoint.x_mm) && approx_eq(point.y_mm, midpoint.y_mm)
+                })
+                .unwrap_or(false)
+        }
         ConstraintKind::SegmentLength => match line_from_single_target(document, constraint) {
             Some(line) => resolve_length_value_mm(
                 &document.parameters,
@@ -782,6 +789,7 @@ fn constraint_can_be_redundant_by_dof(constraint: &Constraint) -> bool {
             | ConstraintKind::PointLineDistance
             | ConstraintKind::LineLineDistance
             | ConstraintKind::PointOnLine
+            | ConstraintKind::Midpoint
             | ConstraintKind::SegmentLength
             | ConstraintKind::Angle
             | ConstraintKind::Diameter

@@ -728,6 +728,7 @@
         "pointLineDistance",
         "lineLineDistance",
         "pointOnLine",
+        "midpoint",
         "segmentLength",
         "angle",
         "fixed",
