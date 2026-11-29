@@ -50,6 +50,7 @@
 "tool.horizontal_center_line" = "水平中心線";
 "tool.vertical_center_line" = "垂直中心線";
 "tool.coincident" = "一致";
+"tool.concentric" = "同心";
 "tool.horizontal" = "水平";
 "tool.vertical" = "垂直";
 "tool.parallel" = "平行";
@@ -96,6 +97,7 @@
 "tool.idle.horizontal_center_line" = "水平中心線の始点をクリックします";
 "tool.idle.vertical_center_line" = "垂直中心線の始点をクリックします";
 "tool.idle.coincident" = "一致させる点エンティティを2つクリックします";
+"tool.idle.concentric" = "同心にする円または円弧を2つクリックします";
 "tool.idle.horizontal" = "水平にする線分をクリックします";
 "tool.idle.vertical" = "垂直にする線分をクリックします";
 "tool.idle.parallel" = "平行にする線分を2つクリックします";
@@ -778,6 +780,7 @@
 "canvas.constraint_hint.line" = "線分を選択";
 "canvas.constraint_hint.circle" = "円を選択";
 "canvas.constraint_hint.circle_or_arc" = "円/円弧を選択";
+"canvas.constraint_hint.next_circle_or_arc" = "次の円または円弧を選択";
 "canvas.constraint_hint.point_or_line" = "点/線分を選択";
 "canvas.constraint_hint.point_or_center" = "点/中心を選択";
 "canvas.constraint_hint.next_line" = "次: 線分";

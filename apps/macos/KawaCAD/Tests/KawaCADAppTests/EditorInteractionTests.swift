@@ -72,6 +72,64 @@ struct EditorInteractionTests {
     #expect(editor.canvasPresentation.draftStartPoint == endpoint)
   }
 
+  @Test("中点と交点を区別し、グリッドや水平補正よりスナップ座標を優先する")
+  func directionalPlacementKeepsGeometricSnap() throws {
+    let editor = makeEditor()
+    let midpoint = ModelPoint(xMM: 1, yMM: 3)
+    let intersection = ModelPoint(xMM: 17, yMM: 3)
+    editor.cadSession.setPreviewEntities([
+      CanvasEntity(
+        id: "horizontal", label: "線分", kind: .lineSegment, layerID: nil,
+        geometry: .line(
+          start: ModelPoint(xMM: -29, yMM: 3), end: ModelPoint(xMM: 31, yMM: 3),
+          centerLine: false)),
+      CanvasEntity(
+        id: "vertical", label: "線分", kind: .lineSegment, layerID: nil,
+        geometry: .line(
+          start: ModelPoint(xMM: 17, yMM: -20), end: ModelPoint(xMM: 17, yMM: 16),
+          centerLine: false)),
+      CanvasEntity(
+        id: "ends-before-intersection", label: "線分", kind: .lineSegment, layerID: nil,
+        geometry: .line(
+          start: ModelPoint(xMM: -16, yMM: -50), end: ModelPoint(xMM: -16, yMM: -20),
+          centerLine: false)),
+    ])
+    editor.workspacePreferences.setGridSnapEnabled(true)
+    editor.workspacePreferences.setPointSnapEnabled(true)
+    editor.actions.canvas.activateTool(.line)
+
+    let view = makeCanvas(editor)
+    let pageRect = view.pageRect(in: view.bounds)
+    let midpointOnCanvas = view.canvasPoint(for: midpoint, in: pageRect)
+    let midpointClick = try #require(
+      NSEvent.mouseEvent(
+        with: .leftMouseDown, location: view.convert(midpointOnCanvas, to: nil),
+        modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0,
+        clickCount: 1, pressure: 1))
+    view.mouseDown(with: midpointClick)
+    #expect(view.interactionSnapshot().snapKind == .midpoint)
+    #expect(editor.canvasPresentation.draftStartPoint == midpoint)
+
+    editor.canvasPresentation.setDraftStartPoint(ModelPoint(xMM: -3, yMM: 2))
+    let draftView = makeCanvas(editor)
+    let intersectionOnCanvas = draftView.canvasPoint(for: intersection, in: pageRect)
+    draftView.pointerMoved(
+      to: intersectionOnCanvas, modifiers: CanvasPlacementModifiers(forceAxis: true), timestamp: nil
+    )
+    #expect(draftView.interactionSnapshot().snapKind == .intersection)
+    #expect(editor.canvasPresentation.draftCurrentPoint == intersection)
+
+    let extensionOnCanvas = view.canvasPoint(for: ModelPoint(xMM: -16, yMM: 3), in: pageRect)
+    draftView.pointerMoved(
+      to: extensionOnCanvas, modifiers: CanvasPlacementModifiers(), timestamp: nil)
+    #expect(draftView.interactionSnapshot().snapKind != .intersection)
+
+    draftView.pointerMoved(
+      to: intersectionOnCanvas, modifiers: CanvasPlacementModifiers(suppressesSnap: true),
+      timestamp: nil)
+    #expect(draftView.interactionSnapshot().snapIndicatorPoint == nil)
+  }
+
   @Test("キャンバスを離れるとポインタ座標を消す")
   func leavingCanvasClearsPointerLocation() {
     let editor = makeEditor()

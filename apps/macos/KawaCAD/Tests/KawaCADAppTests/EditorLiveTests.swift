@@ -53,6 +53,44 @@ struct EditorLiveTests {
     #expect(editor.actions.document.constraints.contains { $0.valueMM == 55 })
   }
 
+  @Test("円と円弧の輪郭から同心を適用し、半径と掃引角を維持する")
+  func constrainCircleAndArcConcentrically() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.circle)
+    try click(ModelPoint(xMM: -20, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: -15, yMM: 0), in: editor)
+    menu.activateTool(.arc)
+    try click(ModelPoint(xMM: 20, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 32, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 20, yMM: 12), in: editor)
+
+    menu.activateTool(.concentric)
+    try click(ModelPoint(xMM: -15, yMM: 0), in: editor)
+    try click(ModelPoint(xMM: 28.485281374, yMM: 8.485281374), in: editor)
+    #expect(editor.actions.document.constraints.count == 1)
+
+    let entities = editor.actions.document.entities
+    let circle = try #require(entities.first(where: { $0.kind == .circle }))
+    let arc = try #require(entities.first(where: { $0.kind == .arc }))
+    guard case .circle(let circleCenter, let circleRadius) = circle.geometry,
+      case .arc(let arcCenter, let arcRadius, _, let sweep) = arc.geometry
+    else {
+      Issue.record("円と円弧が保持されていません")
+      return
+    }
+    #expect(circleCenter == arcCenter)
+    #expect(abs(circleRadius - 5) < 0.0001)
+    #expect(abs(arcRadius - 12) < 0.0001)
+    #expect(abs(sweep - .pi / 2) < 0.0001)
+    menu.undo()
+    #expect(editor.actions.document.constraints.isEmpty)
+    menu.redo()
+    #expect(editor.actions.document.constraints.count == 1)
+  }
+
   @Test("既存の.kawaを開いて別名保存でき、PDFの用紙はA4になる")
   func openLegacyDocumentAndExportActualSize() throws {
     let directory = FileManager.default.temporaryDirectory

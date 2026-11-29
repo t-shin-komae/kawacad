@@ -126,6 +126,7 @@ extension CanvasDrawing {
         marker.stroke()
       }
     case .select, .point, .roundHole, .stitchStartPoint, .freeText, .offset, .fillet, .coincident,
+      .concentric,
       .horizontal, .vertical, .parallel, .perpendicular, .tangent,
       .symmetric, .pointOnLine, .equalLength, .angle, .distance, .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength, .diameter, .radius, .fixed,
@@ -847,6 +848,10 @@ extension CanvasDrawing {
       return pendingConstraintTargets.isEmpty
         ? AppStrings.tr("canvas.constraint_hint.point")
         : AppStrings.tr("canvas.constraint_hint.next_point")
+    case .concentric:
+      return pendingConstraintTargets.isEmpty
+        ? AppStrings.tr("canvas.constraint_hint.circle_or_arc")
+        : AppStrings.tr("canvas.constraint_hint.next_circle_or_arc")
     case .coincident:
       return pendingConstraintTargets.isEmpty
         ? AppStrings.tr("canvas.constraint_hint.point")
@@ -1102,21 +1107,29 @@ extension CanvasDrawing {
     let point = canvasPoint(for: snapIndicatorPoint, in: pageRect)
     CanvasVisualHierarchy.snapStroke.setStroke()
     let path = NSBezierPath()
-    path.move(to: CGPoint(x: point.x - CanvasVisualHierarchy.snapCrossSize, y: point.y))
-    path.line(to: CGPoint(x: point.x + CanvasVisualHierarchy.snapCrossSize, y: point.y))
-    path.move(to: CGPoint(x: point.x, y: point.y - CanvasVisualHierarchy.snapCrossSize))
-    path.line(to: CGPoint(x: point.x, y: point.y + CanvasVisualHierarchy.snapCrossSize))
+    let size = CanvasVisualHierarchy.snapCrossSize
+    switch interactionSnapshot().snapKind {
+    case .midpoint:
+      path.move(to: CGPoint(x: point.x, y: point.y + size))
+      path.line(to: CGPoint(x: point.x - size, y: point.y - size))
+      path.line(to: CGPoint(x: point.x + size, y: point.y - size))
+      path.close()
+    case .intersection:
+      path.move(to: CGPoint(x: point.x - size, y: point.y - size))
+      path.line(to: CGPoint(x: point.x + size, y: point.y + size))
+      path.move(to: CGPoint(x: point.x - size, y: point.y + size))
+      path.line(to: CGPoint(x: point.x + size, y: point.y - size))
+    case .point:
+      path.move(to: CGPoint(x: point.x - size, y: point.y))
+      path.line(to: CGPoint(x: point.x + size, y: point.y))
+      path.move(to: CGPoint(x: point.x, y: point.y - size))
+      path.line(to: CGPoint(x: point.x, y: point.y + size))
+      let radius = CanvasVisualHierarchy.snapRingRadius
+      path.appendOval(
+        in: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+    }
     path.lineWidth = CanvasVisualHierarchy.snapLineWidth
     path.stroke()
-    let ring = NSBezierPath(
-      ovalIn: CGRect(
-        x: point.x - CanvasVisualHierarchy.snapRingRadius,
-        y: point.y - CanvasVisualHierarchy.snapRingRadius,
-        width: CanvasVisualHierarchy.snapRingRadius * 2,
-        height: CanvasVisualHierarchy.snapRingRadius * 2
-      ))
-    ring.lineWidth = CanvasVisualHierarchy.snapLineWidth
-    ring.stroke()
   }
 
   func drawSnapSuppressionBadge(at modelPoint: ModelPoint, in pageRect: CGRect) {

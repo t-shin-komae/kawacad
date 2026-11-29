@@ -538,7 +538,8 @@ extension CanvasActionHandler {
         applyEntityCommand(for: canvasPresentation.selectedTool, start: start, end: point)
       }
 
-    case .offset, .fillet, .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
+    case .offset, .fillet, .coincident, .concentric, .horizontal, .vertical, .parallel,
+      .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
       .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed,

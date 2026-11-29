@@ -109,6 +109,8 @@ extension CanvasTool {
       return .pointFirst([.point])
     case .angle:
       return .lineFirst([.line, .centerLine, .arc])
+    case .concentric:
+      return .entityOnly([.circle, .arc])
     case .coincident, .fixed:
       return .pointFirst([.point])
     case .symmetric:

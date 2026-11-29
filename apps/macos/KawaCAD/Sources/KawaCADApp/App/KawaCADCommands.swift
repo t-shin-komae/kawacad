@@ -187,6 +187,7 @@ struct KawaCADCommands: Commands {
 
     CommandMenu(AppStrings.tr("menu.constraint")) {
       Button(AppStrings.tr("tool.coincident")) { uiBindings.menu.activateTool(.coincident) }
+      Button(AppStrings.tr("tool.concentric")) { uiBindings.menu.activateTool(.concentric) }
       Button(AppStrings.tr("tool.horizontal")) { uiBindings.menu.activateTool(.horizontal) }
         .keyboardShortcut("h", modifiers: [.command, .shift])
       Button(AppStrings.tr("tool.vertical")) { uiBindings.menu.activateTool(.vertical) }

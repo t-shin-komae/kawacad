@@ -26,6 +26,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case offset
   case fillet
   case coincident
+  case concentric
   case horizontal
   case vertical
   case parallel
@@ -69,6 +70,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .offset: return .system("arrow.up.and.line.horizontal.and.arrow.down")
     case .fillet: return .fillet
     case .coincident: return .system("scope")
+    case .concentric: return .system("circle.circle")
     case .horizontal: return .horizontalConstraint
     case .vertical: return .system("arrow.up.and.down")
     case .parallel: return .system("equal")
@@ -115,6 +117,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .offset: return AppStrings.tr("tool.offset")
     case .fillet: return AppStrings.tr("tool.fillet")
     case .coincident: return AppStrings.tr("tool.coincident")
+    case .concentric: return AppStrings.tr("tool.concentric")
     case .horizontal: return AppStrings.tr("tool.horizontal")
     case .vertical: return AppStrings.tr("tool.vertical")
     case .parallel: return AppStrings.tr("tool.parallel")
@@ -150,7 +153,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
       .diameter, .radius:
       return AppStrings.tr("sidebar.group.dimension")
-    case .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent, .equalLength,
+    case .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
+      .equalLength,
       .angle, .symmetric,
       .pointOnLine, .fixed:
       return AppStrings.tr("tool.group.constraint")
@@ -166,7 +170,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .offset, .fillet,
       .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
       return true
-    case .point, .centerLine, .horizontalCenterLine, .verticalCenterLine, .coincident, .horizontal,
+    case .point, .centerLine, .horizontalCenterLine, .verticalCenterLine, .coincident, .concentric,
+      .horizontal,
       .vertical,
       .parallel, .perpendicular, .tangent, .equalLength, .angle, .symmetric, .pointOnLine,
       .lineLineDistance,
@@ -210,6 +215,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .offset: return AppStrings.tr("tool.idle.offset")
     case .fillet: return AppStrings.tr("tool.idle.fillet")
     case .coincident: return AppStrings.tr("tool.idle.coincident")
+    case .concentric: return AppStrings.tr("tool.idle.concentric")
     case .horizontal: return AppStrings.tr("tool.idle.horizontal")
     case .vertical: return AppStrings.tr("tool.idle.vertical")
     case .parallel: return AppStrings.tr("tool.idle.parallel")
@@ -251,7 +257,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isConstraintTool: Bool {
     switch self {
-    case .offset, .fillet, .coincident, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
+    case .offset, .fillet, .coincident, .concentric, .horizontal, .vertical, .parallel,
+      .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
       .pointOnLine, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed:
@@ -287,7 +294,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var constraintKind: String {
     switch self {
-    case .coincident: return "coincident"
+    case .coincident, .concentric: return "coincident"
     case .horizontal: return "horizontal"
     case .vertical: return "vertical"
     case .parallel: return "parallel"
