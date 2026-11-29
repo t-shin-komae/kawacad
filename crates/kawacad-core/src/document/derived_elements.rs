@@ -1446,10 +1446,12 @@ fn fillet_source_line(entity: &Entity) -> CommandResult<LineSegment> {
             field: "fillet source",
             reason: "line-arc fillets are not implemented yet",
         }),
-        EntityKind::Circle(_) | EntityKind::Point(_) => Err(CommandError::InvalidValue {
-            field: "fillet source",
-            reason: "source entity must be a line segment or arc",
-        }),
+        EntityKind::CubicBezier(_) | EntityKind::Circle(_) | EntityKind::Point(_) => {
+            Err(CommandError::InvalidValue {
+                field: "fillet source",
+                reason: "source entity must be a line segment or arc",
+            })
+        }
     }
 }
 
@@ -1506,6 +1508,7 @@ fn offset_entities_for_sources(
     let side = offset_side_for_sources(sources, direction, closed);
     let mut entities = Vec::new();
     let mut generated_index = 0;
+    let mut source_indices = Vec::new();
     let mut previous_end: Option<Point2> = None;
 
     for (source_index, source) in sources.iter().enumerate() {
@@ -1546,11 +1549,21 @@ fn offset_entities_for_sources(
             }
         }
         previous_end = Some(end);
+        if closed {
+            source_indices.extend(std::iter::repeat_n(source_index, offset_entities.len()));
+        }
         entities.append(&mut offset_entities);
     }
 
     if closed {
-        return connect_closed_offset_entities(derived_id, layer_id, style_id, entities, sources);
+        return connect_closed_offset_entities(
+            derived_id,
+            layer_id,
+            style_id,
+            entities,
+            sources,
+            &source_indices,
+        );
     }
 
     Ok(entities)
@@ -1562,6 +1575,7 @@ fn connect_closed_offset_entities(
     style_id: Option<String>,
     mut entities: Vec<Entity>,
     sources: &[Entity],
+    source_indices: &[usize],
 ) -> CommandResult<Vec<Entity>> {
     if entities.len() <= 1 {
         return Ok(entities);
@@ -1582,7 +1596,10 @@ fn connect_closed_offset_entities(
         connected.push(current);
         if let (Some(current_end), Some(next_start)) = (current_end, next_start) {
             if !points_approximately_equal(current_end, next_start) {
-                if let Some(vertex) = shared_vertex(&sources[index], &sources[next_index]) {
+                if let Some(vertex) = shared_vertex(
+                    &sources[source_indices[index]],
+                    &sources[source_indices[next_index]],
+                ) {
                     connected.push(offset_connector_arc(
                         derived_id,
                         generated_index,
@@ -1616,6 +1633,9 @@ fn miter_adjacent_offset_lines(entities: &mut [Entity], first_index: usize, seco
     let Some(second_line) = line_for_miter(&entities[second_index]) else {
         return;
     };
+    if points_approximately_equal(first_line.end, second_line.start) {
+        return;
+    }
     let Some(intersection) = line_intersection(first_line, second_line) else {
         return;
     };
@@ -1766,6 +1786,7 @@ fn reverse_source_entity(entity: &Entity) -> CommandResult<Entity> {
         EntityKind::CenterLine(line) => {
             EntityKind::CenterLine(LineSegment::new(line.end, line.start))
         }
+        EntityKind::CubicBezier(curve) => EntityKind::CubicBezier(curve.reversed()),
         EntityKind::Arc(arc) => EntityKind::Arc(crate::geometry::Arc {
             center: arc.center,
             radius_mm: arc.radius_mm,
@@ -1881,6 +1902,20 @@ fn offset_entity(context: OffsetEntityContext<'_>) -> CommandResult<(Vec<Entity>
                     offset_arc.start_angle_rad + offset_arc.sweep_angle_rad,
                 ),
             ))
+        }
+        EntityKind::CubicBezier(curve) => {
+            let points = offset_bezier_points(curve, side * distance_mm)?;
+            let entities = points
+                .windows(2)
+                .enumerate()
+                .map(|(i, pair)| Entity {
+                    id: resolved_entity_id(derived_id, index + i),
+                    layer_id: layer_id.clone(),
+                    style_id: style_id.clone(),
+                    kind: EntityKind::LineSegment(LineSegment::new(pair[0], pair[1])),
+                })
+                .collect();
+            Ok((entities, points[0], points[points.len() - 1]))
         }
         EntityKind::Point(_) => Err(CommandError::InvalidValue {
             field: "offset source",
@@ -2037,7 +2072,12 @@ fn offset_side_for_sources(sources: &[Entity], direction: OffsetDirection, close
 }
 
 fn source_path_is_closed(sources: &[Entity]) -> bool {
-    if sources.len() < 2 {
+    if sources.len() < 2
+        && !matches!(
+            sources.first().map(|source| &source.kind),
+            Some(EntityKind::CubicBezier(_))
+        )
+    {
         return false;
     }
     let Some(first_start) = source_start_point(&sources[0]) else {
@@ -2072,6 +2112,11 @@ fn signed_area_for_sources(sources: &[Entity]) -> f64 {
 fn signed_area_points_for_source(entity: &Entity) -> Vec<Point2> {
     match entity.kind {
         EntityKind::Arc(arc) => arc_signed_area_points(arc),
+        EntityKind::CubicBezier(curve) => {
+            let mut points = curve.flatten(CURVE_TOLERANCE_MM);
+            points.pop();
+            points
+        }
         _ => source_start_point(entity).into_iter().collect(),
     }
 }
@@ -2097,6 +2142,7 @@ fn shared_vertex(first: &Entity, second: &Entity) -> Option<Point2> {
 fn source_start_point(entity: &Entity) -> Option<Point2> {
     match entity.kind {
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => Some(line.start),
+        EntityKind::CubicBezier(curve) => Some(curve.start),
         EntityKind::Arc(arc) => Some(point_on_arc(&arc, arc.start_angle_rad)),
         EntityKind::Circle(circle) => Some(Point2::new(
             circle.center.x_mm + circle.radius_mm,
@@ -2109,6 +2155,7 @@ fn source_start_point(entity: &Entity) -> Option<Point2> {
 fn source_end_point(entity: &Entity) -> Option<Point2> {
     match entity.kind {
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => Some(line.end),
+        EntityKind::CubicBezier(curve) => Some(curve.end),
         EntityKind::Arc(arc) => Some(point_on_arc(
             &arc,
             arc.start_angle_rad + arc.sweep_angle_rad,

@@ -15,7 +15,15 @@ struct CanvasHitTesting {
       displayEntities
       .reversed()
       .filter {
-        hitRect(for: $0)
+        if case .cubicBezier(let curve) = $0.geometry {
+          return curve.path(transform: coordinateSpace.canvasPoint(for:))
+            .copy(
+              strokingWithWidth: 2 * CanvasMetrics.entityLineHitTolerancePx,
+              lineCap: .round, lineJoin: .round, miterLimit: 1
+            )
+            .contains(point)
+        }
+        return hitRect(for: $0)
           .insetBy(
             dx: -CanvasMetrics.entityCandidatePaddingPx,
             dy: -CanvasMetrics.entityCandidatePaddingPx
@@ -174,6 +182,16 @@ struct CanvasHitTesting {
     guard first.entityID != second.entityID else {
       return false
     }
+    func isBezierEndpoint(_ target: CanvasSelectionTarget) -> Bool {
+      target.entityKind == .cubicBezier
+        && (target.controlPoint == .start || target.controlPoint == .end)
+    }
+    if isBezierEndpoint(first) {
+      return isBezierEndpoint(second) || second.isLineEndpointTarget || second.isArcEndpointTarget
+    }
+    if isBezierEndpoint(second) {
+      return first.isLineEndpointTarget || first.isArcEndpointTarget
+    }
     return (first.isLineEndpointTarget && second.isArcEndpointTarget)
       || (first.isArcEndpointTarget && second.isLineEndpointTarget)
   }
@@ -208,6 +226,8 @@ struct CanvasHitTesting {
     case .circle(let center, let radiusMM), .arc(let center, let radiusMM, _, _):
       return rect(forCircleAt: center, radiusMM: radiusMM)
 
+    case .cubicBezier(let curve):
+      return curve.path(transform: coordinateSpace.canvasPoint(for:)).boundingBoxOfPath
     case .unsupported:
       return .zero
     }

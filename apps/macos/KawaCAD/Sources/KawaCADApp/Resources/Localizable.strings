@@ -118,7 +118,7 @@
 "tool.idle.vertical" = "垂直にする線分をクリックします";
 "tool.idle.parallel" = "平行にする線分を2つクリックします";
 "tool.idle.perpendicular" = "直交させる線分を2つクリックします";
-"tool.idle.tangent" = "滑らかに接続する線分端点と円弧端点をクリックします";
+"tool.idle.tangent" = "滑らかに接続する線分・円弧・ベジェ曲線の端点を選択します";
 "tool.idle.equal_length" = "同じ長さにする線分を2つクリックします";
 "tool.idle.angle" = "角度を固定する線分2つ、または円弧をクリックします";
 "tool.idle.symmetric" = "対称にする点2つと対称軸を順にクリックします";
@@ -561,7 +561,7 @@
 "status.constraint_select_point_or_line_initial" = "%@拘束: 点、制御点、または線分を選択してください";
 "status.constraint_select_coincident_initial" = "一致拘束: 点または制御点を選択してください";
 "status.constraint_select_line_initial" = "%@拘束: 線分を選択してください";
-"status.constraint_select_tangent_initial" = "接線拘束: 線分端点と円弧の開始点または終了点を選択してください";
+"status.constraint_select_tangent_initial" = "接線拘束: 接続する図形の端点を選択してください";
 "status.constraint_select_fixed_initial" = "固定拘束: 点または制御点を選択してください";
 "status.constraint_select_segment_length_initial" = "線分長拘束: 線分を選択してください";
 "status.constraint_select_diameter_initial" = "直径拘束: 円を選択してください";
@@ -574,7 +574,7 @@
 "status.constraint_select_coincident_progress" = "一致拘束: %d/%d 対象を選択済み。次は点または制御点を選択してください";
 "status.constraint_select_point_or_line_progress" = "%@拘束: %d/%d 対象を選択済み。次は点、制御点、または線分を選択してください";
 "status.constraint_select_line_progress" = "%@拘束: %d/%d 対象を選択済み。次は線分を選択してください";
-"status.constraint_select_tangent_progress" = "接線拘束: %d/%d 対象を選択済み。次は接続している線分端点または円弧端点を選択してください";
+"status.constraint_select_tangent_progress" = "接線拘束: %d/%d 対象を選択済み。次は接続先の端点を選択してください";
 "status.constraint_select_remaining" = "%@拘束の対象をあと %d つ選択してください";
 "status.constraint_value_or_parameter" = "%@の固定値を入力するか、参照するパラメータを選択してください";
 "status.constraint_value_only" = "%@の値を入力してください";
@@ -894,3 +894,14 @@
 "derived.kind.fillet" = "フィレット";
 "status.offset_distance" = "オフセット距離";
 "status.line_width" = "線幅";
+
+"tool.bezier" = "ベジェ曲線";
+"tool.idle.bezier" = "ベジェ曲線の始点を指定";
+"tool.bezier.first_handle" = "始点側のハンドルを指定";
+"tool.bezier.end" = "ベジェ曲線の終点を指定";
+"tool.bezier.end_handle" = "終点側のハンドルを指定";
+"status.bezier_handle_requires_distance" = "ハンドルは端点から離れた位置に指定してください";
+"control_point.start_handle" = "始点側ハンドル";
+"control_point.end_handle" = "終点側ハンドル";
+"tool.smooth_join" = "滑らかな接続";
+"status.smooth_join_requires_endpoints" = "ベジェ曲線と別の曲線または線分の端点を選択してください";

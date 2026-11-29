@@ -884,7 +884,9 @@ impl ProjectDocument {
                 let (anchor, connected) = match point {
                     ControlPointKind::Start => (line.end, line.start),
                     ControlPointKind::End => (line.start, line.end),
-                    ControlPointKind::Center => continue,
+                    ControlPointKind::Center
+                    | ControlPointKind::StartHandle
+                    | ControlPointKind::EndHandle => continue,
                 };
                 let direction =
                     normalized(connected.x_mm - anchor.x_mm, connected.y_mm - anchor.y_mm).ok_or(
@@ -1068,6 +1070,7 @@ fn entity_bounds_points(entity: &Entity) -> Vec<Point2> {
                 circle.center.y_mm + circle.radius_mm,
             ),
         ],
+        EntityKind::CubicBezier(curve) => curve.flatten(CURVE_TOLERANCE_MM),
         EntityKind::Arc(arc) => {
             let mut points = vec![
                 point_on_semantic_arc(arc, 0.0),
@@ -1129,6 +1132,12 @@ fn translate_entity(entity: &mut Entity, delta: Point2) {
         }
         EntityKind::Circle(circle) => translate(&mut circle.center),
         EntityKind::Arc(arc) => translate(&mut arc.center),
+        EntityKind::CubicBezier(curve) => {
+            translate(&mut curve.start);
+            translate(&mut curve.end);
+            translate(&mut curve.start_handle);
+            translate(&mut curve.end_handle);
+        }
     }
 }
 
@@ -1295,7 +1304,9 @@ fn updated_tangency_line(connection: &TangencyLineConnection, connected: Point2)
     let line = match connection.connected_point {
         ControlPointKind::Start => LineSegment::new(connected, connection.anchor),
         ControlPointKind::End => LineSegment::new(connection.anchor, connected),
-        ControlPointKind::Center => return connection.entity.clone(),
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return connection.entity.clone()
+        }
     };
     let mut entity = connection.entity.clone();
     entity.kind = if connection.center_line {

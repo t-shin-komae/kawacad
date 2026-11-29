@@ -252,6 +252,7 @@ fn constraint_dof_reduction(document: &ProjectDocument, constraint: &Constraint)
         | ConstraintKind::Diameter
         | ConstraintKind::Radius => 1,
         ConstraintKind::Symmetric | ConstraintKind::Midpoint => 2,
+        ConstraintKind::SmoothJoin => 3,
     }
 }
 
@@ -390,11 +391,19 @@ fn initial_entity_dof(entity: &Entity) -> usize {
         EntityKind::LineSegment(_) | EntityKind::CenterLine(_) => 4,
         EntityKind::Circle(_) => 3,
         EntityKind::Arc(_) => 5,
+        EntityKind::CubicBezier(_) => 8,
     }
 }
 
 fn remaining_entity_dof(document: &ProjectDocument, entity: &Entity) -> usize {
     match entity.kind {
+        EntityKind::CubicBezier(_) => {
+            let fixed = point_targets_for_entity(entity)
+                .iter()
+                .filter(|target| point_target_is_fixed_or_coincident_to_fixed(document, target))
+                .count();
+            8usize.saturating_sub(2 * fixed + scalar_constraints_for_entity(document, &entity.id))
+        }
         EntityKind::Point(_) => {
             if point_target_is_fixed_or_coincident_to_fixed(
                 document,
@@ -597,6 +606,12 @@ pub(in crate::document) fn constraint_is_satisfied(
             Ok((a, b)) => approx_eq(dot_product(direction(a), direction(b)), 0.0),
             Err(_) => false,
         },
+        ConstraintKind::SmoothJoin => smooth_join_targets(&document.entities, &constraint.targets)
+            .is_ok_and(|join| {
+                points_close(join.position, join.follower_position)
+                    && approx_eq(cross_product(join.direction, join.follower_direction), 0.0)
+                    && dot_product(join.direction, join.follower_direction) < 0.0
+            }),
         ConstraintKind::Tangent => match tangent_targets_from_document(document, constraint) {
             Ok(tangent) => tangent_arc_direction(tangent.arc, tangent.arc_endpoint)
                 .and_then(|arc_tangent| {
@@ -767,7 +782,9 @@ fn tangent_arc_direction(arc: crate::geometry::Arc, endpoint: ControlPointKind) 
     let radius_angle = match endpoint {
         ControlPointKind::Start => arc.start_angle_rad,
         ControlPointKind::End => arc.start_angle_rad + arc.sweep_angle_rad,
-        ControlPointKind::Center => return None,
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return None
+        }
     };
     Some(Point2::new(
         (radius_angle + sweep_sign * std::f64::consts::FRAC_PI_2).cos(),
@@ -996,7 +1013,9 @@ fn tangent_line_continuation_direction(
             -line_direction_to_connection.x_mm,
             -line_direction_to_connection.y_mm,
         )),
-        ControlPointKind::Center => None,
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            None
+        }
     }
 }
 

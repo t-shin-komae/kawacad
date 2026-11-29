@@ -123,6 +123,55 @@ struct EditorLiveTests {
     #expect(CanvasInteractionFeature.distance(try currentPoint(), original) < 0.0001)
   }
 
+  @Test("ベジェ曲線を作図し、線分に滑らかにつないでオフセットしPDFに出力する")
+  func drawJoinAndOffsetBezier() throws {
+    let pdf = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString + ".pdf")
+    defer { try? FileManager.default.removeItem(at: pdf) }
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop(pdfURL: pdf))
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+
+    menu.activateTool(.line)
+    try click(.init(xMM: -65, yMM: 0), in: editor)
+    try click(.init(xMM: -40, yMM: 0), in: editor)
+    menu.activateTool(.bezier)
+    try click(.init(xMM: -35, yMM: 6), in: editor)
+    try click(.init(xMM: -19, yMM: 11), in: editor)
+    try click(.init(xMM: 43, yMM: 14), in: editor)
+    try click(.init(xMM: 13, yMM: 23), in: editor)
+    #expect(editor.actions.document.entities.contains { $0.kind == .cubicBezier })
+
+    menu.activateTool(.tangent)
+    try click(.init(xMM: -40, yMM: 0), in: editor)
+    try click(.init(xMM: -35, yMM: 6), in: editor)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "smoothJoin" })
+    let entity = try #require(editor.actions.document.entities.first { $0.kind == .cubicBezier })
+    guard case .cubicBezier(let curve) = entity.geometry else {
+      Issue.record("ベジェ曲線が作成されていません")
+      return
+    }
+    #expect(abs(curve.start.xMM + 40) < 0.0001)
+    #expect(abs(curve.startHandle.yMM) < 0.0001)
+
+    menu.activateTool(.offset)
+    try click(curve.sampledPoints()[32], in: editor)
+    let offset = WorkspaceViewPropsFactory(
+      actions: editor.actions, inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation
+    ).workspaceViewActions.constraintEntryHUDActions
+    #expect(editor.canvasPresentation.pendingConstraintValueDraft?.kind == "offsetCurve")
+    offset.updateValueText("3")
+    offset.commit()
+    #expect(editor.actions.document.derivedElements.count == 1)
+
+    menu.exportPDFPanel()
+    editor.actions.output.confirmOutputRequest(saveURL: pdf)
+    let document = try #require(PDFDocument(url: pdf))
+    #expect(document.pageCount == 1)
+  }
+
   @Test("閉じたオフセット輪郭の角を避けて一辺に直線上拘束を付ける")
   func constrainPointToOneOffsetEdge() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

@@ -23,7 +23,9 @@ pub(in crate::document) fn set_line_endpoint_for_entity_target(
                 match endpoint {
                     ControlPointKind::Start => line.start = point,
                     ControlPointKind::End => line.end = point,
-                    ControlPointKind::Center => {
+                    ControlPointKind::Center
+                    | ControlPointKind::StartHandle
+                    | ControlPointKind::EndHandle => {
                         return Err(CommandError::InvalidValue {
                             field: "constraint targets",
                             reason: "line constraints require start or end endpoints",
@@ -181,6 +183,18 @@ pub(in crate::document) fn set_point_for_target(
                 (EntityKind::Circle(circle), ControlPointKind::Center) => {
                     circle.center = point;
                 }
+                (EntityKind::CubicBezier(curve), ControlPointKind::Start) => {
+                    curve.set_endpoint(true, point)
+                }
+                (EntityKind::CubicBezier(curve), ControlPointKind::End) => {
+                    curve.set_endpoint(false, point)
+                }
+                (EntityKind::CubicBezier(curve), ControlPointKind::StartHandle) => {
+                    curve.start_handle = point
+                }
+                (EntityKind::CubicBezier(curve), ControlPointKind::EndHandle) => {
+                    curve.end_handle = point
+                }
                 (EntityKind::Arc(arc), ControlPointKind::Center) => {
                     arc.center = point;
                 }
@@ -221,7 +235,7 @@ fn arc_with_moved_endpoint_preserving_opposite(
     let (start, end) = match endpoint {
         ControlPointKind::Start => (point, previous_end),
         ControlPointKind::End => (previous_start, point),
-        ControlPointKind::Center => {
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
             return Err(CommandError::InvalidValue {
                 field: "constraint targets",
                 reason: "arc endpoint must be start or end",
@@ -422,6 +436,18 @@ pub(in crate::document) fn point_targets_for_entity(entity: &Entity) -> Vec<Cons
             entity_id: entity.id.clone(),
             point: ControlPointKind::Center,
         }],
+        EntityKind::CubicBezier(_) => [
+            ControlPointKind::Start,
+            ControlPointKind::End,
+            ControlPointKind::StartHandle,
+            ControlPointKind::EndHandle,
+        ]
+        .into_iter()
+        .map(|point| ConstraintTarget::ControlPoint {
+            entity_id: entity.id.clone(),
+            point,
+        })
+        .collect(),
         EntityKind::Arc(_) => vec![
             ConstraintTarget::ControlPoint {
                 entity_id: entity.id.clone(),

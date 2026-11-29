@@ -1,5 +1,8 @@
 //! KawaCAD のドキュメントモデルで使う幾何プリミティブと検証。
 
+mod bezier;
+pub use bezier::CubicBezier;
+
 /// 幾何エンティティの安定 ID。
 pub type EntityId = String;
 /// 描画レイヤーの安定 ID。
@@ -70,6 +73,8 @@ pub enum EntityKind {
     Circle(Circle),
     /// 中心、半径、開始角、掃引角で表す円弧。
     Arc(Arc),
+    /// 3次ベジェ曲線。
+    CubicBezier(CubicBezier),
     /// 対称拘束に使う補助中心線。
     CenterLine(LineSegment),
 }
@@ -91,6 +96,7 @@ impl EntityKind {
                 validate_point(circle.center)?;
                 validate_positive_length(circle.radius_mm, "circle radius")
             }
+            Self::CubicBezier(curve) => curve.validate(),
             Self::Arc(arc) => {
                 validate_point(arc.center)?;
                 validate_positive_length(arc.radius_mm, "arc radius")?;
@@ -183,6 +189,8 @@ pub enum GeometryValidationError {
     DegenerateLineSegment,
     /// 円弧の掃引角が実質的にゼロ。
     DegenerateArc,
+    /// 端点の接線ハンドルがゼロ長。
+    DegenerateBezier,
 }
 
 fn validate_point(point: Point2) -> Result<(), GeometryValidationError> {

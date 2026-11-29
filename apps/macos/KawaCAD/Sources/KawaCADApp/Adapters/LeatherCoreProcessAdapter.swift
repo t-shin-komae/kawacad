@@ -1251,6 +1251,19 @@ enum LeatherCoreProcessAdapter {
       )
     }
 
+    if let payload = kindObject["cubicBezier"] as? [String: Any],
+      let start = modelPoint(from: payload["start"]),
+      let startHandle = modelPoint(from: payload["startHandle"]),
+      let endHandle = modelPoint(from: payload["endHandle"]),
+      let end = modelPoint(from: payload["end"])
+    {
+      return CanvasEntity(
+        id: id, label: EntityKind.cubicBezier.displayName, kind: .cubicBezier,
+        layerID: layerID, styleID: styleID,
+        geometry: .cubicBezier(
+          .init(start: start, startHandle: startHandle, endHandle: endHandle, end: end)))
+    }
+
     if let payload = kindObject["arc"] as? [String: Any],
       let center = modelPoint(from: payload["center"]),
       let radiusMM = payload["radiusMm"] as? Double,
@@ -1352,6 +1365,7 @@ enum LeatherCoreProcessAdapter {
     case "perpendicular": return AppStrings.tr("tool.perpendicular")
     case "tangent": return AppStrings.tr("tool.tangent")
     case "symmetric": return AppStrings.tr("tool.symmetric")
+    case "smoothJoin": return AppStrings.tr("tool.smooth_join")
     case "distance": return AppStrings.tr("tool.distance")
     case "horizontalDistance": return AppStrings.tr("tool.horizontal_distance")
     case "verticalDistance": return AppStrings.tr("tool.vertical_distance")

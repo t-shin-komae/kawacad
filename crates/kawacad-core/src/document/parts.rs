@@ -1202,6 +1202,15 @@ fn closed_loops(entities: &[Entity]) -> Vec<ClosedLoop> {
                 end: line.end,
                 interior: Vec::new(),
             }),
+            EntityKind::CubicBezier(curve) => {
+                let points = curve.flatten(CURVE_TOLERANCE_MM);
+                segments.push(ContourSegment {
+                    id: entity.id.clone(),
+                    start: curve.start,
+                    end: curve.end,
+                    interior: points[1..points.len() - 1].to_vec(),
+                });
+            }
             EntityKind::Arc(arc) => {
                 let count = ((arc.sweep_angle_rad.abs() / (std::f64::consts::PI / 24.0)).ceil()
                     as usize)
@@ -1263,7 +1272,7 @@ fn segment_components(segments: &[ContourSegment]) -> Vec<Vec<ContourSegment>> {
 }
 
 fn order_closed_segments(segments: &[ContourSegment]) -> Option<Vec<ContourSegment>> {
-    if segments.len() < 2 {
+    if segments.is_empty() || (segments.len() == 1 && segments[0].interior.is_empty()) {
         return None;
     }
     for reversed in [false, true] {
@@ -1328,6 +1337,7 @@ fn entity_anchor(entity: &Entity) -> Point2 {
         ),
         EntityKind::Circle(circle) => circle.center,
         EntityKind::Arc(arc) => arc_point(arc, 0.5),
+        EntityKind::CubicBezier(curve) => curve.point(0.5),
     }
 }
 

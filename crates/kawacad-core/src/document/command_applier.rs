@@ -905,7 +905,13 @@ impl ProjectDocument {
             .entity(&entity_id)
             .ok_or_else(|| CommandError::missing("entity", entity_id.clone()))?;
         let entity = entity.clone();
-        let direct = entity_with_control_point(&entity, &target, position)?;
+        let direct = if matches!(entity.kind, EntityKind::CubicBezier(_)) {
+            let mut direct = entity.clone();
+            set_point_for_target(std::slice::from_mut(&mut direct), &target, position)?;
+            direct
+        } else {
+            entity_with_control_point(&entity, &target, position)?
+        };
 
         match apply_candidate_command(self, DocumentCommand::UpdateEntity(direct)) {
             Ok(()) => Ok(()),
@@ -1689,7 +1695,7 @@ fn point_on_stitch_target(entity: Entity, ratio: f64) -> CommandResult<Point2> {
                 circle.center.y_mm + circle.radius_mm * angle.sin(),
             ))
         }
-        EntityKind::Point(_) => Err(CommandError::InvalidValue {
+        EntityKind::Point(_) | EntityKind::CubicBezier(_) => Err(CommandError::InvalidValue {
             field: "stitch start point target",
             reason: "must reference a line, center line, circle, or arc",
         }),
@@ -1732,6 +1738,12 @@ pub(in crate::document) fn translated_entity(entity: &Entity, delta: Point2) -> 
         EntityKind::Circle(circle) => EntityKind::Circle(Circle {
             center: translate_point(circle.center, delta),
             radius_mm: circle.radius_mm,
+        }),
+        EntityKind::CubicBezier(curve) => EntityKind::CubicBezier(CubicBezier {
+            start: translate_point(curve.start, delta),
+            start_handle: translate_point(curve.start_handle, delta),
+            end_handle: translate_point(curve.end_handle, delta),
+            end: translate_point(curve.end, delta),
         }),
         EntityKind::Arc(arc) => EntityKind::Arc(Arc {
             center: translate_point(arc.center, delta),
@@ -1861,7 +1873,9 @@ fn projected_line_control_point_move(
     let (anchor, original) = match point {
         ControlPointKind::Start => (line.end, line.start),
         ControlPointKind::End => (line.start, line.end),
-        ControlPointKind::Center => return Ok(None),
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return Ok(None)
+        }
     };
     let direction = Point2::new(original.x_mm - anchor.x_mm, original.y_mm - anchor.y_mm);
     let length = distance(direction, Point2::new(0.0, 0.0));
@@ -1884,7 +1898,9 @@ fn projected_line_control_point_move(
     Ok(Some(match point {
         ControlPointKind::Start => line_entity_with_points(entity, projected, line.end),
         ControlPointKind::End => line_entity_with_points(entity, line.start, projected),
-        ControlPointKind::Center => unreachable!("center handled above"),
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            unreachable!("center handled above")
+        }
     }))
 }
 

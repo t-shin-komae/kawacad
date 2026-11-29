@@ -220,6 +220,7 @@ extension CanvasActionHandler {
           ModelPoint(xMM: center.xMM - radius, yMM: center.yMM - radius),
           ModelPoint(xMM: center.xMM + radius, yMM: center.yMM + radius),
         ]
+      case .cubicBezier(let curve): return curve.sampledPoints()
       case .unsupported: return []
       }
     }
@@ -598,6 +599,9 @@ extension CanvasActionHandler {
         sweepReferenceRad: placement.sweepAngleRad
       )
 
+    case .bezier:
+      placeBezierPoint(drawingPlacementPoint(point, modifiers: modifiers))
+
     case .line, .rectangle, .circle, .centerLine, .horizontalCenterLine, .verticalCenterLine:
       guard let start = canvasPresentation.draftStartPoint else {
         let placementPoint =
@@ -730,7 +734,9 @@ extension CanvasActionHandler {
     } else if canvasPresentation.selectedTool == .line {
       canvasPresentation.setDraftCurrentPoint(
         linePlacementEndPoint(from: start, to: point, modifiers: modifiers).point)
-    } else if canvasPresentation.selectedTool == .rectangle {
+    } else if canvasPresentation.selectedTool == .rectangle
+      || canvasPresentation.selectedTool == .bezier
+    {
       canvasPresentation.setDraftCurrentPoint(drawingPlacementPoint(point, modifiers: modifiers))
     } else if canvasPresentation.selectedTool == .arc {
       if let arcStartPoint = canvasPresentation.draftArcStartPoint {

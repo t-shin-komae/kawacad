@@ -182,6 +182,17 @@ impl OutputModelBuilder {
                 center_mm: local_point(*center_mm, page_center),
                 radius_mm: *radius_mm,
             },
+            OutputGraphicGeometry::CubicBezier {
+                start_mm,
+                start_handle_mm,
+                end_handle_mm,
+                end_mm,
+            } => OutputGraphicGeometry::CubicBezier {
+                start_mm: local_point(*start_mm, page_center),
+                start_handle_mm: local_point(*start_handle_mm, page_center),
+                end_handle_mm: local_point(*end_handle_mm, page_center),
+                end_mm: local_point(*end_mm, page_center),
+            },
             OutputGraphicGeometry::Arc {
                 center_mm,
                 radius_mm,
@@ -219,6 +230,7 @@ impl OutputModelBuilder {
                 EntityKind::LineSegment(_) => OutputGraphicKind::LineSegment,
                 EntityKind::Circle(_) => OutputGraphicKind::Circle,
                 EntityKind::Arc(_) => OutputGraphicKind::Arc,
+                EntityKind::CubicBezier(_) => OutputGraphicKind::CubicBezier,
                 EntityKind::CenterLine(_) => OutputGraphicKind::CenterLine,
             },
             geometry: match entity.kind {
@@ -230,6 +242,12 @@ impl OutputModelBuilder {
                 EntityKind::Circle(circle) => OutputGraphicGeometry::Circle {
                     center_mm: circle.center,
                     radius_mm: circle.radius_mm,
+                },
+                EntityKind::CubicBezier(curve) => OutputGraphicGeometry::CubicBezier {
+                    start_mm: curve.start,
+                    start_handle_mm: curve.start_handle,
+                    end_handle_mm: curve.end_handle,
+                    end_mm: curve.end,
                 },
                 EntityKind::Arc(arc) => OutputGraphicGeometry::Arc {
                     center_mm: arc.center,
@@ -612,6 +630,13 @@ fn output_bounds_for_entity(entity: &Entity) -> OutputBoundsMm {
         }
         EntityKind::Circle(circle) => output_bounds_for_circle(*circle),
         EntityKind::Arc(arc) => output_bounds_for_arc(arc),
+        EntityKind::CubicBezier(curve) => {
+            let mut bounds = OutputBoundsMm::from_point(curve.start);
+            for point in curve.flatten(CURVE_TOLERANCE_MM) {
+                bounds.include_point(point);
+            }
+            bounds
+        }
     }
 }
 

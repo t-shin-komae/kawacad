@@ -167,6 +167,7 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.line")) { uiBindings.menu.activateTool(.line) }
         .keyboardShortcut("3", modifiers: [.command])
       Button(AppStrings.tr("tool.rectangle")) { uiBindings.menu.activateTool(.rectangle) }
+      Button(AppStrings.tr("tool.bezier")) { uiBindings.menu.activateTool(.bezier) }
       Button(AppStrings.tr("tool.circle")) { uiBindings.menu.activateTool(.circle) }
         .keyboardShortcut("4", modifiers: [.command])
       Button(AppStrings.tr("tool.round_hole")) { uiBindings.menu.activateTool(.roundHole) }

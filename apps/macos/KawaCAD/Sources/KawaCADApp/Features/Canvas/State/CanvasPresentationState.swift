@@ -39,6 +39,7 @@ final class CanvasPresentationState: ObservableObject {
   @Published private(set) var cursorModelPoint: ModelPoint?
   @Published private(set) var cursorCanvasPoint: CGPoint?
   @Published private(set) var draftStartPoint: ModelPoint?
+  @Published private(set) var draftBezierPoints: [ModelPoint] = []
   @Published private(set) var rectangleDimensionEntryDraft: RectangleDimensionEntryDraft?
   private(set) var lineChainOrigin: ModelPoint?
   private(set) var lineChainPoints: [ModelPoint] = []
@@ -288,7 +289,12 @@ final class CanvasPresentationState: ObservableObject {
     freeTextInlineEditRequestID = nil
   }
 
+  func appendDraftBezierPoint(_ point: ModelPoint) {
+    draftBezierPoints.append(point)
+  }
+
   func clearPlacementDraft() {
+    draftBezierPoints = []
     draftStartPoint = nil
     rectangleDimensionEntryDraft = nil
     lineChainOrigin = nil

@@ -114,6 +114,8 @@ pub enum OutputGraphicKind {
     Circle,
     /// 円弧。
     Arc,
+    /// 3次ベジェ曲線。
+    CubicBezier,
     /// 中心線。
     CenterLine,
 }
@@ -156,6 +158,17 @@ pub enum OutputGraphicGeometry {
         start_angle_rad: f64,
         /// 掃引角。単位はラジアン。
         sweep_angle_rad: f64,
+    },
+    /// 3次ベジェ曲線。
+    CubicBezier {
+        /// 始点。
+        start_mm: Point2,
+        /// 始点側ハンドル。
+        start_handle_mm: Point2,
+        /// 終点側ハンドル。
+        end_handle_mm: Point2,
+        /// 終点。
+        end_mm: Point2,
     },
     /// 中心線。
     CenterLine {

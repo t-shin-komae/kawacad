@@ -168,6 +168,7 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
         ConstraintKind::Parallel => apply_parallel_constraint(entities, constraint),
         ConstraintKind::Perpendicular => apply_perpendicular_constraint(entities, constraint),
         ConstraintKind::Tangent => apply_tangent_constraint(entities, constraint),
+        ConstraintKind::SmoothJoin => apply_smooth_join(entities, constraint),
         ConstraintKind::Angle => apply_angle_constraint(entities, constraint),
         ConstraintKind::EqualSegmentLength => {
             apply_equal_segment_length_constraint(entities, constraint)
@@ -740,7 +741,9 @@ fn tangent_arc_preserving_opposite_endpoint(
             tangent.arc.start_angle_rad + tangent.arc.sweep_angle_rad,
         ),
         ControlPointKind::End => point_on_arc(&tangent.arc, tangent.arc.start_angle_rad),
-        ControlPointKind::Center => return None,
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return None
+        }
     };
     let delta = Point2::new(
         opposite.x_mm - tangent.connection_point.x_mm,
@@ -762,7 +765,9 @@ fn tangent_arc_preserving_opposite_endpoint(
     let sweep_angle_rad = match tangent.arc_endpoint {
         ControlPointKind::Start => signed_sweep(endpoint_radius_angle, opposite_angle, sweep_sign),
         ControlPointKind::End => signed_sweep(opposite_angle, endpoint_radius_angle, sweep_sign),
-        ControlPointKind::Center => return None,
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return None
+        }
     };
     if sweep_angle_rad.abs() <= GEOMETRY_EPSILON_MM {
         return None;
@@ -770,7 +775,9 @@ fn tangent_arc_preserving_opposite_endpoint(
     let start_angle_rad = match tangent.arc_endpoint {
         ControlPointKind::Start => endpoint_radius_angle,
         ControlPointKind::End => opposite_angle,
-        ControlPointKind::Center => return None,
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return None
+        }
     };
     Some(crate::geometry::Arc {
         center,
@@ -791,7 +798,9 @@ fn tangent_arc_preserving_radius_and_sweep(
     let start_angle_rad = match tangent.arc_endpoint {
         ControlPointKind::Start => endpoint_radius_angle,
         ControlPointKind::End => endpoint_radius_angle - tangent.arc.sweep_angle_rad,
-        ControlPointKind::Center => tangent.arc.start_angle_rad,
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            tangent.arc.start_angle_rad
+        }
     };
     crate::geometry::Arc {
         center,
@@ -819,10 +828,12 @@ fn arc_tangent_direction_for_line_continuation(
             -line_direction_to_connection.x_mm,
             -line_direction_to_connection.y_mm,
         )),
-        ControlPointKind::Center => Err(CommandError::InvalidValue {
-            field: "constraint targets",
-            reason: "tangent constraints require arc start or end endpoints",
-        }),
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            Err(CommandError::InvalidValue {
+                field: "constraint targets",
+                reason: "tangent constraints require arc start or end endpoints",
+            })
+        }
     }
 }
 
@@ -846,7 +857,9 @@ pub(in crate::document) fn apply_angle_constraint(
             let update_endpoint = match angle_lines.second_shared_endpoint {
                 ControlPointKind::Start => ControlPointKind::End,
                 ControlPointKind::End => ControlPointKind::Start,
-                ControlPointKind::Center => {
+                ControlPointKind::Center
+                | ControlPointKind::StartHandle
+                | ControlPointKind::EndHandle => {
                     return Err(CommandError::InvalidValue {
                         field: "constraint targets",
                         reason: "angle constraints require line start or end endpoints",
@@ -951,7 +964,9 @@ fn opposite_line_endpoint_target(entity_id: &str, point: ControlPointKind) -> Co
         point: match point {
             ControlPointKind::Start => ControlPointKind::End,
             ControlPointKind::End => ControlPointKind::Start,
-            ControlPointKind::Center => ControlPointKind::Center,
+            ControlPointKind::Center
+            | ControlPointKind::StartHandle
+            | ControlPointKind::EndHandle => ControlPointKind::Center,
         },
     }
 }
