@@ -396,7 +396,10 @@ impl ProjectDocument {
                     reason: "must include at least one target",
                 });
             }
-            for target in &constraint.targets {
+            for (index, target) in constraint.targets.iter().enumerate() {
+                if is_derived_circle_reference(self, constraint.kind, index, target) {
+                    continue;
+                }
                 ensure_id_in_set(
                     "constraint",
                     "entity",

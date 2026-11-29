@@ -109,6 +109,10 @@ extension CanvasTool {
       return .pointFirst([.point, .line, .centerLine])
     case .midpoint:
       return .pointThenLine([.point, .line])
+    case .pointOnCircle:
+      return .pointFirst([.point, .circle], derived: .allow)
+    case .pointOnCirclePlacement:
+      return .entityOnly([.circle], derived: .allow)
     case .segmentLength, .lineLineDistance, .parallel, .perpendicular, .equalLength:
       return .lineFirst([.line, .centerLine])
     case .tangent:
@@ -147,6 +151,10 @@ extension CanvasTool {
   ) -> Bool {
     let spec = targetSelectionSpec
     switch self {
+    case .pointOnCircle:
+      return pendingTargetCount == 0
+        ? CanvasTargetKind.point.matches(target) && entity.derivedElementID == nil
+        : CanvasTargetKind.circle.matches(target)
     case .symmetric:
       return pendingTargetCount < 2
         ? CanvasTargetKind.point.matches(target)

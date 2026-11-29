@@ -170,6 +170,7 @@ struct CanvasMouseDownInput {
   let placementPoint: ModelPoint
   let linePoint: ModelPoint
   let constraintTarget: CanvasSelectionTarget?
+  let hasCirclePlacementTarget: Bool
   let selectionInput: CanvasSelectionInput?
 
   init(
@@ -180,6 +181,7 @@ struct CanvasMouseDownInput {
     placementPoint: ModelPoint,
     linePoint: ModelPoint,
     constraintTarget: CanvasSelectionTarget?,
+    hasCirclePlacementTarget: Bool = false,
     selectionInput: CanvasSelectionInput? = nil
   ) {
     self.isInsideCanvas = isInsideCanvas
@@ -189,6 +191,7 @@ struct CanvasMouseDownInput {
     self.placementPoint = placementPoint
     self.linePoint = linePoint
     self.constraintTarget = constraintTarget
+    self.hasCirclePlacementTarget = hasCirclePlacementTarget
     self.selectionInput = selectionInput
   }
 }
@@ -236,7 +239,14 @@ struct CanvasInteraction {
         command: .placePoint(input.placementPoint, input.modifiers),
         shouldRedraw: false
       )
-    case .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .horizontal, .vertical, .distance,
+    case .pointOnCirclePlacement:
+      return CanvasInteractionResult(
+        command: input.hasCirclePlacementTarget
+          ? .placePoint(input.placementPoint, input.modifiers)
+          : .selectConstraintTarget(input.constraintTarget),
+        shouldRedraw: false)
+    case .pointOnCircle, .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .horizontal,
+      .vertical, .distance,
       .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength,
       .coincident, .concentric, .symmetric, .diameter, .radius, .fixed,

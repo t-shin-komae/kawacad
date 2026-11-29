@@ -81,6 +81,8 @@ enum ConstraintMarkerLayout {
       return ("L-L", AppStrings.tr("tool.line_line_distance"), .lineLineDistance)
     case "pointOnLine":
       return ("PON", AppStrings.tr("tool.point_on_line"), .pointOnLine)
+    case "pointOnCircle":
+      return ("POC", AppStrings.tr("tool.point_on_circle"), .pointOnCircle)
     case "midpoint":
       return ("MID", AppStrings.tr("tool.midpoint"), .midpoint)
     case "segmentLength":

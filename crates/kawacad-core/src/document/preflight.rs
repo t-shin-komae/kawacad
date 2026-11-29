@@ -37,6 +37,10 @@ impl ProjectDocument {
             ConstraintKind::Angle => self.preflight_angle_constraint(targets),
             ConstraintKind::Tangent => self.preflight_tangent_constraint(targets),
             ConstraintKind::PointOnLine => self.preflight_point_on_line_constraint(targets),
+            ConstraintKind::PointOnCircle => {
+                point_circle_targets(self, &targets)?;
+                Ok(self.preflight_result(kind, targets, None))
+            }
             ConstraintKind::Midpoint => {
                 let result = self.preflight_result(kind, targets, None);
                 midpoint_constraint_targets(&self.entities, &result.normalized_targets)?;

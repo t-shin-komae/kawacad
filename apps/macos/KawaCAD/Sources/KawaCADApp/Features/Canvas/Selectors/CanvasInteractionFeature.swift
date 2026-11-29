@@ -320,7 +320,8 @@ enum CanvasInteractionFeature {
       return AppStrings.tr("status.constraint_select_point_on_line_initial")
     case .coincident:
       return AppStrings.tr("status.constraint_select_coincident_initial")
-    case .concentric, .midpoint, .mirrorCopy, .trimLine, .extendLine:
+    case .concentric, .midpoint, .pointOnCircle, .pointOnCirclePlacement, .mirrorCopy, .trimLine,
+      .extendLine:
       return tool.idleMessage
     case .horizontal, .vertical:
       return AppStrings.tr("status.constraint_select_point_or_line_initial", tool.displayName)
@@ -368,6 +369,8 @@ enum CanvasInteractionFeature {
         selectedCount,
         requiredCount
       )
+    case .pointOnCircle:
+      return AppStrings.tr("status.point_on_circle_select_circle")
     case .coincident:
       return AppStrings.tr(
         "status.constraint_select_coincident_progress",

@@ -241,6 +241,16 @@ struct CanvasEntity: Identifiable, Hashable {
     self.sourceEntityID = sourceEntityID
   }
 
+  func pointOnCircle(toward point: ModelPoint) -> ModelPoint? {
+    guard case .circle(let center, let radius) = geometry else { return nil }
+    let dx = point.xMM - center.xMM
+    let dy = point.yMM - center.yMM
+    let length = hypot(dx, dy)
+    guard length > 0.0001 else { return nil }
+    return ModelPoint(
+      xMM: center.xMM + radius * dx / length, yMM: center.yMM + radius * dy / length)
+  }
+
   func editedLine(to boundary: CanvasEntity, at click: ModelPoint, extending: Bool) -> CanvasEntity?
   {
     guard id != boundary.id, derivedElementID == nil, boundary.derivedElementID == nil,

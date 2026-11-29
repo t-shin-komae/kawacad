@@ -71,6 +71,14 @@ pub(in crate::document) fn validate_constraint_semantics(
             )?;
             require_one_point_and_one_line(document, constraint)
         }
+        ConstraintKind::PointOnCircle => {
+            ensure_value_kind(
+                &constraint.value,
+                AllowedConstraintValue::None,
+                "point-on-circle constraint value",
+            )?;
+            point_circle_targets(document, &constraint.targets).map(|_| ())
+        }
         ConstraintKind::Midpoint => {
             ensure_value_kind(
                 &constraint.value,
@@ -175,6 +183,7 @@ fn constraint_targets_are_equivalent(
 ) -> bool {
     match first.kind {
         ConstraintKind::Fixed
+        | ConstraintKind::PointOnCircle
         | ConstraintKind::SegmentLength
         | ConstraintKind::Diameter
         | ConstraintKind::Radius => first.targets == second.targets,
@@ -222,7 +231,8 @@ fn constraint_values_are_equivalent(
         | ConstraintKind::EqualSegmentLength
         | ConstraintKind::Symmetric
         | ConstraintKind::PointOnLine
-        | ConstraintKind::Midpoint => true,
+        | ConstraintKind::Midpoint
+        | ConstraintKind::PointOnCircle => true,
         ConstraintKind::SegmentLength
         | ConstraintKind::Distance
         | ConstraintKind::HorizontalDistance

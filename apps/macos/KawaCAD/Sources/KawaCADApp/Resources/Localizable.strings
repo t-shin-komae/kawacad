@@ -61,6 +61,11 @@
 "tool.symmetric" = "対称";
 "tool.point_on_line" = "直線上";
 "tool.midpoint" = "中点";
+"tool.point_on_circle" = "円周上";
+"tool.point_on_circle_placement" = "円周上に点";
+"status.point_on_circle_select_point" = "点または制御点を選択";
+"status.point_on_circle_select_circle" = "円または円形オフセットを選択";
+"status.point_on_circle_select_position" = "円周上の配置位置を選択";
 "status.midpoint_target_required" = "別々の図形から点または制御点と線分を1つずつ選んでください";
 "tool.distance" = "距離";
 "tool.horizontal_distance" = "水平距離";

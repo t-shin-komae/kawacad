@@ -270,6 +270,7 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
         placementPoint: placementPoint,
         linePoint: placementPoint,
         constraintTarget: preferredConstraintTarget(at: point, in: pageRect),
+        hasCirclePlacementTarget: selectedTool == .pointOnCirclePlacement && draftStartPoint != nil,
         selectionInput: selectedTool == .select
           ? selectionInput(
             at: point,
@@ -867,7 +868,13 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
       return nil
     }
 
-    let placementPoint = placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
+    let placementPoint: ModelPoint
+    if selectedTool == .pointOnCirclePlacement, draftStartPoint != nil {
+      interactionController.clearSnap()
+      placementPoint = modelPoint(for: point, in: pageRect)
+    } else {
+      placementPoint = placementModelPoint(for: point, in: pageRect, modifiers: modifiers)
+    }
     commandExecutor.updateCursorPoint(placementPoint, point)
     invalidateDrawing()
     return placementPoint

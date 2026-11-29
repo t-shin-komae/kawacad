@@ -416,6 +416,49 @@ extension ConstraintActionHandler {
         )
       }
 
+    case .pointOnCircle:
+      guard
+        canvasPresentation.selectedTool.acceptsSelectionTarget(
+          target, entity: entity,
+          pendingTargetCount: canvasPresentation.pendingConstraintTargets.count
+        )
+      else { return }
+      let selection = canvasPresentation.pendingConstraintTargets.first
+      collectConstraintTarget(target, requiredCount: 2) { _ in
+        guard let selection else { return }
+        let payloads = [selection.constraintJSON, ["entity": entity.derivedElementID ?? entity.id]]
+        let kind = CanvasTool.pointOnCircle.constraintKind
+        if let original = entities.first(where: { $0.id == selection.entityID }),
+          let position = original.pointSelectionTargets.first(where: {
+            $0.target.controlPoint == selection.controlPoint
+          })?.point,
+          case .circle(let center, _) = entity.geometry,
+          CanvasInteractionFeature.distance(position, center) <= 0.0001,
+          let click = target.point, let start = entity.pointOnCircle(toward: click)
+        {
+          let move: DocumentCommandRequest?
+          if selection.controlPoint == nil {
+            let updated = original.translatedBy(
+              dxMM: start.xMM - position.xMM, dyMM: start.yMM - position.yMM)
+            move = commandFactory.makeUpdateEntityCommand(updated)
+          } else {
+            move = commandFactory.makeMoveControlPointCommand(
+              target: selection, position: start, allowProjection: false)
+          }
+          let label = CanvasTool.pointOnCircle.displayName
+          let add = commandFactory.makeAddConstraintCommand(
+            kind: kind, displayName: label, targets: payloads)
+          if let move,
+            let command = commandFactory.makeCompoundCommand(
+              [move, add], successMessage: add.successMessage)
+          {
+            executeDocumentCommand(command)
+          }
+        } else {
+          applyConstraintUsingCoreNormalization(kind: kind, targets: payloads)
+        }
+      }
+
     case .midpoint:
       guard
         let selectedTarget = ConstraintTargetPreflight.pointOrLineTarget(

@@ -172,12 +172,20 @@ impl ConstraintSolver {
             .iter()
             .any(|constraint| constraint.kind == ConstraintKind::Midpoint);
 
+        let has_circle_constraints = constraints
+            .iter()
+            .any(|constraint| constraint.kind == ConstraintKind::PointOnCircle);
+
         loop {
             let _iteration = state.begin_iteration()?;
             let mut solved_entities =
                 solve_constraint_system(parameters, state.entities(), constraints)?;
-            // Midpoint constraints can move endpoints before connected shapes are propagated.
+            if has_circle_constraints {
+                apply_circle_constraints(document, parameters, &mut solved_entities, constraints)?;
+            }
+            // Midpoint and circle constraints can move endpoints before propagation.
             if !has_midpoint_constraints
+                && !has_circle_constraints
                 && SatisfactionCheck::evaluate(document, parameters, &solved_entities, constraints)
                     .has_non_coincident_conflicts()
             {
@@ -306,7 +314,7 @@ impl ConstraintSolver {
         Ok(())
     }
 
-    fn ensure_fixed_targets_preserved(
+    pub(in crate::document) fn ensure_fixed_targets_preserved(
         document: &ProjectDocument,
         entities: &[Entity],
         constraints: &[Constraint],

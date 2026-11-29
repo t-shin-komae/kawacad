@@ -40,6 +40,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case symmetric
   case pointOnLine
   case midpoint
+  case pointOnCircle
+  case pointOnCirclePlacement
   case distance
   case horizontalDistance
   case verticalDistance
@@ -87,6 +89,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .angle: return .angle
     case .symmetric: return .symmetric
     case .midpoint: return .system("triangle")
+    case .pointOnCircle, .pointOnCirclePlacement: return .system("circle.dotted")
     case .pointOnLine: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .distance: return .dimension(.distance)
     case .horizontalDistance: return .horizontalDistance
@@ -139,6 +142,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .symmetric: return AppStrings.tr("tool.symmetric")
     case .pointOnLine: return AppStrings.tr("tool.point_on_line")
     case .midpoint: return AppStrings.tr("tool.midpoint")
+    case .pointOnCircle: return AppStrings.tr("tool.point_on_circle")
+    case .pointOnCirclePlacement: return AppStrings.tr("tool.point_on_circle_placement")
     case .distance: return AppStrings.tr("tool.distance")
     case .horizontalDistance: return AppStrings.tr("tool.horizontal_distance")
     case .verticalDistance: return AppStrings.tr("tool.vertical_distance")
@@ -158,7 +163,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var groupName: String {
     switch self {
-    case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
+    case .select, .point, .pointOnCirclePlacement, .line, .rectangle, .circle, .roundHole,
+      .stitchStartPoint, .arc,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine, .extendLine,
       .offset, .fillet:
@@ -169,7 +175,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
       .equalLength,
       .angle, .symmetric,
-      .pointOnLine, .midpoint, .fixed:
+      .pointOnLine, .midpoint, .pointOnCircle, .fixed:
       return AppStrings.tr("tool.group.constraint")
     case .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
@@ -179,6 +185,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isBasicTool: Bool {
     switch self {
+    case .pointOnCircle, .pointOnCirclePlacement: return false
     case .select, .line, .rectangle, .circle, .arc, .roundHole, .freeText, .stitchStartPoint,
       .offset, .fillet,
       .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
@@ -244,6 +251,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .symmetric: return AppStrings.tr("tool.idle.symmetric")
     case .pointOnLine: return AppStrings.tr("tool.idle.point_on_line")
     case .midpoint: return AppStrings.tr("tool.idle.midpoint")
+    case .pointOnCircle: return AppStrings.tr("status.point_on_circle_select_point")
+    case .pointOnCirclePlacement: return AppStrings.tr("status.point_on_circle_select_circle")
     case .distance: return AppStrings.tr("tool.idle.distance")
     case .horizontalDistance: return AppStrings.tr("tool.idle.horizontal_distance")
     case .verticalDistance: return AppStrings.tr("tool.idle.vertical_distance")
@@ -276,6 +285,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isConstraintTool: Bool {
     switch self {
+    case .pointOnCircle, .pointOnCirclePlacement: return true
     case .mirrorCopy, .trimLine, .extendLine, .offset, .fillet, .coincident, .concentric,
       .horizontal, .vertical, .parallel,
       .perpendicular, .tangent,
@@ -325,6 +335,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .symmetric: return "symmetric"
     case .pointOnLine: return "pointOnLine"
     case .midpoint: return "midpoint"
+    case .pointOnCircle, .pointOnCirclePlacement: return "pointOnCircle"
     case .distance: return "distance"
     case .horizontalDistance: return "horizontalDistance"
     case .verticalDistance: return "verticalDistance"

@@ -89,6 +89,31 @@ extension CanvasActionHandler {
     canvasPresentation.setEntityIDs([createdEntityID])
   }
 
+  var circlePlacementTarget: CanvasEntity? {
+    guard let id = pendingConstraintTargets.first?.entityID else { return nil }
+    return entities.first { $0.id == id }
+  }
+
+  func addPointOnCircle(toward point: ModelPoint) -> Bool {
+    guard let circle = circlePlacementTarget, let position = circle.pointOnCircle(toward: point),
+      let prepared = commandFactory.makeAddEntityCommand(
+        tool: .point, start: position, end: position, layerID: activeDrawingLayerID(for: .point),
+        styleID: drawingSharedStyleID(for: .point))
+    else { return false }
+    let targets: [[String: Any]] = [
+      ["entity": prepared.entityID], ["entity": circle.derivedElementID ?? circle.id],
+    ]
+    let label = CanvasTool.pointOnCircle.displayName
+    let constraint = commandFactory.makeAddConstraintCommand(
+      kind: CanvasTool.pointOnCircle.constraintKind, displayName: label, targets: targets)
+    guard
+      let command = commandFactory.makeCompoundCommand(
+        [prepared.request, constraint], successMessage: AppStrings.tr("command.entity_added", label)
+      )
+    else { return false }
+    return executeDocumentCommand(command)
+  }
+
   func applyStitchStartPointCommand(at point: ModelPoint) {
     guard cadSession.hasDocument else {
       statusMessage = AppStrings.tr("status.document_disconnected")
