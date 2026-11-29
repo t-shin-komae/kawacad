@@ -208,6 +208,14 @@ impl ProjectDocument {
 
     fn constraint_target_anchor(&self, target: &ConstraintTarget) -> Option<Point2> {
         match target {
+            ConstraintTarget::OffsetLine { .. } => {
+                offset_line_for_target(self, target).ok().map(|line| {
+                    Point2::new(
+                        (line.start.x_mm + line.end.x_mm) / 2.0,
+                        (line.start.y_mm + line.end.y_mm) / 2.0,
+                    )
+                })
+            }
             ConstraintTarget::ControlPoint { .. } => point_for_target(&self.entities, target).ok(),
             ConstraintTarget::Entity(_) => point_for_target(&self.entities, target)
                 .ok()

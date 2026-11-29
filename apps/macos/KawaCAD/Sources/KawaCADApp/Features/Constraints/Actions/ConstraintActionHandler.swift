@@ -6,6 +6,11 @@ extension ConstraintActionHandler {
     guard let target,
       let entity = entities.first(where: { $0.id == target.entityID })
     else {
+      if canvasPresentation.selectedTool == .pointOnLine,
+        !canvasPresentation.pendingConstraintTargets.isEmpty
+      {
+        return
+      }
       canvasPresentation.setPendingConstraintTargets([])
       canvasPresentation.setPrimaryEntityID(nil)
       canvasPresentation.setEntityIDs([])
@@ -483,15 +488,33 @@ extension ConstraintActionHandler {
     case .pointOnLine:
       guard
         let selectedTarget = ConstraintTargetPreflight.pointOrLineTarget(
-          from: target, fallbackEntity: entity)
+          from: target, fallbackEntity: entity),
+        selectedTarget.isPointTarget || selectedTarget.isLineTarget,
+        entity.derivedElementID == nil
+          || (selectedTarget.isLineTarget && entity.sourceEntityID != nil
+            && selectedDerivedElement?.kind == .offsetCurve)
       else {
         statusMessage = AppStrings.tr("status.point_on_line_target_not_supported", entity.label)
+        return
+      }
+      if let first = canvasPresentation.pendingConstraintTargets.first,
+        first.isPointTarget == selectedTarget.isPointTarget
+      {
+        statusMessage = AppStrings.tr("status.point_on_line_target_required")
         return
       }
       collectConstraintTarget(
         selectedTarget, requiredCount: canvasPresentation.selectedTool.requiredTargetCount
       ) { targets in
-        let targetPayloads = targets.map(\.constraintJSON)
+        let targetPayloads = targets.map { selection in
+          if let edge = entities.first(where: { $0.id == selection.entityID }),
+            let offsetID = edge.derivedElementID, let sourceID = edge.sourceEntityID
+          {
+            return CoreConstraintTarget.offsetLine(offsetID: offsetID, sourceID: sourceID)
+              .jsonObject
+          }
+          return selection.constraintJSON
+        }
         guard
           let result = coreConstraintPreflightResult(
             kind: canvasPresentation.selectedTool.constraintKind,

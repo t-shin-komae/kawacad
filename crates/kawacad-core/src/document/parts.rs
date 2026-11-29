@@ -1484,8 +1484,11 @@ fn part_bounds(document: &ProjectDocument, part_id: &str) -> CommandResult<PartB
 
 fn target_entity_id(target: &ConstraintTarget) -> &String {
     match target {
-        ConstraintTarget::Entity(entity_id) | ConstraintTarget::ControlPoint { entity_id, .. } => {
-            entity_id
-        }
+        ConstraintTarget::Entity(entity_id)
+        | ConstraintTarget::ControlPoint { entity_id, .. }
+        | ConstraintTarget::OffsetLine {
+            offset_id: entity_id,
+            ..
+        } => entity_id,
     }
 }

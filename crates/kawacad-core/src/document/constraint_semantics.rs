@@ -69,6 +69,9 @@ pub(in crate::document) fn validate_constraint_semantics(
                 AllowedConstraintValue::None,
                 "point-on-line constraint value",
             )?;
+            if is_offset_line_constraint(constraint) {
+                return offset_line_constraint_targets(document, &constraint.targets).map(|_| ());
+            }
             require_one_point_and_one_line(document, constraint)
         }
         ConstraintKind::PointOnCircle => {
@@ -207,6 +210,9 @@ fn constraint_targets_are_equivalent(
             point_line_targets_match(document, &first.targets, &second.targets)
         }
         ConstraintKind::PointOnLine => {
+            if is_offset_line_constraint(first) || is_offset_line_constraint(second) {
+                return unordered_pair_targets_match(&first.targets, &second.targets);
+            }
             point_line_targets_match(document, &first.targets, &second.targets)
         }
         ConstraintKind::Tangent => tangent_targets_match(document, &first.targets, &second.targets),

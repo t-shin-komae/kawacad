@@ -1118,6 +1118,7 @@ fn uc8_deleting_parameters_and_entities_keeps_references_consistent() {
             |constraint| constraint.targets.iter().all(|target| match target {
                 ConstraintTarget::Entity(entity_id) => entity_id == "entity:line-a",
                 ConstraintTarget::ControlPoint { entity_id, .. } => entity_id == "entity:line-a",
+                ConstraintTarget::OffsetLine { source_id, .. } => source_id == "entity:line-a",
             })
         ));
     assert_eq!(

@@ -58,6 +58,7 @@ struct CanvasHitTesting {
     let hits =
       displayEntities
       .reversed()
+      .filter { selectedTool != .pointOnLine || $0.derivedElementID == nil }
       .flatMap { includeEditHandles ? $0.editPointTargets : $0.pointSelectionTargets }
       .filter { includeEditHandles || ($0.target.controlPoint?.isConstraintCompatible ?? true) }
       .filter { !includeEditHandles || $0.target.controlPoint != nil }
@@ -77,15 +78,33 @@ struct CanvasHitTesting {
 
   func lineTarget(at point: CGPoint) -> CanvasSelectionTarget? {
     let tolerance = CanvasMetrics.entityLineHitTolerancePx
+    let candidates = displayEntities.reversed().filter { entity in
+      guard selectedTool == .pointOnLine, let id = entity.derivedElementID else { return true }
+      return entity.sourceEntityID != nil
+        && derivedElements.contains { $0.id == id && $0.kind == .offsetCurve }
+    }
     let hits =
-      displayEntities
-      .reversed()
+      candidates
       .flatMap(\.lineSelectionTargets)
       .filter { item in
         let start = coordinateSpace.canvasPoint(for: item.start)
         let end = coordinateSpace.canvasPoint(for: item.end)
         return Self.distanceFromCanvasPoint(point, toSegmentStart: start, end: end) <= tolerance
       }
+    if selectedTool == .pointOnLine {
+      let ranked = hits.map { item in
+        let start = coordinateSpace.canvasPoint(for: item.start)
+        let end = coordinateSpace.canvasPoint(for: item.end)
+        return (item.target, Self.distanceFromCanvasPoint(point, toSegmentStart: start, end: end))
+      }.sorted { $0.1 < $1.1 }
+      guard let (closest, distance) = ranked.first else { return nil }
+      if displayEntities.first(where: { $0.id == closest.entityID })?.derivedElementID != nil,
+        ranked.dropFirst().contains(where: { $0.1 - distance <= 1 })
+      {
+        return nil
+      }
+      return closest
+    }
     if selectedTool.prefersBaseLineTarget {
       return hits.min { lhs, rhs in
         selectionHitRank(for: lhs.target) < selectionHitRank(for: rhs.target)

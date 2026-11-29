@@ -157,6 +157,7 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
         ConstraintKind::LineLineDistance => {
             apply_line_line_distance_constraint(parameters, entities, constraint)
         }
+        ConstraintKind::PointOnLine if is_offset_line_constraint(constraint) => Ok(()),
         ConstraintKind::PointOnLine => apply_point_on_line_constraint(entities, constraint),
         // This constraint also needs access to resolved offset geometry.
         ConstraintKind::PointOnCircle => Ok(()),
@@ -1451,6 +1452,7 @@ impl PointTargetGroups {
     fn key(target: &ConstraintTarget) -> String {
         match target {
             ConstraintTarget::Entity(entity_id) => format!("{entity_id}#entity"),
+            ConstraintTarget::OffsetLine { .. } => constraint_target_id(target),
             ConstraintTarget::ControlPoint { entity_id, point } => {
                 format!("{entity_id}#{point:?}")
             }

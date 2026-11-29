@@ -123,6 +123,45 @@ struct EditorLiveTests {
     #expect(CanvasInteractionFeature.distance(try currentPoint(), original) < 0.0001)
   }
 
+  @Test("閉じたオフセット輪郭の角を避けて一辺に直線上拘束を付ける")
+  func constrainPointToOneOffsetEdge() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.rectangle)
+    try click(ModelPoint(xMM: -40, yMM: -26), in: editor)
+    try click(ModelPoint(xMM: 40, yMM: 26), in: editor)
+
+    let sources = editor.actions.document.entities.map(\.id)
+    #expect(sources.count == 4)
+    let offset = ProjectDerivedElement(
+      id: "derived:review", layerID: nil, sourceEntityIDs: sources,
+      distanceMM: 8, distanceParameterID: nil, direction: .inward)
+    let command = try #require(DocumentCommandFactory().makeAddDerivedElementCommand(offset))
+    #expect(editor.actions.document.executeDocumentCommand(command))
+
+    let original = ModelPoint(xMM: 8, yMM: -3)
+    menu.activateTool(.point)
+    try click(original, in: editor)
+    menu.activateTool(.pointOnLine)
+    try click(original, in: editor)
+    try click(ModelPoint(xMM: -32, yMM: -18), in: editor)
+    #expect(editor.canvasPresentation.pendingConstraintTargets.count == 1)
+    try click(ModelPoint(xMM: 17, yMM: -18), in: editor)
+
+    let constraint = try #require(
+      editor.actions.document.constraints.first { $0.rawKind == "pointOnLine" })
+    let targets = try #require(CoreConstraintTarget.decodeList(from: constraint.targetsJSON))
+    #expect(targets.count == 2)
+    #expect(targets.contains { if case .offsetLine = $0 { true } else { false } })
+    let marker = try #require(editor.actions.document.entities.first { $0.kind == .point })
+    let position = try #require(marker.entitySelectionTarget.point)
+    #expect(CanvasInteractionFeature.distance(position, ModelPoint(xMM: 8, yMM: -18)) < 0.0001)
+    menu.undo()
+    #expect(editor.actions.document.constraints.allSatisfy { $0.rawKind != "pointOnLine" })
+  }
+
   @Test("中心線で線分と円弧を鏡像コピーし1回でUndoできる")
   func mirrorSelectedGeometryAcrossCenterLine() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

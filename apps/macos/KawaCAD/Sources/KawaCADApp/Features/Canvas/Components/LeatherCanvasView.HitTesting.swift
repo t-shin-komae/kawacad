@@ -377,10 +377,18 @@ extension CanvasGeometrySource {
   }
 
   func canvasSelectionTarget(for target: CoreConstraintTarget) -> CanvasSelectionTarget? {
+    if case .offsetLine(let offsetID, let sourceID) = target {
+      return visibleEntities.first {
+        $0.derivedElementID == offsetID && $0.sourceEntityID == sourceID
+          && $0.supportsLinearConstraint
+      }?.lineSelectionTargets.first?.target
+    }
     guard let entity = visibleEntities.first(where: { $0.id == target.entityID }) else {
       return nil
     }
     switch target {
+    case .offsetLine:
+      return nil
     case .entity:
       if entity.supportsLinearConstraint {
         return entity.lineSelectionTargets.first?.target

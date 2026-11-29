@@ -165,6 +165,7 @@ impl CoincidentTargetGroups {
     fn key(target: &ConstraintTarget) -> String {
         match target {
             ConstraintTarget::Entity(entity_id) => format!("{entity_id}#entity"),
+            ConstraintTarget::OffsetLine { .. } => constraint_target_id(target),
             ConstraintTarget::ControlPoint { entity_id, point } => {
                 format!("{entity_id}#{point:?}")
             }
@@ -661,6 +662,11 @@ pub(in crate::document) fn constraint_is_satisfied(
             .unwrap_or(false),
             Err(_) => false,
         },
+        ConstraintKind::PointOnLine if is_offset_line_constraint(constraint) => {
+            offset_line_constraint_targets(document, &constraint.targets)
+                .map(|(_, point, line)| approx_eq(point_line_distance(point, line), 0.0))
+                .unwrap_or_else(|_| offset_line_pending_removal(document, constraint))
+        }
         ConstraintKind::PointOnLine => {
             match point_line_targets_from_constraint(document, constraint) {
                 Ok((point, line)) => approx_eq(point_line_distance(point, line), 0.0),

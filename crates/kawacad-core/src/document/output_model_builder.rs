@@ -254,7 +254,8 @@ impl OutputModelBuilder {
                 constraint.targets.iter().all(|target| {
                     let id = match target {
                         ConstraintTarget::Entity(id)
-                        | ConstraintTarget::ControlPoint { entity_id: id, .. } => id,
+                        | ConstraintTarget::ControlPoint { entity_id: id, .. }
+                        | ConstraintTarget::OffsetLine { offset_id: id, .. } => id,
                     };
                     document
                         .parts
@@ -387,6 +388,9 @@ impl OutputModelBuilder {
         target: &ConstraintTarget,
     ) -> Option<Point2> {
         match target {
+            ConstraintTarget::OffsetLine { .. } => offset_line_for_target(document, target)
+                .ok()
+                .map(line_midpoint),
             ConstraintTarget::ControlPoint { .. } => {
                 point_for_target(&document.entities, target).ok()
             }
