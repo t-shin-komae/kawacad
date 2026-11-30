@@ -14,6 +14,7 @@ enum CanvasTargetKind: Hashable {
   case centerLine
   case circle
   case arc
+  case cubicBezier
   case entity
 }
 
@@ -30,6 +31,8 @@ extension CanvasTargetKind {
       return target.controlPoint == nil && target.entityKind == .circle
     case .arc:
       return target.controlPoint == nil && target.entityKind == .arc
+    case .cubicBezier:
+      return target.controlPoint == nil && target.entityKind == .cubicBezier
     case .entity:
       return target.controlPoint == nil
     }
@@ -92,7 +95,7 @@ extension CanvasTool {
   var targetSelectionSpec: CanvasTargetSelectionSpec {
     switch self {
     case .offset:
-      return .lineThenPoint([.line, .centerLine, .circle, .arc], derived: .allow)
+      return .lineThenPoint([.line, .centerLine, .circle, .arc, .cubicBezier], derived: .allow)
     case .fillet:
       return .lineFirst([.line, .centerLine], derived: .allow)
     case .horizontal, .vertical:

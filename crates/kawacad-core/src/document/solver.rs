@@ -176,11 +176,22 @@ impl ConstraintSolver {
             .iter()
             .any(|constraint| constraint.kind == ConstraintKind::PointOnCircle);
 
+        let has_regular_polygons = constraints
+            .iter()
+            .any(|constraint| constraint.kind == ConstraintKind::RegularPolygon);
         let has_offset_line_constraints = constraints.iter().any(is_offset_line_constraint);
         loop {
             let _iteration = state.begin_iteration()?;
             let mut solved_entities =
                 solve_constraint_system(parameters, state.entities(), constraints)?;
+            if has_regular_polygons {
+                apply_regular_polygons(
+                    parameters,
+                    state.entities(),
+                    &mut solved_entities,
+                    constraints,
+                )?;
+            }
             if has_offset_line_constraints {
                 apply_offset_line_constraints(
                     document,
@@ -195,6 +206,7 @@ impl ConstraintSolver {
             // Midpoint and circle constraints can move endpoints before propagation.
             if !has_midpoint_constraints
                 && !has_circle_constraints
+                && !has_regular_polygons
                 && !has_offset_line_constraints
                 && SatisfactionCheck::evaluate(document, parameters, &solved_entities, constraints)
                     .has_non_coincident_conflicts()

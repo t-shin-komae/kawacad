@@ -1,5 +1,6 @@
 //! プロジェクトドキュメントのルートとドキュメント単位の変更ロジック。
 
+mod bezier_curve;
 mod canvas_projection;
 mod circle_constraint;
 mod command_applier;
@@ -18,6 +19,7 @@ mod output_model_builder;
 mod parts;
 mod planar_geometry;
 mod preflight;
+mod regular_polygon;
 mod semantic_operations;
 mod solver;
 mod store;
@@ -35,7 +37,9 @@ use crate::constraints::{
 };
 use crate::derived::{DerivedElement, DerivedElementKind};
 use crate::free_text::FreeText;
-use crate::geometry::{Arc, Circle, Entity, EntityKind, LineSegment, Point2, GEOMETRY_EPSILON_MM};
+use crate::geometry::{
+    Arc, Circle, CubicBezier, Entity, EntityKind, LineSegment, Point2, GEOMETRY_EPSILON_MM,
+};
 use crate::layers::{Layer, LayerKind, LayerStyle};
 use crate::measurement::{
     DimensionConstraintAnnotation, MeasurementAnnotation, MeasurementEvaluation, ViewAnnotations,
@@ -57,6 +61,7 @@ use std::collections::BTreeSet;
 use std::ops::{Deref, DerefMut};
 use std::path::Path;
 
+use bezier_curve::*;
 use circle_constraint::*;
 use command_applier::{
     stitch_start_point_position, translated_entity, validate_stitch_start_point, CommandApplier,
@@ -79,6 +84,7 @@ pub use parts::PartLibraryExport;
 use parts::*;
 use planar_geometry::*;
 pub use preflight::ConstraintPreflightResult;
+use regular_polygon::*;
 pub use semantic_operations::{SelectionBounds, SelectionClipboardExport};
 use solver::ConstraintSolver;
 use store::DocumentStore;

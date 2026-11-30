@@ -15,10 +15,14 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case point
   case line
   case rectangle
+  case regularPentagon
+  case regularHexagon
+  case regularOctagon
   case circle
   case roundHole
   case stitchStartPoint
   case arc
+  case bezier
   case freeText
   case centerLine
   case horizontalCenterLine
@@ -65,10 +69,12 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .point: return .point
     case .line: return .line
     case .rectangle: return .system("rectangle")
+    case .regularPentagon, .regularHexagon, .regularOctagon: return .system("hexagon")
     case .circle: return .system("circle")
     case .roundHole: return .system("smallcircle.filled.circle")
     case .stitchStartPoint: return .system("mappin.and.ellipse")
     case .arc: return .arc
+    case .bezier: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .freeText: return .system("textformat")
     case .centerLine: return .system("line.diagonal.arrow")
     case .horizontalCenterLine: return .centerLine(.horizontal)
@@ -117,10 +123,14 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .point: return AppStrings.tr("tool.point")
     case .line: return AppStrings.tr("tool.line")
     case .rectangle: return AppStrings.tr("tool.rectangle")
+    case .regularPentagon: return AppStrings.tr("tool.regular_pentagon")
+    case .regularHexagon: return AppStrings.tr("tool.regular_hexagon")
+    case .regularOctagon: return AppStrings.tr("tool.regular_octagon")
     case .circle: return AppStrings.tr("tool.circle")
     case .roundHole: return AppStrings.tr("tool.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.stitch_start_point")
     case .arc: return AppStrings.tr("tool.arc")
+    case .bezier: return AppStrings.tr("tool.bezier")
     case .freeText: return AppStrings.tr("tool.free_text")
     case .centerLine: return AppStrings.tr("tool.center_line")
     case .horizontalCenterLine: return AppStrings.tr("tool.horizontal_center_line")
@@ -163,8 +173,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var groupName: String {
     switch self {
-    case .select, .point, .pointOnCirclePlacement, .line, .rectangle, .circle, .roundHole,
-      .stitchStartPoint, .arc,
+    case .select, .point, .pointOnCirclePlacement, .line, .rectangle, .regularPentagon,
+      .regularHexagon, .regularOctagon, .circle, .roundHole,
+      .stitchStartPoint, .arc, .bezier,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine, .extendLine,
       .offset, .fillet:
@@ -186,7 +197,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   var isBasicTool: Bool {
     switch self {
     case .pointOnCircle, .pointOnCirclePlacement: return false
-    case .select, .line, .rectangle, .circle, .arc, .roundHole, .freeText, .stitchStartPoint,
+    case .select, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .circle,
+      .arc, .bezier, .roundHole, .freeText, .stitchStartPoint,
       .offset, .fillet,
       .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
       return true
@@ -227,10 +239,13 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .point: return AppStrings.tr("tool.idle.point")
     case .line: return AppStrings.tr("tool.idle.line")
     case .rectangle: return AppStrings.tr("tool.idle.rectangle")
+    case .regularPentagon, .regularHexagon, .regularOctagon:
+      return AppStrings.tr("tool.idle.regular_polygon")
     case .circle: return AppStrings.tr("tool.idle.circle")
     case .roundHole: return AppStrings.tr("tool.idle.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.idle.stitch_start_point")
     case .arc: return AppStrings.tr("tool.idle.arc")
+    case .bezier: return AppStrings.tr("tool.idle.bezier")
     case .freeText: return AppStrings.tr("tool.idle.free_text")
     case .centerLine: return AppStrings.tr("tool.idle.center_line")
     case .horizontalCenterLine: return AppStrings.tr("tool.idle.horizontal_center_line")
@@ -274,6 +289,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .line: return AppStrings.tr("tool.continuation.line")
     case .rectangle: return AppStrings.tr("tool.continuation.rectangle")
+    case .regularPentagon, .regularHexagon, .regularOctagon:
+      return AppStrings.tr("tool.continuation.regular_polygon")
     case .circle: return AppStrings.tr("tool.continuation.circle")
     case .arc: return AppStrings.tr("tool.continuation.arc")
     case .centerLine: return AppStrings.tr("tool.continuation.center_line")
@@ -293,7 +310,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
       .segmentLength, .diameter, .radius, .fixed:
       return true
-    case .select, .point, .line, .rectangle, .circle, .roundHole, .stitchStartPoint, .arc,
+    case .select, .point, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon,
+      .circle, .roundHole, .stitchStartPoint, .arc, .bezier,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
@@ -352,8 +370,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .measureArcSweepAngle: return "arcSweepAngle"
     case .offset: return "offsetCurve"
     case .fillet: return "fillet"
-    case .mirrorCopy, .trimLine, .extendLine, .select, .point, .line, .rectangle, .circle,
-      .roundHole, .stitchStartPoint, .arc,
+    case .mirrorCopy, .trimLine, .extendLine, .select, .point, .line, .rectangle, .regularPentagon,
+      .regularHexagon, .regularOctagon, .circle,
+      .roundHole, .stitchStartPoint, .arc, .bezier,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine:
       return rawValue
@@ -463,6 +482,17 @@ enum ConstraintStatus: String, CaseIterable, Identifiable {
     case .fullyConstrained: return AppStrings.tr("constraint_status.fully_constrained")
     case .overConstrained: return AppStrings.tr("constraint_status.over_constrained")
     case .conflicting: return AppStrings.tr("constraint_status.conflicting")
+    }
+  }
+}
+
+extension CanvasTool {
+  var regularPolygonSideCount: Int? {
+    switch self {
+    case .regularPentagon: return 5
+    case .regularHexagon: return 6
+    case .regularOctagon: return 8
+    default: return nil
     }
   }
 }

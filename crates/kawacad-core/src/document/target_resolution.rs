@@ -26,6 +26,8 @@ fn control_point_name(point: ControlPointKind) -> &'static str {
         ControlPointKind::Start => "start",
         ControlPointKind::End => "end",
         ControlPointKind::Center => "center",
+        ControlPointKind::StartHandle => "startHandle",
+        ControlPointKind::EndHandle => "endHandle",
     }
 }
 
@@ -358,7 +360,9 @@ fn line_endpoint_candidates(
                 point: line.end,
                 opposite: line.start,
             }]),
-            ControlPointKind::Center => Ok(Vec::new()),
+            ControlPointKind::Center
+            | ControlPointKind::StartHandle
+            | ControlPointKind::EndHandle => Ok(Vec::new()),
         },
     }
 }
@@ -420,7 +424,9 @@ fn arc_endpoint_candidates(
                 point: end,
                 arc,
             }]),
-            ControlPointKind::Center => Ok(Vec::new()),
+            ControlPointKind::Center
+            | ControlPointKind::StartHandle
+            | ControlPointKind::EndHandle => Ok(Vec::new()),
         },
     }
 }
@@ -652,6 +658,12 @@ pub(in crate::document) fn matches_control_point_for_entity(
         ) | (
             EntityKind::Arc(_),
             ControlPointKind::Start | ControlPointKind::End
+        ) | (
+            EntityKind::CubicBezier(_),
+            ControlPointKind::Start
+                | ControlPointKind::End
+                | ControlPointKind::StartHandle
+                | ControlPointKind::EndHandle
         )
     )
 }
@@ -794,6 +806,10 @@ pub(in crate::document) fn point_from_entity_control_point(
             Ok(line.end)
         }
         (EntityKind::Circle(circle), ControlPointKind::Center) => Ok(circle.center),
+        (EntityKind::CubicBezier(curve), ControlPointKind::Start) => Ok(curve.start),
+        (EntityKind::CubicBezier(curve), ControlPointKind::End) => Ok(curve.end),
+        (EntityKind::CubicBezier(curve), ControlPointKind::StartHandle) => Ok(curve.start_handle),
+        (EntityKind::CubicBezier(curve), ControlPointKind::EndHandle) => Ok(curve.end_handle),
         (EntityKind::Arc(arc), ControlPointKind::Center) => Ok(arc.center),
         (EntityKind::Arc(arc), ControlPointKind::Start) => Ok(Point2::new(
             arc.center.x_mm + arc.start_angle_rad.cos() * arc.radius_mm,

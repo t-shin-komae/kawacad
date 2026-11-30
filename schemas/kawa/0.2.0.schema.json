@@ -367,8 +367,27 @@
               "$ref": "#/$defs/lineSegment"
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cubicBezier"],
+          "properties": {
+            "cubicBezier": { "$ref": "#/$defs/cubicBezier" }
+          }
         }
       ]
+    },
+    "cubicBezier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start", "startHandle", "endHandle", "end"],
+      "properties": {
+        "start": { "$ref": "#/$defs/point2" },
+        "startHandle": { "$ref": "#/$defs/point2" },
+        "endHandle": { "$ref": "#/$defs/point2" },
+        "end": { "$ref": "#/$defs/point2" }
+      }
     },
     "lineSegment": {
       "type": "object",
@@ -721,6 +740,7 @@
         "parallel",
         "perpendicular",
         "tangent",
+        "smoothJoin",
         "symmetric",
         "distance",
         "horizontalDistance",
@@ -735,7 +755,8 @@
         "fixed",
         "diameter",
         "radius",
-        "equalSegmentLength"
+        "equalSegmentLength",
+        "regularPolygon"
       ]
     },
     "constraintTarget": {
@@ -891,7 +912,9 @@
       "enum": [
         "start",
         "end",
-        "center"
+        "center",
+        "startHandle",
+        "endHandle"
       ]
     },
     "constraintValue": {

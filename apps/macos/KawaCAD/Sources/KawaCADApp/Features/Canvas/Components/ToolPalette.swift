@@ -10,7 +10,7 @@ struct ToolPalette: View {
 
   static let railWidth: CGFloat = 180
   private static let primaryDrawingTools: [CanvasTool] = [
-    .point, .line, .rectangle, .circle, .roundHole, .arc,
+    .point, .line, .rectangle, .circle, .roundHole, .arc, .bezier,
   ]
 
   let state: ToolPaletteState
@@ -19,6 +19,11 @@ struct ToolPalette: View {
   @State private var expandedGroupID: String?
 
   static let allToolGroups: [ToolGroup] = [
+    ToolGroup(
+      id: "regular-polygon",
+      title: AppStrings.tr("tool.regular_polygon"),
+      tools: [.regularPentagon, .regularHexagon, .regularOctagon]
+    ),
     ToolGroup(
       id: "derived",
       title: AppStrings.tr("sidebar.group.derived"),

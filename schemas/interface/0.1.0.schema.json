@@ -916,7 +916,7 @@
               "required": ["entity_id", "point"],
               "properties": {
                 "entity_id": { "type": "string", "minLength": 1 },
-                "point": { "type": "string", "enum": ["start", "end", "center"] }
+                "point": { "type": "string", "enum": ["start", "end", "center", "startHandle", "endHandle"] }
               }
             }
           }
@@ -971,6 +971,7 @@
                 "parallel",
                 "perpendicular",
                 "tangent",
+                "smoothJoin",
                 "symmetric",
                 "distance",
                 "horizontalDistance",
@@ -985,7 +986,8 @@
                 "fixed",
                 "diameter",
                 "radius",
-                "equalSegmentLength"
+                "equalSegmentLength",
+                "regularPolygon"
               ]
             },
             "targets": {
@@ -1018,6 +1020,7 @@
             "parallel",
             "perpendicular",
             "tangent",
+            "smoothJoin",
             "symmetric",
             "distance",
             "horizontalDistance",
@@ -1032,7 +1035,8 @@
             "fixed",
             "diameter",
             "radius",
-            "equalSegmentLength"
+            "equalSegmentLength",
+            "regularPolygon"
           ]
         },
         "value": { "$ref": "#/$defs/constraintValue" },
@@ -1293,6 +1297,25 @@
               }
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": { "const": "cubicBezier" },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["startMm", "startHandleMm", "endHandleMm", "endMm"],
+              "properties": {
+                "startMm": { "$ref": "#/$defs/pointMm" },
+                "startHandleMm": { "$ref": "#/$defs/pointMm" },
+                "endHandleMm": { "$ref": "#/$defs/pointMm" },
+                "endMm": { "$ref": "#/$defs/pointMm" }
+              }
+            }
+          }
         }
       ]
     },
@@ -1304,7 +1327,7 @@
         "entityId": { "type": "string", "minLength": 1 },
         "kind": {
           "type": "string",
-          "enum": ["point", "lineSegment", "circle", "arc", "centerLine"]
+          "enum": ["point", "lineSegment", "circle", "arc", "centerLine", "cubicBezier"]
         },
         "geometry": { "$ref": "#/$defs/outputGraphicGeometry" },
         "style": { "$ref": "#/$defs/layerStyle" }
@@ -1484,6 +1507,26 @@
                 "radius_mm": { "type": "number" },
                 "start_angle_rad": { "type": "number" },
                 "sweep_angle_rad": { "type": "number" },
+                "style": { "$ref": "#/$defs/layerStyle" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": { "const": "strokeCubicBezier" },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["start_mm", "start_handle_mm", "end_handle_mm", "end_mm", "style"],
+              "properties": {
+                "start_mm": { "$ref": "#/$defs/pointMm" },
+                "start_handle_mm": { "$ref": "#/$defs/pointMm" },
+                "end_handle_mm": { "$ref": "#/$defs/pointMm" },
+                "end_mm": { "$ref": "#/$defs/pointMm" },
                 "style": { "$ref": "#/$defs/layerStyle" }
               }
             }

@@ -341,6 +341,18 @@ final class PrintView: NSView {
           clockwise: sweepAngleRad < 0
         )
         path.stroke()
+      case .strokeCubicBezier(let start, let first, let second, let end, let style):
+        nsColor(style.stroke).setStroke()
+        let path = NSBezierPath()
+        path.move(to: pointInPage(start, pageRect: pageRect))
+        path.curve(
+          to: pointInPage(end, pageRect: pageRect),
+          controlPoint1: pointInPage(first, pageRect: pageRect),
+          controlPoint2: pointInPage(second, pageRect: pageRect))
+        path.lineWidth = millimetersToPoints(style.strokeWidthMm)
+        let dashPattern = lineDashPattern(for: style.pattern)
+        path.setLineDash(dashPattern, count: dashPattern.count, phase: 0)
+        path.stroke()
       case .drawPoint(let centerMM, let style):
         nsColor(style.stroke).setStroke()
         let radiusPT = millimetersToPoints(0.5)

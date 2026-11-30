@@ -206,6 +206,68 @@ extension CanvasActionHandler {
     return executeDocumentCommand(compound)
   }
 
+  @discardableResult
+  func applyRegularPolygonEntityCommand(center: ModelPoint, vertex: ModelPoint, tool: CanvasTool)
+    -> Bool
+  {
+    guard let count = tool.regularPolygonSideCount else { return false }
+    let vertices = CanvasInteractionFeature.regularPolygonVertices(
+      center: center, firstVertex: vertex, count: count)
+    let sides = vertices.indices.map { index in
+      commandFactory.makeCreateLineGestureCommand(
+        start: vertices[index], end: vertices[(index + 1) % count],
+        layerID: activeDrawingLayerID(for: tool), styleID: drawingSharedStyleID(for: tool),
+        startTarget: nil, endTarget: nil, axis: nil)
+    }
+    let regularity = commandFactory.makeAddConstraintCommand(
+      kind: "regularPolygon", displayName: AppStrings.tr("tool.regular_polygon"),
+      targets: sides.map { CoreConstraintTarget.entity($0.entityID).jsonObject })
+    guard
+      let compound = commandFactory.makeCompoundCommand(
+        sides.map(\.request) + [regularity],
+        successMessage: AppStrings.tr("command.entity_added", tool.displayName))
+    else { return false }
+    return executeDocumentCommand(compound)
+  }
+
+  func placeBezierPoint(_ point: ModelPoint) {
+    let points = canvasPresentation.draftBezierPoints
+    if points.isEmpty {
+      canvasPresentation.setDraftStartPoint(point)
+      canvasPresentation.setDraftCurrentPoint(point)
+      canvasPresentation.appendDraftBezierPoint(point)
+      statusMessage = AppStrings.tr("tool.bezier.first_handle")
+      return
+    }
+    if (points.count == 1 && CanvasInteractionFeature.distance(points[0], point) <= 0.0001)
+      || (points.count == 3 && CanvasInteractionFeature.distance(points[2], point) <= 0.0001)
+    {
+      statusMessage = AppStrings.tr("status.bezier_handle_requires_distance")
+      return
+    }
+    if points.count < 3 {
+      canvasPresentation.appendDraftBezierPoint(point)
+      statusMessage =
+        points.count == 1
+        ? AppStrings.tr("tool.bezier.end") : AppStrings.tr("tool.bezier.end_handle")
+      return
+    }
+
+    let curve = CanvasBezier(
+      start: points[0], startHandle: points[1], endHandle: point, end: points[2])
+    let entity = CanvasEntity(
+      id: "entity:bezier-\(commandFactory.uuidProvider())",
+      label: CanvasTool.bezier.displayName, kind: .cubicBezier,
+      layerID: activeDrawingLayerID(for: .bezier), styleID: drawingSharedStyleID(for: .bezier),
+      geometry: .cubicBezier(curve))
+    if let request = commandFactory.makeAddEntityCommand(
+      entity, successMessage: AppStrings.tr("command.entity_added", entity.label)),
+      executeDocumentCommand(request)
+    {
+      clearPlacementDraft()
+    }
+  }
+
   func drawingPlacementPoint(
     _ point: ModelPoint,
     modifiers: CanvasPlacementModifiers = CanvasPlacementModifiers()

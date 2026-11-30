@@ -55,6 +55,10 @@ pub enum ControlPointKind {
     End,
     /// 円、円弧、中心基準エンティティの中心点。
     Center,
+    /// ベジェ曲線の始点側ハンドル。
+    StartHandle,
+    /// ベジェ曲線の終点側ハンドル。
+    EndHandle,
 }
 
 /// 現行で対応する拘束種別。
@@ -73,8 +77,12 @@ pub enum ConstraintKind {
     Perpendicular,
     /// 線分系対象と円弧を接線連続に保つ。
     Tangent,
+    /// ベジェ曲線を隣接する曲線または線分に滑らかにつなぐ。
+    SmoothJoin,
     /// 点対象を中心線に対して対称に保つ。
     Symmetric,
+    /// 順に並んだ線分で凸の正多角形を保つ。
+    RegularPolygon,
     /// 2つの点対象間の距離を拘束する。
     Distance,
     /// 2つの点対象間の水平距離を拘束する。

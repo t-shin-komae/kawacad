@@ -76,6 +76,13 @@ pub enum PrintRenderCommand {
         sweep_angle_rad: f64,
         style: LayerStyle,
     },
+    StrokeCubicBezier {
+        start_mm: Point2,
+        start_handle_mm: Point2,
+        end_handle_mm: Point2,
+        end_mm: Point2,
+        style: LayerStyle,
+    },
     DrawPoint {
         center_mm: Point2,
         style: LayerStyle,
@@ -146,6 +153,20 @@ pub fn render_print(model: &OutputDocumentModel) -> Result<PrintRenderData, Rend
                         commands.push(PrintRenderCommand::StrokeCircle {
                             center_mm: rotate_point(*center_mm, page.rotation_deg),
                             radius_mm: *radius_mm,
+                            style: graphic.style,
+                        });
+                    }
+                    OutputGraphicGeometry::CubicBezier {
+                        start_mm,
+                        start_handle_mm,
+                        end_handle_mm,
+                        end_mm,
+                    } => {
+                        commands.push(PrintRenderCommand::StrokeCubicBezier {
+                            start_mm: rotate_point(*start_mm, page.rotation_deg),
+                            start_handle_mm: rotate_point(*start_handle_mm, page.rotation_deg),
+                            end_handle_mm: rotate_point(*end_handle_mm, page.rotation_deg),
+                            end_mm: rotate_point(*end_mm, page.rotation_deg),
                             style: graphic.style,
                         });
                     }
@@ -342,6 +363,29 @@ fn pdf_content_stream(page: &PrintRenderPage, _orientation: PrintOrientation) ->
                     *radius_mm,
                     *start_angle_rad,
                     *sweep_angle_rad,
+                ));
+            }
+            PrintRenderCommand::StrokeCubicBezier {
+                start_mm,
+                start_handle_mm,
+                end_handle_mm,
+                end_mm,
+                style,
+            } => {
+                lines.push(pdf_stroke_style(*style));
+                let [start, first, second, end] =
+                    [*start_mm, *start_handle_mm, *end_handle_mm, *end_mm]
+                        .map(|point| page_to_pdf_space(page, point));
+                lines.push(format!(
+                    "{:.3} {:.3} m {:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c S",
+                    start.x_mm,
+                    start.y_mm,
+                    first.x_mm,
+                    first.y_mm,
+                    second.x_mm,
+                    second.y_mm,
+                    end.x_mm,
+                    end.y_mm,
                 ));
             }
             PrintRenderCommand::DrawPoint { center_mm, style } => {

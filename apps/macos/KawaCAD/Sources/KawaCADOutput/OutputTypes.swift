@@ -209,6 +209,7 @@ public enum OutputGraphicKind: String, Codable, Equatable {
   case lineSegment
   case circle
   case arc
+  case cubicBezier
   case centerLine
 }
 
@@ -254,6 +255,9 @@ public enum OutputGraphicGeometry: Equatable {
   case lineSegment(startMm: OutputPointMm, endMm: OutputPointMm)
   case circle(centerMm: OutputPointMm, radiusMm: Double)
   case arc(centerMm: OutputPointMm, radiusMm: Double, startAngleRad: Double, sweepAngleRad: Double)
+  case cubicBezier(
+    startMm: OutputPointMm, startHandleMm: OutputPointMm, endHandleMm: OutputPointMm,
+    endMm: OutputPointMm)
   case centerLine(startMm: OutputPointMm, endMm: OutputPointMm)
 }
 
@@ -268,6 +272,7 @@ extension OutputGraphicGeometry: Codable {
     case lineSegment
     case circle
     case arc
+    case cubicBezier
     case centerLine
   }
 
@@ -347,6 +352,13 @@ extension OutputGraphicGeometry: Codable {
     }
   }
 
+  private struct BezierPayload: Codable {
+    let startMm: OutputPointMm
+    let startHandleMm: OutputPointMm
+    let endHandleMm: OutputPointMm
+    let endMm: OutputPointMm
+  }
+
   private struct ArcPayload: Codable {
     let centerMm: OutputPointMm
     let radiusMm: Double
@@ -404,6 +416,11 @@ extension OutputGraphicGeometry: Codable {
         startAngleRad: payload.startAngleRad,
         sweepAngleRad: payload.sweepAngleRad
       )
+    case .cubicBezier:
+      let curve = try container.decode(BezierPayload.self, forKey: .payload)
+      self = .cubicBezier(
+        startMm: curve.startMm, startHandleMm: curve.startHandleMm,
+        endHandleMm: curve.endHandleMm, endMm: curve.endMm)
     case .centerLine:
       let payload = try container.decode(LinePayload.self, forKey: .payload)
       self = .centerLine(startMm: payload.startMm, endMm: payload.endMm)
@@ -433,6 +450,12 @@ extension OutputGraphicGeometry: Codable {
         ),
         forKey: .payload
       )
+    case .cubicBezier(let start, let first, let second, let end):
+      try container.encode(Kind.cubicBezier, forKey: .kind)
+      try container.encode(
+        BezierPayload(
+          startMm: start, startHandleMm: first,
+          endHandleMm: second, endMm: end), forKey: .payload)
     case .centerLine(let startMm, let endMm):
       try container.encode(Kind.centerLine, forKey: .kind)
       try container.encode(LinePayload(startMm: startMm, endMm: endMm), forKey: .payload)
@@ -528,6 +551,9 @@ public enum OutputPrintRenderCommand: Equatable {
   case strokeArc(
     centerMm: OutputPointMm, radiusMm: Double, startAngleRad: Double, sweepAngleRad: Double,
     style: OutputLayerStyle)
+  case strokeCubicBezier(
+    startMm: OutputPointMm, startHandleMm: OutputPointMm, endHandleMm: OutputPointMm,
+    endMm: OutputPointMm, style: OutputLayerStyle)
   case drawPoint(centerMm: OutputPointMm, style: OutputLayerStyle)
   case drawText(
     positionMm: OutputPointMm, content: String, kind: OutputTextKind, fontSizeMm: Double)
@@ -543,6 +569,7 @@ extension OutputPrintRenderCommand: Codable {
     case strokeLine
     case strokeCircle
     case strokeArc
+    case strokeCubicBezier
     case drawPoint
     case drawText
   }
@@ -615,6 +642,22 @@ extension OutputPrintRenderCommand: Codable {
       try container.encode(centerMm, forKey: .centerMm)
       try container.encode(radiusMm, forKey: .radiusMm)
       try container.encode(style, forKey: .style)
+    }
+  }
+
+  private struct StrokeBezierPayload: Codable {
+    let startMm: OutputPointMm
+    let startHandleMm: OutputPointMm
+    let endHandleMm: OutputPointMm
+    let endMm: OutputPointMm
+    let style: OutputLayerStyle
+
+    private enum CodingKeys: String, CodingKey {
+      case startMm = "start_mm"
+      case startHandleMm = "start_handle_mm"
+      case endHandleMm = "end_handle_mm"
+      case endMm = "end_mm"
+      case style
     }
   }
 
@@ -747,6 +790,11 @@ extension OutputPrintRenderCommand: Codable {
         sweepAngleRad: payload.sweepAngleRad,
         style: payload.style
       )
+    case .strokeCubicBezier:
+      let curve = try container.decode(StrokeBezierPayload.self, forKey: .payload)
+      self = .strokeCubicBezier(
+        startMm: curve.startMm, startHandleMm: curve.startHandleMm,
+        endHandleMm: curve.endHandleMm, endMm: curve.endMm, style: curve.style)
     case .drawPoint:
       let payload = try container.decode(DrawPointPayload.self, forKey: .payload)
       self = .drawPoint(centerMm: payload.centerMm, style: payload.style)
@@ -785,6 +833,12 @@ extension OutputPrintRenderCommand: Codable {
         ),
         forKey: .payload
       )
+    case .strokeCubicBezier(let start, let first, let second, let end, let style):
+      try container.encode(Kind.strokeCubicBezier, forKey: .kind)
+      try container.encode(
+        StrokeBezierPayload(
+          startMm: start, startHandleMm: first,
+          endHandleMm: second, endMm: end, style: style), forKey: .payload)
     case .drawPoint(let centerMm, let style):
       try container.encode(Kind.drawPoint, forKey: .kind)
       try container.encode(DrawPointPayload(centerMm: centerMm, style: style), forKey: .payload)

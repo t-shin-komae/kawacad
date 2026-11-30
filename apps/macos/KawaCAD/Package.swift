@@ -15,12 +15,6 @@ let package = Package(
     products: [
         .executable(name: "KawaCAD", targets: ["KawaCADApp"])
     ],
-    dependencies: [
-        .package(
-            url: "https://github.com/swiftlang/swift-testing.git",
-            revision: "5ee435b15ad40ec1f644b5eb9d247f263ccd2170"
-        )
-    ],
     targets: [
         .target(
             name: "KawaCADOutput",
@@ -43,8 +37,7 @@ let package = Package(
             name: "KawaCADAppTests",
             dependencies: [
                 "KawaCADApp",
-                "KawaCADOutput",
-                .product(name: "Testing", package: "swift-testing")
+                "KawaCADOutput"
             ],
             path: "Tests/KawaCADAppTests",
             exclude: includeLiveCoreTests ? [] : [

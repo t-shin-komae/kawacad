@@ -123,6 +123,123 @@ struct EditorLiveTests {
     #expect(CanvasInteractionFeature.distance(try currentPoint(), original) < 0.0001)
   }
 
+  @Test("正六角形を作図し、辺長を変えても全辺が等しい")
+  func drawAndResizeRegularHexagon() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.regularHexagon)
+    try click(.init(xMM: 0, yMM: 0), in: editor)
+    try click(.init(xMM: 20, yMM: 0), in: editor)
+    let sides = editor.actions.document.entities.filter { $0.kind == .lineSegment }
+    #expect(sides.count == 6)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "regularPolygon" })
+    let side = try #require(sides.first)
+    guard case .line(let start, let end, _) = side.geometry else {
+      Issue.record("正六角形の辺が線分として作成されていません")
+      return
+    }
+    menu.activateTool(.select)
+    try click(.init(xMM: (start.xMM + end.xMM) / 2, yMM: (start.yMM + end.yMM) / 2), in: editor)
+    #expect(editor.canvasPresentation.selectedEntityID == side.id)
+    #expect(editor.actions.document.setSelectedLineLength(30))
+    let resized = editor.actions.document.entities
+    for original in sides {
+      let updated = try #require(resized.first { $0.id == original.id })
+      guard case .line(let oldStart, let oldEnd, _) = original.geometry,
+        case .line(let newStart, let newEnd, _) = updated.geometry
+      else {
+        Issue.record("辺長の編集後に線分が見つかりません")
+        return
+      }
+      #expect(abs(CanvasInteractionFeature.distance(newStart, newEnd) - 30) < 0.0001)
+      let expectedStart = ModelPoint(xMM: oldStart.xMM * 1.5, yMM: oldStart.yMM * 1.5)
+      let expectedEnd = ModelPoint(xMM: oldEnd.xMM * 1.5, yMM: oldEnd.yMM * 1.5)
+      #expect(CanvasInteractionFeature.distance(newStart, expectedStart) < 0.0001)
+      #expect(CanvasInteractionFeature.distance(newEnd, expectedEnd) < 0.0001)
+    }
+    menu.undo()
+    let command = DocumentCommandFactory().makeAddConstraintCommand(
+      kind: "segmentLength", displayName: CanvasTool.segmentLength.displayName,
+      targets: [side.entitySelectionTarget.constraintJSON], value: ["fixedMm": 30.0])
+    #expect(editor.actions.document.executeDocumentCommand(command))
+    for side in editor.actions.document.entities {
+      if case .line(let start, let end, _) = side.geometry {
+        #expect(abs(CanvasInteractionFeature.distance(start, end) - 30) < 0.0001)
+      }
+    }
+    menu.undo()
+    menu.undo()
+    #expect(editor.actions.document.entities.isEmpty)
+    menu.redo()
+    #expect(editor.actions.document.entities.count == 6)
+  }
+
+  @Test("ベジェ曲線を作図し、線分に滑らかにつないでオフセットしPDFに出力する")
+  func drawJoinAndOffsetBezier() throws {
+    let pdf = FileManager.default.temporaryDirectory.appendingPathComponent(
+      UUID().uuidString + ".pdf")
+    defer { try? FileManager.default.removeItem(at: pdf) }
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop(pdfURL: pdf))
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+
+    menu.activateTool(.line)
+    try click(.init(xMM: -65, yMM: 0), in: editor)
+    try click(.init(xMM: -40, yMM: 0), in: editor)
+    menu.activateTool(.bezier)
+    try click(.init(xMM: -35, yMM: 6), in: editor)
+    try click(.init(xMM: -19, yMM: 11), in: editor)
+    try click(.init(xMM: 43, yMM: 14), in: editor)
+    try click(.init(xMM: 13, yMM: 23), in: editor)
+    #expect(editor.actions.document.entities.contains { $0.kind == .cubicBezier })
+
+    menu.activateTool(.tangent)
+    try click(.init(xMM: -40, yMM: 0), in: editor)
+    try click(.init(xMM: -35, yMM: 6), in: editor)
+    #expect(editor.actions.document.constraints.contains { $0.rawKind == "smoothJoin" })
+    let entity = try #require(editor.actions.document.entities.first { $0.kind == .cubicBezier })
+    guard case .cubicBezier(let curve) = entity.geometry else {
+      Issue.record("ベジェ曲線が作成されていません")
+      return
+    }
+    #expect(abs(curve.start.xMM + 40) < 0.0001)
+    #expect(abs(curve.startHandle.yMM) < 0.0001)
+
+    menu.activateTool(.offset)
+    try click(curve.sampledPoints()[32], in: editor)
+    let offset = WorkspaceViewPropsFactory(
+      actions: editor.actions, inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation
+    ).workspaceViewActions.constraintEntryHUDActions
+    #expect(editor.canvasPresentation.pendingConstraintValueDraft?.kind == "offsetCurve")
+    offset.updateValueText("3")
+    offset.commit()
+    #expect(editor.actions.document.derivedElements.count == 1)
+
+    menu.activateTool(.bezier)
+    let nextStart = ModelPoint(xMM: 51, yMM: 11)
+    try click(nextStart, in: editor)
+    try click(.init(xMM: 66, yMM: 7), in: editor)
+    try click(.init(xMM: 93, yMM: 5), in: editor)
+    try click(.init(xMM: 82, yMM: 13), in: editor)
+    let curves = editor.actions.document.entities.filter { $0.kind == .cubicBezier }
+    try #require(curves.count == 2)
+    #expect(Set(curves.map(\.id)).count == 2)
+
+    menu.activateTool(.tangent)
+    try click(curve.end, in: editor)
+    try click(nextStart, in: editor)
+    #expect(editor.actions.document.constraints.filter { $0.rawKind == "smoothJoin" }.count == 2)
+
+    menu.exportPDFPanel()
+    editor.actions.output.confirmOutputRequest(saveURL: pdf)
+    let document = try #require(PDFDocument(url: pdf))
+    #expect(document.pageCount == 1)
+  }
+
   @Test("閉じたオフセット輪郭の角を避けて一辺に直線上拘束を付ける")
   func constrainPointToOneOffsetEdge() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

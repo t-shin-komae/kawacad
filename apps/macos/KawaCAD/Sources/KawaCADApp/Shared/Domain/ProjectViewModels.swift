@@ -86,6 +86,7 @@ enum EntityKind: Hashable {
   case lineSegment
   case circle
   case arc
+  case cubicBezier
   case centerLine
   case unsupported(String)
 
@@ -95,6 +96,7 @@ enum EntityKind: Hashable {
     case .lineSegment: return AppStrings.tr("entity_kind.line_segment")
     case .circle: return AppStrings.tr("entity_kind.circle")
     case .arc: return AppStrings.tr("entity_kind.arc")
+    case .cubicBezier: return AppStrings.tr("tool.bezier")
     case .centerLine: return AppStrings.tr("entity_kind.center_line")
     case .unsupported(let value): return value
     }

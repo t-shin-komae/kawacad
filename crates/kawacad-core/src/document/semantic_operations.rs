@@ -690,7 +690,18 @@ impl ProjectDocument {
             .ok_or_else(|| CommandError::missing("entity", entity_id.to_owned()))?;
         entity.kind = match (entity.kind, metric) {
             (EntityKind::LineSegment(line), EntityMetric::SegmentLength { value_mm }) => {
-                EntityKind::LineSegment(line_with_length(line, value_mm)?)
+                let mut resized = line_with_length(line, value_mm)?;
+                if polygon_constraint_for_side(&self.constraints, entity_id).is_some() {
+                    let adjustment = Point2::new(
+                        (line.end.x_mm - resized.end.x_mm) / 2.0,
+                        (line.end.y_mm - resized.end.y_mm) / 2.0,
+                    );
+                    resized.start.x_mm += adjustment.x_mm;
+                    resized.start.y_mm += adjustment.y_mm;
+                    resized.end.x_mm += adjustment.x_mm;
+                    resized.end.y_mm += adjustment.y_mm;
+                }
+                EntityKind::LineSegment(resized)
             }
             (EntityKind::CenterLine(line), EntityMetric::SegmentLength { value_mm }) => {
                 EntityKind::CenterLine(line_with_length(line, value_mm)?)
@@ -884,7 +895,9 @@ impl ProjectDocument {
                 let (anchor, connected) = match point {
                     ControlPointKind::Start => (line.end, line.start),
                     ControlPointKind::End => (line.start, line.end),
-                    ControlPointKind::Center => continue,
+                    ControlPointKind::Center
+                    | ControlPointKind::StartHandle
+                    | ControlPointKind::EndHandle => continue,
                 };
                 let direction =
                     normalized(connected.x_mm - anchor.x_mm, connected.y_mm - anchor.y_mm).ok_or(
@@ -1068,6 +1081,7 @@ fn entity_bounds_points(entity: &Entity) -> Vec<Point2> {
                 circle.center.y_mm + circle.radius_mm,
             ),
         ],
+        EntityKind::CubicBezier(curve) => curve.flatten(CURVE_TOLERANCE_MM),
         EntityKind::Arc(arc) => {
             let mut points = vec![
                 point_on_semantic_arc(arc, 0.0),
@@ -1129,6 +1143,12 @@ fn translate_entity(entity: &mut Entity, delta: Point2) {
         }
         EntityKind::Circle(circle) => translate(&mut circle.center),
         EntityKind::Arc(arc) => translate(&mut arc.center),
+        EntityKind::CubicBezier(curve) => {
+            translate(&mut curve.start);
+            translate(&mut curve.end);
+            translate(&mut curve.start_handle);
+            translate(&mut curve.end_handle);
+        }
     }
 }
 
@@ -1295,7 +1315,9 @@ fn updated_tangency_line(connection: &TangencyLineConnection, connected: Point2)
     let line = match connection.connected_point {
         ControlPointKind::Start => LineSegment::new(connected, connection.anchor),
         ControlPointKind::End => LineSegment::new(connection.anchor, connected),
-        ControlPointKind::Center => return connection.entity.clone(),
+        ControlPointKind::Center | ControlPointKind::StartHandle | ControlPointKind::EndHandle => {
+            return connection.entity.clone()
+        }
     };
     let mut entity = connection.entity.clone();
     entity.kind = if connection.center_line {
