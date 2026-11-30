@@ -72,6 +72,18 @@ jobs:
       - name: Test Rust Core
         run: node scripts/kawacad.mjs test --scope core
 
+      - name: Install Lean 4.19.0
+        run: |
+          archive="$RUNNER_TEMP/lean-4.19.0-linux.tar.zst"
+          curl --fail --location --retry 3 --max-time 180 \
+            https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst \
+            --output "$archive"
+          tar --zstd -xf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/lean-4.19.0-linux/bin" >> "$GITHUB_PATH"
+
+      - name: Validate Lean specifications against Rust Core
+        run: bash verification/core-geometry/check.sh
+
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
 
