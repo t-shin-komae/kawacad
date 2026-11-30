@@ -982,8 +982,7 @@ impl ProjectDocument {
         } else {
             removed_ids.clone()
         };
-        self.derived_elements
-            .retain(|derived_element| !removed_ids.contains(&derived_element.id));
+        self.remove_derived_elements_and_references(&removed_ids);
         self.push_removed_derived_warnings(warning_ids);
 
         Ok(())
@@ -1352,6 +1351,9 @@ impl ProjectDocument {
 
         self.entities = updated_entities;
         self.constraints[index] = accepted_constraint;
+        if self.constraints[index].value.is_some() {
+            self.ensure_derived_elements_resolve()?;
+        }
         Ok(())
     }
 
@@ -1471,7 +1473,7 @@ impl ProjectDocument {
             .ok_or_else(|| CommandError::missing("parameter", parameter_id))?;
 
         parameter.value_mm = value_mm;
-        self.resolve_current_parameter_value_update_or_restore(rollback, parameter_id)
+        self.resolve_current_parameter_references_or_restore(rollback)
     }
 
     fn resolve_current_parameter_references_or_restore(
@@ -1487,27 +1489,11 @@ impl ProjectDocument {
         Ok(())
     }
 
-    fn resolve_current_parameter_value_update_or_restore(
-        &mut self,
-        rollback: DocumentRollback,
-        parameter_id: &str,
-    ) -> CommandResult {
-        let restore_snapshot = rollback.clone();
-        self.resolve_current_constraints_or_restore(rollback)?;
-        if derived_elements_reference_parameter(&self.derived_elements, parameter_id) {
-            if let Err(error) = self.ensure_derived_elements_resolve() {
-                self.restore_document_state(restore_snapshot);
-                return Err(error);
-            }
-        }
-        Ok(())
-    }
-
     fn ensure_derived_elements_resolve(&self) -> CommandResult {
         for derived_element in &self.derived_elements {
             self.resolve_derived_element(derived_element)?;
         }
-        Ok(())
+        ensure_stitch_start_points_resolve(self, &self.stitch_start_points)
     }
 
     pub(in crate::document) fn restore_document_state(&mut self, rollback: DocumentRollback) {

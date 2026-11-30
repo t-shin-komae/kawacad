@@ -92,7 +92,8 @@ def twoCircleSolution (o : Observation) : Bool :=
     let [bx,by_] ← right.points.head? | none
     let lr ← left.radius
     let rr ← right.radius
-    return usesParameter o 5 && near lr 5 && near rr 5 &&
+    return usesParameter o 5 && near ax (-4) && near ay 0 && near bx 4 && near by_ 0 &&
+      near x 0 && near y 3 && near lr 5 && near rr 5 &&
       near (norm (x-ax) (y-ay)) lr && near (norm (x-bx) (y-by_)) rr
   result.getD false
 
@@ -127,9 +128,12 @@ def offsetRollback : Rules := fun o =>
 def arcSweepKept (o : Observation) : Bool :=
   ((figure o "arc" "arc").bind (·.sweep_degrees)).any (near · 270)
 
-def arcPlacement : Rules := succeed fun o =>
+def arcPlacement (x y : Float) : Rules := succeed fun o =>
   o.marker_count == 1 && o.marker_positions.length == 1 &&
-  o.marker_positions.any (fun p => atPoint p 10 0)
+  o.marker_positions.any (fun p => atPoint p x y)
+
+def coincidenceDegrees (fixed : Bool) : Rules := succeed fun o =>
+  o.remaining_degrees == List.replicate 4 (EditContract.logicalPointDegrees fixed)
 
 def graphMatches (actual expected : Graph) : Bool :=
   actual.length == expected.length && expected.all (fun node => actual.contains node)
@@ -209,8 +213,12 @@ def scenarios : List Scenario :=
    ⟨"fixed-end-delete", succeed fun o => o.parameter.isNone && fixedEndSolution o⟩,
    ⟨"lost-offset-set", offsetRollback⟩,
    ⟨"lost-offset-update", offsetRollback⟩,
-   ⟨"coincident-cycle", succeed fun o =>
-      o.remaining_degrees == List.replicate 4 (EditContract.logicalPointDegrees false)⟩,
+   ⟨"source-invalidates-offset", succeed fun o =>
+      o.derived_ids.isEmpty && o.marker_count == 0 && o.reloadable == some true &&
+        ((figure o "base" "circle").bind (·.radius)).any (near · 2)⟩,
+   ⟨"coincident-chain", coincidenceDegrees false⟩,
+   ⟨"coincident-cycle", coincidenceDegrees false⟩,
+   ⟨"coincident-fixed-cycle", coincidenceDegrees true⟩,
    ⟨"collapsed-offset", reject⟩,
    ⟨"inverted-offset-update", reject⟩,
    ⟨"small-miter", succeed (miteredSquare 0.0001 0.0004)⟩,
@@ -223,9 +231,12 @@ def scenarios : List Scenario :=
       reject (some "Conflicting") o ++ [("stored-sweep", arcSweepKept o)]⟩,
    ⟨"duplicate-sweep", fun o =>
       reject (some "Duplicate") o ++ [("stored-sweep", arcSweepKept o)]⟩,
-   ⟨"stitch-within-range", arcPlacement⟩,
-   ⟨"stitch-nearest-end", arcPlacement⟩,
+   ⟨"stitch-within-range", arcPlacement 10 0⟩,
+   ⟨"stitch-nearest-end", arcPlacement 10 0⟩,
    ⟨"stitch-outside-range", fun o => reject none o ++ [("no-marker", o.marker_count == 0)]⟩,
+   ⟨"stitch-positive-finish", arcPlacement 0 10⟩,
+   ⟨"stitch-negative-start", arcPlacement 10 0⟩,
+   ⟨"stitch-negative-finish", arcPlacement 0 (-10)⟩,
    ⟨"duplicate-references", transferRules true⟩,
    ⟨"duplicate-atomic", fun o => reject (some copyCollision) o ++
       [("no-partial-copy", graphMatches o.references (unchangedRoot ++ linePayload))]⟩,
@@ -242,59 +253,6 @@ def scenarios : List Scenario :=
    ⟨"vertical-positive-branch", succeed (drivenVerticalMatches 10)⟩,
    ⟨"vertical-negative-branch", succeed (drivenVerticalMatches (-10))⟩]
 
-structure Known where
-  scenario : String
-  check : String
-  issue : Nat
-  deriving BEq
-
--- The current Rust mismatches are allowed individually in the default run.
--- A fixed mismatch disappears automatically. A different failure stays red.
-def known : List Known :=
-  [⟨"support-distance", "acceptance", 248⟩,
-   ⟨"support-distance-reordered", "acceptance", 248⟩,
-   ⟨"fixed-circle-reversed", "acceptance", 248⟩,
-   ⟨"two-circles", "acceptance", 248⟩,
-   ⟨"two-distances", "acceptance", 248⟩,
-   ⟨"fixed-end-direct", "acceptance", 248⟩,
-   ⟨"fixed-end-parameter", "geometry", 249⟩,
-   ⟨"fixed-end-update", "geometry", 249⟩,
-   ⟨"fixed-end-delete", "geometry", 249⟩,
-   ⟨"lost-offset-set", "rejection", 250⟩,
-   ⟨"lost-offset-set", "derived-preserved", 250⟩,
-   ⟨"lost-offset-set", "stitch-reference", 250⟩,
-   ⟨"lost-offset-set", "reloadable", 250⟩,
-   ⟨"lost-offset-set", "history", 250⟩,
-   ⟨"delete-nested-references", "marker-removed", 258⟩,
-   ⟨"delete-nested-references", "history", 258⟩,
-   ⟨"coincident-cycle", "geometry", 251⟩,
-   ⟨"collapsed-offset", "rejection", 252⟩,
-   ⟨"inverted-offset-update", "rejection", 252⟩,
-   ⟨"small-miter", "geometry", 252⟩,
-   ⟨"distinct-sweeps", "error-code", 253⟩,
-   ⟨"concave-fillet", "preflight", 254⟩,
-   ⟨"stitch-within-range", "acceptance", 255⟩,
-   ⟨"stitch-nearest-end", "geometry", 255⟩]
-
-def knownOutcome (entry : Known) : String :=
-  if entry.issue == 248 then "Conflicting"
-  else if entry.issue == 253 then "Duplicate"
-  else if entry.issue == 254 then
-    r#"InvalidValue { field: "fillet source", reason: "closed fillet contours must be convex" }"#
-  else if entry.issue == 255 && entry.check == "acceptance" then
-    r#"InvalidValue { field: "stitch start point placement", reason: "no stitch line is close enough" }"#
-  else "accepted"
-
-def matchingKnownGap (scenario check outcome : String) : Option Known :=
-  known.find? fun entry =>
-    entry.scenario == scenario && entry.check == check && knownOutcome entry == outcome
-
-theorem different_errors_are_not_hidden_by_a_known_gap :
-    (matchingKnownGap "support-distance" "acceptance" "Duplicate").isNone = true := by decide
-
-theorem a_new_check_cannot_inherit_an_existing_exception :
-    (matchingKnownGap "support-distance" "rollback" "Conflicting").isNone = true := by decide
-
 def checks (scenario : Scenario) (o : Observation) : List Check :=
   [("preview", o.preview_agrees), ("history", o.history_agrees),
    ("rollback", accepted o || o.state_unchanged),
@@ -307,7 +265,7 @@ def getObservations (file : String) : IO (List Observation) := do
   | .ok observations => pure observations
   | .error message => throw (IO.userError s!"Invalid Core observations: {message}")
 
-def run (observations : List Observation) (strict : Bool) : IO UInt32 := do
+def run (observations : List Observation) : IO UInt32 := do
   let identifiers := observations.map (·.id)
   let expected := scenarios.map (·.id)
   if identifiers.eraseDups.length != identifiers.length ||
@@ -315,28 +273,21 @@ def run (observations : List Observation) (strict : Bool) : IO UInt32 := do
     IO.eprintln s!"Scenario IDs do not match. Expected {expected}; received {identifiers}."
     return 1
   let mut failures := 0
-  let mut knownCount := 0
   for scenario in scenarios do
     let some o := observations.find? (fun candidate => candidate.id == scenario.id) | return 1
     for (check, passed) in checks scenario o do
       if !passed then
-        match matchingKnownGap scenario.id check (o.error.getD "accepted") with
-        | some entry =>
-          knownCount := knownCount + 1
-          if strict then failures := failures + 1
-          IO.println s!"known #{entry.issue}: {scenario.id}/{check} (Core: {o.error.getD "accepted"})"
-        | none =>
-          failures := failures + 1
-          IO.eprintln s!"unexpected: {scenario.id}/{check} (Core: {o.error.getD "accepted"})"
-  IO.println s!"{scenarios.length} Rust scenarios; {knownCount} known mismatches; {failures} failing checks"
+        failures := failures + 1
+        IO.eprintln s!"{scenario.id}/{check} (Core: {o.error.getD "accepted"})"
+  IO.println s!"{scenarios.length} Rust scenarios; {failures} failing checks"
   return if failures = 0 then 0 else 1
 
 end KawaCAD.CoreConformance
 
 def main (args : List String) : IO UInt32 := do
   match args with
-  | [file] => KawaCAD.CoreConformance.run (← KawaCAD.CoreConformance.getObservations file) false
-  | [file, "strict"] => KawaCAD.CoreConformance.run (← KawaCAD.CoreConformance.getObservations file) true
+  | [file] => KawaCAD.CoreConformance.run (← KawaCAD.CoreConformance.getObservations file)
+  | [file, "strict"] => KawaCAD.CoreConformance.run (← KawaCAD.CoreConformance.getObservations file)
   | _ =>
     IO.eprintln "usage: lean --run CoreConformance.lean observations.json [strict]"
     return 2

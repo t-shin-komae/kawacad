@@ -14,7 +14,7 @@ inductive EditKind where
   deriving DecidableEq
 
 def preserveDerived : EditKind → Bool
-  | .parameter => true
+  | .parameter | .drivingDimension => true
   | _ => false
 
 structure Effects where

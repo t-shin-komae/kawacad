@@ -423,36 +423,43 @@ fn offset(ids: Vec<String>, distance: f64) -> Cmd {
     ))
 }
 
-fn lost_offset(id: &'static str, cmd: Cmd) -> Observation {
+fn circle_offset_with_marker(id: &str) -> ProjectDocument {
     let mut doc = document(id);
     add(
         &mut doc,
         Cmd::AddEntity(circle_entity("base", point(0., 0.), 5.)),
     );
-    add_param(&mut doc, 5.);
-    add(&mut doc, rule("radius", K::Radius, &["base"], param()));
     add(&mut doc, offset(vec!["base".into()], 3.));
     add(
         &mut doc,
         Cmd::AddStitchStartPoint(StitchStartPoint::new("marker", "offset", None, 0.5)),
     );
+    doc
+}
+
+fn lost_offset(id: &'static str, cmd: Cmd) -> Observation {
+    let mut doc = circle_offset_with_marker(id);
+    add_param(&mut doc, 5.);
+    add(&mut doc, rule("radius", K::Radius, &["base"], param()));
     observe(id, doc, cmd, None)
 }
 
-fn coincidence_cycle() -> Observation {
-    let mut doc = document("coincident-cycle");
+fn coincidences(id: &'static str, closed: bool, fixed: bool) -> Observation {
+    let mut doc = document(id);
     for id in ["a", "b", "c", "d"] {
         add(&mut doc, Cmd::AddEntity(point_entity(id, point(0., 0.))));
     }
-    for (id, pair) in [("ab", ["a", "b"]), ("bc", ["b", "c"]), ("cd", ["c", "d"])] {
-        add(&mut doc, rule(id, K::Coincident, &pair, None));
+    if fixed {
+        add(&mut doc, rule("fixed", K::Fixed, &["a"], None));
     }
-    observe(
-        "coincident-cycle",
-        doc,
-        rule("da", K::Coincident, &["d", "a"], None),
-        None,
-    )
+    add(&mut doc, rule("ab", K::Coincident, &["a", "b"], None));
+    add(&mut doc, rule("bc", K::Coincident, &["b", "c"], None));
+    if closed {
+        add(&mut doc, rule("cd", K::Coincident, &["c", "d"], None));
+        observe(id, doc, rule("da", K::Coincident, &["d", "a"], None), None)
+    } else {
+        observe(id, doc, rule("cd", K::Coincident, &["c", "d"], None), None)
+    }
 }
 
 fn closed_path(doc: &mut ProjectDocument, points: &[(f64, f64)]) -> Vec<String> {
@@ -537,24 +544,23 @@ fn sweep(id: &'static str, degrees: f64) -> Observation {
     )
 }
 
-fn stitch(id: &'static str, max_distance_mm: f64) -> Observation {
+fn stitch(id: &'static str, clockwise: bool, click: Point2, max_distance_mm: f64) -> Observation {
     let mut doc = document(id);
+    let sweep = if clockwise {
+        -std::f64::consts::FRAC_PI_2
+    } else {
+        std::f64::consts::FRAC_PI_2
+    };
     add(
         &mut doc,
-        Cmd::AddEntity(arc_entity(
-            "arc",
-            point(0., 0.),
-            10.,
-            0.,
-            std::f64::consts::FRAC_PI_2,
-        )),
+        Cmd::AddEntity(arc_entity("arc", point(0., 0.), 10., 0., sweep)),
     );
     observe(
         id,
         doc,
         Cmd::PlaceStitchStartPoint {
             id: "marker".into(),
-            position: point(0., -10.),
+            position: click,
             candidate_target_ids: vec!["arc".into()],
             max_distance_mm,
         },
@@ -728,7 +734,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "lost-offset-update",
             Cmd::UpdateParameter(parameter("p", "size", 2.)),
         ),
-        coincidence_cycle(),
+        observe(
+            "source-invalidates-offset",
+            circle_offset_with_marker("source-invalidates-offset"),
+            Cmd::UpdateEntity(circle_entity("base", point(0., 0.), 2.)),
+            None,
+        ),
+        coincidences("coincident-chain", false, false),
+        coincidences("coincident-cycle", true, false),
+        coincidences("coincident-fixed-cycle", true, true),
         square_offset("collapsed-offset", 10., 5., false),
         square_offset("inverted-offset-update", 10., 6., true),
         square_offset("small-miter", 0.0005, 0.0001, false),
@@ -743,9 +757,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         closed_fillet("fillet-overlapping-trims", &square, 5., false),
         sweep("distinct-sweeps", -90.),
         sweep("duplicate-sweep", 270.),
-        stitch("stitch-within-range", 15.),
-        stitch("stitch-nearest-end", 21.),
-        stitch("stitch-outside-range", 14.),
+        stitch("stitch-within-range", false, point(0., -10.), 15.),
+        stitch("stitch-nearest-end", false, point(0., -10.), 21.),
+        stitch("stitch-outside-range", false, point(0., -10.), 14.),
+        stitch("stitch-positive-finish", false, point(-10., 0.), 15.),
+        stitch("stitch-negative-start", true, point(0., 10.), 15.),
+        stitch("stitch-negative-finish", true, point(-10., 0.), 15.),
         observe_edit(
             "duplicate-references",
             reference_fixture("duplicate-references", true),

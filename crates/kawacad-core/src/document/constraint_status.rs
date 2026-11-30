@@ -99,18 +99,20 @@ impl CoincidentTargetGroups {
         self.parent.push(self.parent.len());
     }
 
-    fn union(&mut self, first: &ConstraintTarget, second: &ConstraintTarget) {
+    fn union(&mut self, first: &ConstraintTarget, second: &ConstraintTarget) -> bool {
         let Some(first_index) = self.index_of(first) else {
-            return;
+            return false;
         };
         let Some(second_index) = self.index_of(second) else {
-            return;
+            return false;
         };
         let first_root = self.find(first_index);
         let second_root = self.find(second_index);
-        if first_root != second_root {
-            self.parent[second_root] = first_root;
+        if first_root == second_root {
+            return false;
         }
+        self.parent[second_root] = first_root;
+        true
     }
 
     fn into_groups(self, entities: &[Entity]) -> Vec<CoincidentPointGroup> {
@@ -211,11 +213,22 @@ fn component_remaining_dof_by_entity(
     }
 
     let mut reduction_by_root = std::collections::BTreeMap::<String, usize>::new();
+    let mut independent_coincidences = CoincidentTargetGroups::new();
     for constraint in &document.constraints {
         if constraint.targets.is_empty() || !constraint_is_satisfied(document, constraint) {
             continue;
         }
         let root = groups.group_key(constraint_target_entity_id(&constraint.targets[0]));
+        if constraint.kind == ConstraintKind::Coincident {
+            let [first, second] = constraint.targets.as_slice() else {
+                continue;
+            };
+            independent_coincidences.insert(first.clone());
+            independent_coincidences.insert(second.clone());
+            if !independent_coincidences.union(first, second) {
+                continue;
+            }
+        }
         *reduction_by_root.entry(root).or_default() +=
             constraint_dof_reduction(document, constraint);
     }
@@ -745,12 +758,9 @@ pub(in crate::document) fn constraint_is_satisfied(
                 shared_endpoint_angle_lines_from_constraint(document, constraint)
             {
                 let angle = signed_angle(angle_lines.first_direction, angle_lines.second_direction);
-                approx_eq(normalize_angle(angle), normalize_angle(expected))
+                approx_eq(normalize_angle(angle - expected), 0.0)
             } else if let Some(arc) = arc_from_single_target(document, constraint) {
-                approx_eq(
-                    normalize_angle(arc.sweep_angle_rad),
-                    normalize_angle(expected),
-                )
+                approx_eq(arc.sweep_angle_rad, expected)
             } else {
                 false
             }

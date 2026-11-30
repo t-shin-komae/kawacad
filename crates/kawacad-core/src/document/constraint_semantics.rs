@@ -294,10 +294,11 @@ fn constraint_values_are_equivalent(
                 .ok()
                 .zip(resolve_degrees_value(second.value.as_ref(), "angle constraint value").ok())
                 .map(|(lhs, rhs)| {
-                    approx_eq(
-                        normalize_angle(lhs.to_radians()),
-                        normalize_angle(rhs.to_radians()),
-                    )
+                    if arc_from_single_target(document, first).is_some() {
+                        approx_eq(lhs.to_radians(), rhs.to_radians())
+                    } else {
+                        approx_eq(normalize_angle((lhs - rhs).to_radians()), 0.0)
+                    }
                 })
                 .unwrap_or(false)
         }

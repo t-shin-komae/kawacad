@@ -5996,7 +5996,7 @@ fn filleted_line_rectangle_can_be_resized_by_driving_dimensions() {
 }
 
 #[test]
-fn dimension_parameter_resize_prunes_invalid_fillet_without_rejecting_resize() {
+fn dimension_parameter_resize_rejects_a_change_that_would_remove_a_fillet() {
     let mut document = constrained_line_rectangle_document();
     document
         .apply_command(DocumentCommand::AddParameter(parameter(
@@ -6030,17 +6030,22 @@ fn dimension_parameter_resize_prunes_invalid_fillet_without_rejecting_resize() {
         )))
         .expect("rectangle fillet");
 
-    document
-        .apply_command(DocumentCommand::SetParameterValue {
+    let before = document.clone();
+    for change in [
+        DocumentCommand::SetParameterValue {
             parameter_id: "parameter:width".to_owned(),
             value_mm: 3.0,
-        })
-        .expect("width dimension should resize even when the fillet becomes invalid");
-
-    let bottom = line_geometry(document.entity("entity:bottom").expect("bottom exists"));
-    assert_approx_eq(bottom.length_mm(), 3.0);
-    assert!(document.derived_elements().is_empty());
-    assert_eq!(document.document_warnings().len(), 1);
+        },
+        DocumentCommand::UpdateParameter(parameter("parameter:width", "width", 3.0)),
+        DocumentCommand::SetConstraintValue {
+            constraint_id: "constraint:width".to_owned(),
+            value: ConstraintValue::FixedMm(3.0),
+        },
+    ] {
+        assert!(document.preview_command(change.clone()).is_err());
+        assert!(document.apply_command(change).is_err());
+        assert_eq!(document, before);
+    }
 }
 
 #[test]
