@@ -6,6 +6,8 @@
 node scripts/kawacad.mjs test --scope swift
 ```
 
+Swift のテストでは、Swift 6 ツールチェーンに同梱された Swift Testing を使用します。
+
 ## 実Coreを使う結合テスト
 
 `EditorLiveTests` では、キャンバスでの線分作図から寸法編集・Undo/Redoまでと、既存の `.kawa` を開いて別名保存しA4のPDFに出力する経路を確認します。macOSのCIとpre-pushでは、単体テストとあわせて実行します。
