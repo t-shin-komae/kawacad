@@ -1,0 +1,391 @@
+import Std
+
+namespace KawaCAD.Constraints
+
+abbrev Id := String
+
+structure Point (S : Type) where
+  x : S
+  y : S
+  deriving DecidableEq
+
+abbrev Segment (S : Type) := Point S × Point S
+
+structure Circle (S : Type) where
+  center : Point S
+  radius : S
+
+inductive End where
+  | start | finish
+  deriving DecidableEq
+
+def End.select (side : End) (a b : α) : α :=
+  match side with
+  | .start => a
+  | .finish => b
+
+inductive Control where
+  | endpoint (side : End)
+  | center
+  | handle (side : End)
+  deriving DecidableEq
+
+inductive PointTarget where
+  | entity (id : Id)
+  | control (id : Id) (control : Control)
+  deriving DecidableEq
+
+def PointTarget.owner : PointTarget → Id
+  | .entity id | .control id _ => id
+
+structure EndpointTarget where
+  id : Id
+  side : End
+  deriving DecidableEq
+
+inductive LineTarget where
+  | entity (id : Id)
+  | offsetEdge (offset source : Id)
+  deriving DecidableEq
+
+inductive OrientationTarget where
+  | line (id : Id)
+  | points (first second : PointTarget)
+  deriving DecidableEq
+
+inductive AngleTarget where
+  | lines (first second : Id)
+  | arc (id : Id)
+  deriving DecidableEq
+
+inductive Length (S : Type) where
+  | fixedMm (mm : S)
+  | parameter (id : Id)
+  deriving DecidableEq
+
+def Length.resolve (parameters : Id → Option S) : Length S → Option S
+  | .fixedMm mm => some mm
+  | .parameter id => parameters id
+
+def Length.freeze (id : Id) (replacement : S) : Length S → Length S
+  | .parameter used => if id = used then .fixedMm replacement else .parameter used
+  | .fixedMm mm => .fixedMm mm
+
+def withoutParameter (parameters : Id → Option S) (id : Id) : Id → Option S :=
+  fun key => if id = key then none else parameters key
+
+theorem freeze_preserves_resolved_length (parameters : Id → Option S) (id : Id)
+    (current : S) (found : parameters id = some current) (value : Length S) :
+    (value.freeze id current).resolve (withoutParameter parameters id) =
+      value.resolve parameters := by
+  cases value with
+  | fixedMm _ => rfl
+  | parameter key =>
+    by_cases matching : id = key
+    · subst key
+      simp [Length.freeze, Length.resolve, found]
+    · simp [Length.freeze, Length.resolve, withoutParameter, matching]
+
+-- Typed inputs encode arity and value kind. Angle is fixed in degrees.
+inductive Constraint (S : Type) where
+  | coincident (first second : PointTarget)
+  | horizontal (target : OrientationTarget)
+  | vertical (target : OrientationTarget)
+  | parallel (first second : Id)
+  | perpendicular (first second : Id)
+  | tangent (line arc : EndpointTarget)
+  | smoothJoin (reference bezier : EndpointTarget)
+  | symmetric (first second : PointTarget) (axis : Id)
+  | regularPolygon (sides : List Id)
+  | distance (first second : PointTarget) (value : Length S)
+  | horizontalDistance (first second : PointTarget) (value : Length S)
+  | verticalDistance (first second : PointTarget) (value : Length S)
+  | pointLineDistance (point : PointTarget) (line : Id) (value : Length S)
+  | lineLineDistance (first second : Id) (value : Length S)
+  | pointOnLine (point : PointTarget) (line : LineTarget)
+  | midpoint (point : PointTarget) (line : Id)
+  | pointOnCircle (point : PointTarget) (circle : Id)
+  | segmentLength (line : Id) (value : Length S)
+  | angle (target : AngleTarget) (degrees : S)
+  | fixed (point : PointTarget)
+  | diameter (circle : Id) (value : Length S)
+  | radius (circleOrArc : Id) (value : Length S)
+  | equalSegmentLength (first second : Id)
+
+def Constraint.mapLength (f : Length S → Length S) : Constraint S → Constraint S
+  | .distance a b v => .distance a b (f v)
+  | .horizontalDistance a b v => .horizontalDistance a b (f v)
+  | .verticalDistance a b v => .verticalDistance a b (f v)
+  | .pointLineDistance p line v => .pointLineDistance p line (f v)
+  | .lineLineDistance a b v => .lineLineDistance a b (f v)
+  | .segmentLength line v => .segmentLength line (f v)
+  | .diameter circle v => .diameter circle (f v)
+  | .radius shape v => .radius shape (f v)
+  | rule => rule
+
+inductive NewValue (S : Type) where
+  | length (value : Length S)
+  | degrees (value : S)
+
+def Constraint.withValue (rule : Constraint S) (value : NewValue S) : Option (Constraint S) :=
+  match rule, value with
+  | .angle targets _, .degrees degrees => some (.angle targets degrees)
+  | .distance a b _, .length mm => some (.distance a b mm)
+  | .horizontalDistance a b _, .length mm => some (.horizontalDistance a b mm)
+  | .verticalDistance a b _, .length mm => some (.verticalDistance a b mm)
+  | .pointLineDistance p line _, .length mm => some (.pointLineDistance p line mm)
+  | .lineLineDistance a b _, .length mm => some (.lineLineDistance a b mm)
+  | .segmentLength line _, .length mm => some (.segmentLength line mm)
+  | .diameter circle _, .length mm => some (.diameter circle mm)
+  | .radius shape _, .length mm => some (.radius shape mm)
+  | _, _ => none
+
+theorem angle_rejects_length_parameter (target : AngleTarget) (degrees : S) (parameter : Id) :
+    (Constraint.angle target degrees).withValue (.length (.parameter parameter)) = none := rfl
+
+inductive Entity (S : Type) where
+  | point (position : Point S)
+  | line (segment : Segment S)
+  | centerLine (segment : Segment S)
+  | circle (circle : Circle S)
+  | arc (circle : Circle S) (startDegrees sweepDegrees : S)
+  | bezier (start startHandle endHandle finish : Point S)
+
+/-- Interpret with exact scalar arithmetic and sine/cosine in degrees. -/
+structure Context (S : Type) where
+  entity : Id → Option (Entity S)
+  offsetLine : Id → Id → Option (Segment S)
+  offsetCircle : Id → Option (Circle S)
+  parameter : Id → Option S
+  fixedBefore : PointTarget → Option (Point S)
+  sinDegrees : S → S
+  cosDegrees : S → S
+
+section Geometry
+variable {S : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
+  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
+
+def add (a b : Point S) : Point S := ⟨a.x + b.x, a.y + b.y⟩
+def sub (a b : Point S) : Point S := ⟨a.x - b.x, a.y - b.y⟩
+def scale (k : S) (a : Point S) : Point S := ⟨k * a.x, k * a.y⟩
+def dot (a b : Point S) : S := a.x * b.x + a.y * b.y
+def cross (a b : Point S) : S := a.x * b.y - a.y * b.x
+def normSq (a : Point S) : S := dot a a
+def direction (s : Segment S) : Point S := sub s.2 s.1
+def normal (a : Point S) : Point S := ⟨-a.y, a.x⟩
+
+def radial (c : Context S) (degrees : S) : Point S :=
+  ⟨c.cosDegrees degrees, c.sinDegrees degrees⟩
+
+def rotate (c : Context S) (degrees : S) (p : Point S) : Point S :=
+  let unit := radial c degrees
+  ⟨unit.x * p.x - unit.y * p.y, unit.y * p.x + unit.x * p.y⟩
+
+def arcPoint (c : Context S) (circle : Circle S) (start sweep : S) (side : End) : Point S :=
+  add circle.center (scale circle.radius (radial c (side.select start (start + sweep))))
+
+def pointAt (c : Context S) : PointTarget → Option (Point S)
+  | .entity id => do
+      match ← c.entity id with
+      | .point p => some p
+      | _ => none
+  | .control id control => do
+      match ← c.entity id, control with
+      | .line (a, b), .endpoint side | .centerLine (a, b), .endpoint side => some (side.select a b)
+      | .circle circle, .center | .arc circle _ _, .center => some circle.center
+      | .arc circle start sweep, .endpoint side => some (arcPoint c circle start sweep side)
+      | .bezier a _ _ b, .endpoint side => some (side.select a b)
+      | .bezier _ a b _, .handle side => some (side.select a b)
+      | _, _ => none
+
+def lineAt (c : Context S) (id : Id) : Option (Segment S) := do
+  match ← c.entity id with
+  | .line s | .centerLine s => some s
+  | _ => none
+
+def circleAt (c : Context S) (id : Id) : Option (Circle S) := do
+  match ← c.entity id with
+  | .circle circle => some circle
+  | _ => none
+
+def radiusAt (c : Context S) (id : Id) : Option S := do
+  match ← c.entity id with
+  | .circle circle | .arc circle _ _ => some circle.radius
+  | _ => none
+
+def orientationAt (c : Context S) : OrientationTarget → Option (Segment S)
+  | .line id => lineAt c id
+  | .points first second => do
+      return (← pointAt c first, ← pointAt c second)
+
+inductive EndpointKind where
+  | line | arc | bezier
+  deriving DecidableEq
+
+def endpointAt (c : Context S) (target : EndpointTarget) :
+    Option (EndpointKind × Point S × Point S) := do
+  let side := target.side
+  let pos ← pointAt c (.control target.id (.endpoint side))
+  match ← c.entity target.id with
+  | .line (a,b) | .centerLine (a,b) => return (.line, pos, sub (side.select b a) pos)
+  | .arc circle _ sweep =>
+      -- Only direction matters here. The signed sweep supplies the sign.
+      return (.arc, pos, scale (side.select sweep (-sweep)) (normal (sub pos circle.center)))
+  | .bezier _ a b _ => return (.bezier, pos, sub (side.select a b) pos)
+  | _ => none
+
+def positiveLength (c : Context S) (value : Length S) (check : S → Prop) : Prop :=
+  ∃ mm, value.resolve c.parameter = some mm ∧ 0 < mm ∧ check mm
+
+def has (value : Option α) (check : α → Prop) : Prop :=
+  ∃ resolved, value = some resolved ∧ check resolved
+
+def connectedAngle (c : Context S) (a b : Segment S) (degrees : S) : Prop :=
+  ∃ shared otherA otherB,
+    (a = (shared, otherA) ∨ a = (otherA, shared)) ∧
+    (b = (shared, otherB) ∨ b = (otherB, shared)) ∧
+    let u := rotate c degrees (sub otherA shared)
+    let v := sub otherB shared
+    cross u v = 0 ∧ 0 < dot u v
+
+def closedRegular (c : Context S) (ids : List Id) : Prop :=
+  (ids.length = 5 ∨ ids.length = 6 ∨ ids.length = 8) ∧ ids.Nodup ∧
+  ∃ (center initial : Point S) (step : S),
+    0 < normSq initial ∧
+    (step = 360 / (ids.length : S) ∨ step = -(360 / (ids.length : S))) ∧
+    ∀ i : Fin ids.length, has (c.entity ids[i.val]) fun entity =>
+      let vertex := fun (index : Nat) => add center (rotate c ((index : S) * step) initial)
+      match entity with
+      | .line line => line = (vertex i.val, vertex (i.val + 1))
+      | _ => False
+
+def supportedLine (c : Context S) : LineTarget → Option (Segment S)
+  | .entity id => lineAt c id
+  | .offsetEdge offset source => c.offsetLine offset source
+
+def signedAreaToLine (point : Point S) (line : Segment S) : S :=
+  cross (direction line) (sub point line.1)
+
+def perpendicularDistance (p : Point S) (line : Segment S) (mm : S) : Prop :=
+  let area := signedAreaToLine p line
+  area * area = mm * mm * normSq (direction line)
+
+def smoothConnection (p q u v : Point S) : Prop :=
+  p = q ∧ cross u v = 0 ∧ dot u v < 0
+
+/-- Satisfaction after solving. A missing or incompatible target cannot satisfy a constraint.
+    The caller supplies valid primitive geometry and the fixed-point positions before the edit. -/
+def holds (c : Context S) : Constraint S → Prop
+  | .coincident a b =>
+      has (pointAt c a) fun p => pointAt c b = some p
+  | .horizontal t => has (orientationAt c t) fun (a, b) => a.y = b.y
+  | .vertical t => has (orientationAt c t) fun (a, b) => a.x = b.x
+  | .parallel a b =>
+      has (lineAt c a) fun u => has (lineAt c b) fun v => cross (direction u) (direction v) = 0
+  | .perpendicular a b =>
+      has (lineAt c a) fun u => has (lineAt c b) fun v => dot (direction u) (direction v) = 0
+  | .tangent line arc =>
+      has (endpointAt c line) fun (lineKind, p, u) =>
+        has (endpointAt c arc) fun (arcKind, q, v) =>
+          lineKind = .line ∧ arcKind = .arc ∧ smoothConnection p q u v
+  | .smoothJoin reference follower =>
+      reference.id ≠ follower.id ∧
+      has (endpointAt c reference) fun (_, p, u) =>
+        has (endpointAt c follower) fun (kind, q, v) =>
+          kind = .bezier ∧ smoothConnection p q u v
+  | .symmetric a b axis =>
+      has (pointAt c a) fun p => has (pointAt c b) fun q =>
+        has (lineAt c axis) fun line =>
+          cross (direction line) (sub (add p q) (scale 2 line.1)) = 0 ∧
+            dot (direction line) (sub q p) = 0
+  | .regularPolygon ids => closedRegular c ids
+  | .distance a b value =>
+      has (pointAt c a) fun p => has (pointAt c b) fun q =>
+        positiveLength c value fun mm => normSq (sub p q) = mm * mm
+  | .horizontalDistance a b value =>
+      has (pointAt c a) fun p => has (pointAt c b) fun q =>
+        positiveLength c value fun mm => p.x - q.x = mm ∨ p.x - q.x = -mm
+  | .verticalDistance a b value =>
+      has (pointAt c a) fun p => has (pointAt c b) fun q =>
+        positiveLength c value fun mm => p.y - q.y = mm ∨ p.y - q.y = -mm
+  | .pointLineDistance p line value =>
+      has (pointAt c p) fun point => has (lineAt c line) fun edge =>
+        positiveLength c value (perpendicularDistance point edge)
+  | .lineLineDistance a b value =>
+      has (lineAt c a) fun u => has (lineAt c b) fun v =>
+        cross (direction u) (direction v) = 0 ∧
+          positiveLength c value (perpendicularDistance v.1 u)
+  | .pointOnLine p line =>
+      has (pointAt c p) fun point => has (supportedLine c line) fun edge =>
+        signedAreaToLine point edge = 0
+  | .midpoint p id =>
+      p.owner ≠ id ∧
+      has (pointAt c p) fun point => has (c.entity id) fun entity =>
+        match entity with
+        | .line (a, b) => scale 2 point = add a b
+        | _ => False
+  | .pointOnCircle p id =>
+      has (pointAt c p) fun point =>
+        has (circleAt c id <|> c.offsetCircle id) fun circle =>
+          normSq (sub point circle.center) = circle.radius * circle.radius
+  | .segmentLength line value =>
+      has (lineAt c line) fun edge =>
+        positiveLength c value fun mm => normSq (direction edge) = mm * mm
+  | .angle (.lines a b) degrees =>
+      has (lineAt c a) fun u => has (lineAt c b) fun v => connectedAngle c u v degrees
+  | .angle (.arc id) degrees =>
+      has (c.entity id) fun entity =>
+        match entity with
+        | .arc _ _ sweep => sweep = degrees
+        | _ => False
+  | .fixed target => has (c.fixedBefore target) fun expected => pointAt c target = some expected
+  | .diameter id value =>
+      has (circleAt c id) fun circle => positiveLength c value fun mm => 2 * circle.radius = mm
+  | .radius id value =>
+      has (radiusAt c id) fun radius => positiveLength c value fun mm => radius = mm
+  | .equalSegmentLength a b =>
+      has (lineAt c a) fun u => has (lineAt c b) fun v =>
+        normSq (direction u) = normSq (direction v)
+
+-- Admission may precede propagation. Coincidence links can certify a
+-- shared logical endpoint even before both coordinates have been assigned.
+def tangentAdmissible (c : Context S) (linked : PointTarget → PointTarget → Prop)
+    (line arc : EndpointTarget) : Prop :=
+  has (endpointAt c line) fun (lineKind, p, _) =>
+    has (endpointAt c arc) fun (arcKind, q, _) =>
+      lineKind = .line ∧ arcKind = .arc ∧
+      (p = q ∨ linked (.control line.id (.endpoint line.side))
+                      (.control arc.id (.endpoint arc.side)))
+
+def allSatisfied (c : Context S) (constraints : List (Constraint S)) : Prop :=
+  ∀ rule ∈ constraints, holds c rule
+
+theorem freeze_preserves_constraint_satisfaction (c : Context S) (id : Id) (current : S)
+    (found : c.parameter id = some current) (rule : Constraint S) :
+    holds { c with parameter := withoutParameter c.parameter id }
+      (rule.mapLength (Length.freeze id current)) ↔ holds c rule := by
+  have resolve := freeze_preserves_resolved_length c.parameter id current found
+  cases rule <;> try rfl
+  case angle target _ => cases target <;> rfl
+  all_goals simp [Constraint.mapLength, holds, positiveLength, resolve, lineAt, pointAt,
+    radiusAt, circleAt, arcPoint, radial]
+
+theorem satisfaction_independent_of_constraint_order (c : Context S)
+    {before after : List (Constraint S)} (reordered : before.Perm after) :
+    allSatisfied c before ↔ allSatisfied c after := by
+  simp only [allSatisfied]
+  constructor <;> intro h rule member
+  · exact h rule (reordered.mem_iff.mpr member)
+  · exact h rule (reordered.mem_iff.mp member)
+
+theorem missing_fixed_anchor_is_unsatisfied (c : Context S) (target : PointTarget)
+    (missing : c.fixedBefore target = none) : ¬ holds c (.fixed target) := by
+  simp [holds, has, missing]
+
+theorem unresolved_offset_edge_is_unsatisfied (c : Context S) (target : PointTarget)
+    (offset source : Id) (missing : c.offsetLine offset source = none) :
+    ¬ holds c (.pointOnLine target (.offsetEdge offset source)) := by
+  simp [holds, has, supportedLine, missing]
+
+end Geometry
+end KawaCAD.Constraints
