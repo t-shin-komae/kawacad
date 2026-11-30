@@ -509,6 +509,7 @@ fn canonical_fillet_source_ids(
         },
         other => other,
     })?;
+    let ordered = validated_fillet_sources(&ordered, closed)?;
     let ids = ordered
         .into_iter()
         .map(|entity| entity.id)

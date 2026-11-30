@@ -166,6 +166,38 @@ impl ConstraintSolver {
         base_entities: &[Entity],
         constraints: &[Constraint],
     ) -> CommandResult<Vec<Entity>> {
+        let projected = Self::propagate(document, parameters, base_entities, constraints);
+        if let Ok(entities) = &projected {
+            let check = SatisfactionCheck::evaluate(document, parameters, entities, constraints);
+            if check.results.iter().all(|result| result.satisfied)
+                && Self::ensure_fixed_targets_preserved(document, entities, constraints).is_ok()
+            {
+                return projected;
+            }
+        }
+        match super::solver_search::search(
+            document,
+            parameters,
+            base_entities,
+            constraints,
+            projected.as_deref().ok(),
+        ) {
+            super::solver_search::Search::Solved(entities) => Ok(entities),
+            super::solver_search::Search::Unresolved => Err(CommandError::InvalidValue {
+                field: "constraint",
+                reason: "constraint solving did not converge",
+            }),
+            super::solver_search::Search::Unsupported
+            | super::solver_search::Search::Contradiction => projected,
+        }
+    }
+
+    fn propagate(
+        document: &ProjectDocument,
+        parameters: &[Parameter],
+        base_entities: &[Entity],
+        constraints: &[Constraint],
+    ) -> CommandResult<Vec<Entity>> {
         let mut state = SolverState::new(base_entities, constraints);
         let propagation_graph = PropagationGraph::new(constraints);
         let has_midpoint_constraints = constraints
@@ -324,15 +356,15 @@ impl ConstraintSolver {
                 return Err(error);
             }
         };
-        document.entities = solved_entities;
         if let Err(error) = Self::ensure_constraints_not_conflicting(
             document,
-            document.entities.clone(),
+            solved_entities.clone(),
             document.constraints.clone(),
         ) {
             document.restore_document_state(rollback);
             return Err(error);
         }
+        document.entities = solved_entities;
         Ok(())
     }
 

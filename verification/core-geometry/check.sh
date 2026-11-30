@@ -12,7 +12,7 @@ trap 'rm -rf "$build"' EXIT
 export LEAN_PATH="$build${LEAN_PATH:+:$LEAN_PATH}"
 
 for module in Geometry Constraints Recalculation NumericalSolver DegreesOfFreedom DerivedGeometry \
-  ShapeSelection FeasibleUpdates FurtherFindings EditContract ReferenceEdits LineEdits DrivingEdits; do
+  ShapeSelection FeasibleUpdates FurtherFindings EditContract ReferenceEdits LineEdits DrivingEdits GeometryPolicy; do
   lean -o "$build/$module.olean" "verification/core-geometry/$module.lean"
 done
 

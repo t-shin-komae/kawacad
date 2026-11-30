@@ -1261,14 +1261,27 @@ fn project_to_entity(point: Point2, entity: &Entity) -> Option<(f64, f64)> {
             } else {
                 (arc.start_angle_rad - angle).rem_euclid(std::f64::consts::TAU)
             };
-            let ratio =
-                (sweep.min(arc.sweep_angle_rad.abs()) / arc.sweep_angle_rad.abs()).clamp(0.0, 1.0);
-            let target_angle = arc.start_angle_rad + arc.sweep_angle_rad * ratio;
-            let projected = Point2::new(
-                arc.center.x_mm + arc.radius_mm * target_angle.cos(),
-                arc.center.y_mm + arc.radius_mm * target_angle.sin(),
-            );
-            Some((ratio, distance(point, projected)))
+            let angle_distance = |ratio: f64| {
+                let target = arc.start_angle_rad + arc.sweep_angle_rad * ratio;
+                let projected = Point2::new(
+                    arc.center.x_mm + arc.radius_mm * target.cos(),
+                    arc.center.y_mm + arc.radius_mm * target.sin(),
+                );
+                distance(point, projected)
+            };
+            let span = arc.sweep_angle_rad.abs();
+            if sweep <= span {
+                let ratio = sweep / span;
+                Some((ratio, angle_distance(ratio)))
+            } else {
+                let start = angle_distance(0.0);
+                let end = angle_distance(1.0);
+                Some(if end < start {
+                    (1.0, end)
+                } else {
+                    (0.0, start)
+                })
+            }
         }
         _ => None,
     }

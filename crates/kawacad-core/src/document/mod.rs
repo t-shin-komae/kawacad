@@ -22,6 +22,7 @@ mod preflight;
 mod regular_polygon;
 mod semantic_operations;
 mod solver;
+mod solver_search;
 mod store;
 mod target_resolution;
 mod validation;
@@ -430,26 +431,6 @@ impl ProjectDocument {
 
     fn finalize_candidate(&mut self, previous: &Self) -> CommandResult {
         self.prune_unresolvable_derived_elements();
-        let removed_derived_ids = previous
-            .derived_elements
-            .iter()
-            .filter(|item| self.derived_element(&item.id).is_none())
-            .map(|item| item.id.as_str())
-            .collect::<BTreeSet<_>>();
-        self.constraints.retain(|constraint| {
-            if is_offset_line_constraint(constraint) {
-                return !constraint.targets.iter().any(|target| matches!(target,
-                    ConstraintTarget::OffsetLine { offset_id, .. } if removed_derived_ids.contains(offset_id.as_str())
-                ));
-            }
-            if constraint.kind != ConstraintKind::PointOnCircle {
-                return true;
-            }
-            let Some(ConstraintTarget::Entity(circle_id)) = constraint.targets.get(1) else {
-                return true;
-            };
-            !removed_derived_ids.contains(circle_id.as_str())
-        });
         let has_derived_geometry_constraint = self.constraints.iter().any(|constraint| {
             constraint.kind == ConstraintKind::PointOnCircle
                 || is_offset_line_constraint(constraint)

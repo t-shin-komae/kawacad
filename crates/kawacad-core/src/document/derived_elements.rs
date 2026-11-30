@@ -123,8 +123,7 @@ impl ProjectDocument {
                 removed_ids.insert(id.clone());
                 self.collect_dependent_derived_element_ids(id, &mut removed_ids);
             }
-            self.derived_elements
-                .retain(|derived_element| !removed_ids.contains(&derived_element.id));
+            self.remove_derived_elements_and_references(&removed_ids);
         }
         self.push_removed_derived_warnings(removed_ids);
     }
@@ -561,10 +560,7 @@ impl ProjectDocument {
         }
         let mut removed_ids = BTreeSet::from([derived_element_id.to_owned()]);
         self.collect_dependent_derived_element_ids(derived_element_id, &mut removed_ids);
-        self.derived_elements
-            .retain(|derived_element| !removed_ids.contains(&derived_element.id));
-        self.stitch_start_points
-            .retain(|stitch_start_point| !removed_ids.contains(&stitch_start_point.target_id));
+        self.remove_derived_elements_and_references(&removed_ids);
         self.push_removed_derived_warnings(
             removed_ids
                 .into_iter()
@@ -572,6 +568,33 @@ impl ProjectDocument {
                 .collect(),
         );
         Ok(())
+    }
+
+    pub(super) fn remove_derived_elements_and_references(&mut self, removed: &BTreeSet<String>) {
+        if removed.is_empty() {
+            return;
+        }
+        let store = &mut self.store;
+        let base_ids = store
+            .entities
+            .iter()
+            .map(|entity| entity.id.as_str())
+            .collect::<BTreeSet<_>>();
+        store
+            .derived_elements
+            .retain(|element| !removed.contains(&element.id));
+        store.stitch_start_points.retain(|marker| {
+            !removed.contains(&marker.target_id) || base_ids.contains(marker.target_id.as_str())
+        });
+        store.constraints.retain(|constraint| {
+            !constraint.targets.iter().any(|target| match target {
+                ConstraintTarget::Entity(id) => {
+                    removed.contains(id) && !base_ids.contains(id.as_str())
+                }
+                ConstraintTarget::OffsetLine { offset_id, .. } => removed.contains(offset_id),
+                ConstraintTarget::ControlPoint { .. } => false,
+            })
+        });
     }
 
     fn ensure_derived_element_is_acyclic(&self, derived_element_id: &str) -> CommandResult {
@@ -823,20 +846,6 @@ pub(in crate::document) fn derived_element_source_ids(
     }
 }
 
-pub(in crate::document) fn derived_elements_reference_parameter(
-    derived_elements: &[DerivedElement],
-    parameter_id: &str,
-) -> bool {
-    derived_elements.iter().any(|derived_element| match &derived_element.kind {
-        DerivedElementKind::OffsetCurve(offset_curve) => {
-            matches!(&offset_curve.distance, ConstraintValue::Parameter(id) if id == parameter_id)
-        }
-        DerivedElementKind::Fillet(fillet) => {
-            matches!(&fillet.radius, ConstraintValue::Parameter(id) if id == parameter_id)
-        }
-    })
-}
-
 fn derived_element_is_visible(
     document: &ProjectDocument,
     derived_element: &DerivedElement,
@@ -958,25 +967,12 @@ fn fillet_entities_for_sources(
     radius_mm: f64,
     allows_closed_path: bool,
 ) -> CommandResult<Vec<Entity>> {
-    if sources.len() < 2 {
-        return Err(CommandError::InvalidValue {
-            field: "fillet source",
-            reason: "fillet requires at least two source entities",
-        });
-    }
-
-    let ordered_sources = ordered_fillet_source_entities(sources, allows_closed_path)?;
+    let ordered_sources = validated_fillet_sources(sources, allows_closed_path)?;
     let closed_path = allows_closed_path && source_path_is_closed(&ordered_sources);
     if ordered_sources
         .iter()
         .any(|source| matches!(source.kind, EntityKind::Arc(_)))
     {
-        if ordered_sources.len() != 2 || closed_path {
-            return Err(CommandError::InvalidValue {
-                field: "fillet source",
-                reason: "line-arc fillets require exactly two non-closed source entities",
-            });
-        }
         return match (&ordered_sources[0].kind, &ordered_sources[1].kind) {
             (EntityKind::LineSegment(_) | EntityKind::CenterLine(_), EntityKind::Arc(_)) => {
                 fillet_line_arc_entities(
@@ -1010,23 +1006,10 @@ fn fillet_entities_for_sources(
             }),
         };
     }
-    ordered_sources
-        .iter()
-        .try_for_each(|source| fillet_source_line(source).map(|_| ()))?;
-    if closed_path && ordered_sources.len() < 3 {
-        return Err(CommandError::InvalidValue {
-            field: "fillet source",
-            reason: "closed fillet paths require at least three source entities",
-        });
-    }
-
     let ordered_lines = ordered_sources
         .iter()
         .map(fillet_source_line)
         .collect::<CommandResult<Vec<_>>>()?;
-    if closed_path {
-        ensure_closed_fillet_path_is_convex(&ordered_lines)?;
-    }
     let corner_count = if closed_path {
         ordered_lines.len()
     } else {
@@ -1113,27 +1096,81 @@ pub(super) fn ordered_fillet_source_entities(
     Ok(ordered_sources)
 }
 
+pub(super) fn validated_fillet_sources(
+    sources: &[Entity],
+    allows_closed_path: bool,
+) -> CommandResult<Vec<Entity>> {
+    if sources.len() < 2 {
+        return Err(CommandError::InvalidValue {
+            field: "fillet source",
+            reason: "fillet requires at least two source entities",
+        });
+    }
+
+    let ordered = ordered_fillet_source_entities(sources, allows_closed_path)?;
+    let closed = allows_closed_path && source_path_is_closed(&ordered);
+    let line_count = ordered
+        .iter()
+        .filter(|source| matches_line_entity(&source.kind))
+        .count();
+    if line_count != ordered.len() {
+        if !closed
+            && line_count == 1
+            && ordered.len() == 2
+            && ordered
+                .iter()
+                .any(|source| matches!(source.kind, EntityKind::Arc(_)))
+        {
+            return Ok(ordered);
+        }
+        return Err(CommandError::InvalidValue {
+            field: "fillet source",
+            reason: "line-arc fillets require exactly one line and one arc in an open path",
+        });
+    }
+    if closed {
+        if ordered.len() < 3 {
+            return Err(CommandError::InvalidValue {
+                field: "fillet source",
+                reason: "closed fillet paths require at least three source entities",
+            });
+        }
+        let lines = ordered
+            .iter()
+            .map(fillet_source_line)
+            .collect::<CommandResult<Vec<_>>>()?;
+        ensure_closed_fillet_path_is_convex(&lines)?;
+    }
+    Ok(ordered)
+}
+
 fn trimmed_line_preserves_direction(line: LineSegment, start: Point2, end: Point2) -> bool {
     let original_dx = line.end.x_mm - line.start.x_mm;
     let original_dy = line.end.y_mm - line.start.y_mm;
     let trimmed_dx = end.x_mm - start.x_mm;
     let trimmed_dy = end.y_mm - start.y_mm;
-    original_dx * trimmed_dx + original_dy * trimmed_dy > GEOMETRY_EPSILON_MM
+    original_dx * trimmed_dx + original_dy * trimmed_dy
+        > GEOMETRY_EPSILON_MM * original_dx.hypot(original_dy)
 }
 
 fn ensure_closed_fillet_path_is_convex(lines: &[LineSegment]) -> CommandResult {
-    let area = signed_area_for_lines(lines);
-    if area.abs() <= GEOMETRY_EPSILON_MM {
-        return Err(CommandError::InvalidValue {
-            field: "fillet source",
-            reason: "closed fillet contours must be convex",
+    // A strictly convex ordered polygon has every other vertex strictly
+    // on the same side of every edge. Checking local turns alone would
+    // also admit some self-intersecting paths.
+    let orientation = line_turn_cross(lines[0], lines[1]).signum();
+    for (index, line) in lines.iter().enumerate() {
+        let unit = direction(*line);
+        let valid = lines.iter().enumerate().all(|(vertex, next)| {
+            if vertex == index || vertex == (index + 1) % lines.len() {
+                return true;
+            }
+            let relative = Point2::new(
+                next.start.x_mm - line.start.x_mm,
+                next.start.y_mm - line.start.y_mm,
+            );
+            orientation * cross_product(unit, relative) > GEOMETRY_EPSILON_MM
         });
-    }
-    let orientation = area.signum();
-    for (index, previous_line) in lines.iter().enumerate() {
-        let next_line = &lines[(index + 1) % lines.len()];
-        let turn_cross = line_turn_cross(*previous_line, *next_line);
-        if turn_cross * orientation <= GEOMETRY_EPSILON_MM {
+        if !valid {
             return Err(CommandError::InvalidValue {
                 field: "fillet source",
                 reason: "closed fillet contours must be convex",
@@ -1143,6 +1180,7 @@ fn ensure_closed_fillet_path_is_convex(lines: &[LineSegment]) -> CommandResult {
     Ok(())
 }
 
+#[cfg(test)]
 fn signed_area_for_lines(lines: &[LineSegment]) -> f64 {
     lines
         .iter()
@@ -1581,9 +1619,25 @@ fn connect_closed_offset_entities(
         return Ok(entities);
     }
 
+    let original_lines = entities.iter().map(line_for_miter).collect::<Vec<_>>();
     for index in 0..entities.len() {
         let next_index = (index + 1) % entities.len();
-        miter_adjacent_offset_lines(&mut entities, index, next_index);
+        miter_adjacent_offset_lines(&mut entities, &original_lines, index, next_index);
+    }
+    if sources
+        .iter()
+        .all(|source| matches_line_entity(&source.kind))
+    {
+        for (entity, original) in entities.iter().zip(original_lines) {
+            if let Some((line, original)) = line_for_miter(entity).zip(original) {
+                if !trimmed_line_preserves_direction(original, line.start, line.end) {
+                    return Err(CommandError::InvalidValue {
+                        field: "offset distance",
+                        reason: "closed offset collapses or reverses a source edge",
+                    });
+                }
+            }
+        }
     }
 
     let mut connected = Vec::new();
@@ -1626,11 +1680,16 @@ fn connect_closed_offset_entities(
     Ok(connected)
 }
 
-fn miter_adjacent_offset_lines(entities: &mut [Entity], first_index: usize, second_index: usize) {
-    let Some(first_line) = line_for_miter(&entities[first_index]) else {
+fn miter_adjacent_offset_lines(
+    entities: &mut [Entity],
+    original_lines: &[Option<LineSegment>],
+    first_index: usize,
+    second_index: usize,
+) {
+    let Some(first_line) = original_lines[first_index] else {
         return;
     };
-    let Some(second_line) = line_for_miter(&entities[second_index]) else {
+    let Some(second_line) = original_lines[second_index] else {
         return;
     };
     if points_approximately_equal(first_line.end, second_line.start) {
@@ -2037,7 +2096,8 @@ fn line_intersection(first: LineSegment, second: LineSegment) -> Option<Point2> 
     let second_dx = second.end.x_mm - second.start.x_mm;
     let second_dy = second.end.y_mm - second.start.y_mm;
     let denominator = first_dx * second_dy - first_dy * second_dx;
-    if denominator.abs() <= GEOMETRY_EPSILON_MM {
+    let direction_scale = first_dx.hypot(first_dy) * second_dx.hypot(second_dy);
+    if denominator.abs() <= 1e-12 * direction_scale {
         return None;
     }
 
