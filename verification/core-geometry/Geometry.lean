@@ -57,6 +57,42 @@ theorem square_miters_can_reappear_beyond_half_width :
       (rectangleMiter 10 10 6).head? = some (⟨6, 6⟩, ⟨4, 6⟩) := by
   decide
 
+theorem rectangle_inset_valid_at_every_positive_integer_scale (width height distance scale : Int)
+    (positive : 0 < scale) :
+    rectangleInsetValid (scale*width) (scale*height) (scale*distance) ↔
+      rectangleInsetValid width height distance := by
+  simp only [rectangleInsetValid, ← Int.mul_sub]
+  constructor
+  · rintro ⟨d, w, h⟩
+    refine ⟨?_, ?_, ?_⟩
+    · by_cases nonpositive : distance ≤ 0
+      · have := Int.mul_nonpos_of_nonneg_of_nonpos (Int.le_of_lt positive) nonpositive
+        omega
+      · omega
+    · by_cases reverse : width - distance ≤ distance
+      · have := Int.mul_le_mul_of_nonneg_left reverse (Int.le_of_lt positive)
+        omega
+      · omega
+    · by_cases reverse : height - distance ≤ distance
+      · have := Int.mul_le_mul_of_nonneg_left reverse (Int.le_of_lt positive)
+        omega
+      · omega
+  · rintro ⟨d, w, h⟩
+    exact ⟨Int.mul_pos positive d, Int.mul_lt_mul_of_pos_left w positive,
+      Int.mul_lt_mul_of_pos_left h positive⟩
+
+-- The trim contact points must leave a positive interval on a shared edge.
+theorem fillet_shared_edge_has_positive_remainder_iff (length left right : Int) :
+    0 < length - left - right ↔ left + right < length := by omega
+
+def rightAngleSquareFilletFits (width radius : Int) : Bool :=
+  decide (0 < radius ∧ 0 < width - radius - radius)
+
+theorem square_fillet_requires_positive_radius_below_half_width (width radius : Int) :
+    rightAngleSquareFilletFits width radius = true ↔ 0 < radius ∧ 2*radius < width := by
+  simp only [rightAngleSquareFilletFits, decide_eq_true_eq]
+  omega
+
 -- Closed fillet on an already ordered path of distinct line segments.
 def closedFilletPreflight (edges : List Edge) : Bool :=
   decide (3 ≤ edges.length) &&

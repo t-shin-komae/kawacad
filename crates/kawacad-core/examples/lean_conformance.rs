@@ -1,0 +1,771 @@
+// Records observations from the public Core API for the Lean checker.
+#[path = "../tests/support.rs"]
+mod support;
+
+use kawacad_core::command::{CommandError, DocumentCommand as Cmd, SelectionReference};
+use kawacad_core::constraints::{
+    ConstraintKind as K, ConstraintTarget, ConstraintValue as V, ControlPointKind,
+};
+use kawacad_core::derived::{
+    DerivedElement, DerivedElementKind, Fillet, OffsetCurve, OffsetDirection,
+};
+use kawacad_core::document::{DerivedElementPreflightKind, ProjectDocument};
+use kawacad_core::geometry::{Entity, EntityKind, Point2};
+use kawacad_core::measurement::MeasurementAnnotationKind;
+use kawacad_core::snapshot::CanvasViewMode;
+use kawacad_core::stitch_start_points::StitchStartPoint;
+use serde::Serialize;
+use support::*;
+
+#[derive(Serialize)]
+struct Observation {
+    id: &'static str,
+    error: Option<String>,
+    preview_agrees: bool,
+    state_unchanged: bool,
+    history_agrees: bool,
+    reloadable: Option<bool>,
+    preflight: Option<bool>,
+    figures: Vec<Figure>,
+    parameter: Option<f64>,
+    derived_ids: Vec<String>,
+    remaining_degrees: Vec<usize>,
+    marker_positions: Vec<[f64; 2]>,
+    marker_count: usize,
+    references: Vec<ReferenceNode>,
+}
+
+#[derive(Serialize)]
+struct Figure {
+    id: String,
+    layer: Option<String>,
+    style: Option<String>,
+    kind: &'static str,
+    points: Vec<[f64; 2]>,
+    radius: Option<f64>,
+    sweep_degrees: Option<f64>,
+}
+
+#[derive(Serialize)]
+struct ReferenceNode {
+    id: String,
+    targets: Vec<String>,
+}
+
+fn target_ids(targets: &[ConstraintTarget]) -> Vec<String> {
+    targets
+        .iter()
+        .flat_map(|target| match target {
+            ConstraintTarget::Entity(id) | ConstraintTarget::ControlPoint { entity_id: id, .. } => {
+                vec![id.clone()]
+            }
+            ConstraintTarget::OffsetLine {
+                offset_id,
+                source_id,
+            } => {
+                vec![offset_id.clone(), source_id.clone()]
+            }
+        })
+        .collect()
+}
+
+fn references(doc: &ProjectDocument) -> Vec<ReferenceNode> {
+    doc.entities()
+        .iter()
+        .map(|entity| ReferenceNode {
+            id: entity.id.clone(),
+            targets: vec![],
+        })
+        .chain(doc.derived_elements().iter().map(|element| ReferenceNode {
+            id: element.id.clone(),
+            targets: match &element.kind {
+                DerivedElementKind::OffsetCurve(offset) => offset.source_entity_ids.clone(),
+                DerivedElementKind::Fillet(fillet) => fillet.source_entity_ids.clone(),
+            },
+        }))
+        .chain(doc.constraints().iter().map(|rule| ReferenceNode {
+            id: rule.id.clone(),
+            targets: target_ids(&rule.targets),
+        }))
+        .chain(
+            doc.measurement_annotations()
+                .iter()
+                .map(|annotation| ReferenceNode {
+                    id: annotation.id.clone(),
+                    targets: target_ids(&annotation.targets),
+                }),
+        )
+        .chain(
+            doc.stitch_start_points()
+                .iter()
+                .map(|marker| ReferenceNode {
+                    id: marker.id.clone(),
+                    targets: vec![marker.target_id.clone()],
+                }),
+        )
+        .collect()
+}
+
+fn coordinates(p: Point2) -> [f64; 2] {
+    [p.x_mm, p.y_mm]
+}
+
+fn figure(entity: Entity) -> Figure {
+    let (kind, points, radius, sweep_degrees) = match entity.kind {
+        EntityKind::Point(p) => ("point", vec![coordinates(p)], None, None),
+        EntityKind::LineSegment(l) | EntityKind::CenterLine(l) => (
+            "line",
+            vec![coordinates(l.start), coordinates(l.end)],
+            None,
+            None,
+        ),
+        EntityKind::Circle(c) => (
+            "circle",
+            vec![coordinates(c.center)],
+            Some(c.radius_mm),
+            None,
+        ),
+        EntityKind::Arc(a) => (
+            "arc",
+            vec![coordinates(a.center)],
+            Some(a.radius_mm),
+            Some(a.sweep_angle_rad.to_degrees()),
+        ),
+        EntityKind::CubicBezier(c) => (
+            "bezier",
+            [c.start, c.start_handle, c.end_handle, c.end]
+                .map(coordinates)
+                .to_vec(),
+            None,
+            None,
+        ),
+    };
+    Figure {
+        id: entity.id,
+        layer: entity.layer_id,
+        style: entity.style_id,
+        kind,
+        points,
+        radius,
+        sweep_degrees,
+    }
+}
+
+fn state(doc: &ProjectDocument) -> serde_json::Value {
+    serde_json::to_value(doc).expect("serialize document state without validating")
+}
+
+fn history_states(doc: &ProjectDocument, redo: bool) -> Vec<serde_json::Value> {
+    let mut cursor = doc.clone();
+    let mut states = Vec::new();
+    while if redo {
+        cursor.can_redo()
+    } else {
+        cursor.can_undo()
+    } {
+        let result = if redo { cursor.redo() } else { cursor.undo() };
+        result.expect("read history");
+        states.push(state(&cursor));
+    }
+    states
+}
+
+fn add(doc: &mut ProjectDocument, cmd: Cmd) {
+    doc.apply_command(cmd).expect("prepare scenario");
+}
+
+fn observe(
+    id: &'static str,
+    doc: ProjectDocument,
+    cmd: Cmd,
+    preflight: Option<bool>,
+) -> Observation {
+    observe_with_options(id, doc, cmd, preflight, true)
+}
+
+fn observe_edit(id: &'static str, doc: ProjectDocument, cmd: Cmd) -> Observation {
+    observe_with_options(id, doc, cmd, None, false)
+}
+
+fn observe_with_options(
+    id: &'static str,
+    mut doc: ProjectDocument,
+    cmd: Cmd,
+    preflight: Option<bool>,
+    check_reload: bool,
+) -> Observation {
+    add(
+        &mut doc,
+        Cmd::AddEntity(point_entity("unrelated-probe", point(99., -99.))),
+    );
+    // Exercise rollback of a populated redo stack.
+    add(
+        &mut doc,
+        Cmd::AddEntity(point_entity("redo-probe", point(99., 99.))),
+    );
+    doc.undo().expect("prepare redo history");
+    let before = doc.clone();
+    let preview = doc.preview_command(cmd.clone());
+    let result = doc.apply_command(cmd);
+
+    let preview_agrees = match (&preview, &result) {
+        (Ok(candidate), Ok(())) => state(candidate) == state(&doc),
+        (Err(left), Err(right)) => left == right,
+        _ => false,
+    };
+    let history_agrees = if result.is_ok() {
+        let mut cursor = doc.clone();
+        !doc.can_redo()
+            && cursor.undo().is_ok()
+            && state(&cursor) == state(&before)
+            && history_states(&cursor, false) == history_states(&before, false)
+            && cursor.redo().is_ok()
+            && state(&cursor) == state(&doc)
+    } else {
+        history_states(&doc, false) == history_states(&before, false)
+            && history_states(&doc, true) == history_states(&before, true)
+    };
+    let reloadable = check_reload.then(|| {
+        doc.to_json_pretty_string()
+            .is_ok_and(|json| ProjectDocument::from_json_str(&json).is_ok())
+    });
+    let error = result.err().map(|error| match error {
+        CommandError::Constraint(error) => format!("{:?}", error.code),
+        other => format!("{other:?}"),
+    });
+    Observation {
+        id,
+        error,
+        preflight,
+        preview_agrees,
+        state_unchanged: state(&before) == state(&doc)
+            && before.document_warnings() == doc.document_warnings(),
+        history_agrees,
+        reloadable,
+        figures: doc
+            .drawing_snapshot(CanvasViewMode::EditDisplay)
+            .entities
+            .into_iter()
+            .map(figure)
+            .collect(),
+        parameter: doc.parameter("p").map(|p| p.value_mm),
+        derived_ids: doc
+            .derived_elements()
+            .iter()
+            .map(|d| d.id.clone())
+            .collect(),
+        remaining_degrees: doc
+            .entity_constraint_statuses()
+            .iter()
+            .filter(|status| status.entity_id != "unrelated-probe")
+            .map(|s| s.remaining_dof)
+            .collect(),
+        marker_positions: doc
+            .canvas_projection(CanvasViewMode::EditDisplay)
+            .stitch_start_points
+            .into_iter()
+            .map(|m| coordinates(m.position_mm))
+            .collect(),
+        marker_count: doc.stitch_start_points().len(),
+        references: references(&doc),
+    }
+}
+
+fn rule(id: &str, kind: K, ids: &[&str], value: Option<V>) -> Cmd {
+    Cmd::AddConstraint(constraint(
+        id,
+        kind,
+        ids.iter().copied().map(entity_target).collect(),
+        value,
+    ))
+}
+
+fn param() -> Option<V> {
+    Some(V::Parameter("p".into()))
+}
+
+fn add_param(doc: &mut ProjectDocument, value: f64) {
+    add(doc, Cmd::AddParameter(parameter("p", "size", value)));
+}
+
+fn set(value_mm: f64) -> Cmd {
+    Cmd::SetParameterValue {
+        parameter_id: "p".into(),
+        value_mm,
+    }
+}
+
+fn support_distance(id: &'static str, reversed: bool) -> Observation {
+    let mut doc = document(id);
+    for e in [
+        point_entity("a", point(0., 0.)),
+        point_entity("b", point(5., 12.)),
+        line_entity("edge", point(0., 12.), point(20., 12.)),
+    ] {
+        add(&mut doc, Cmd::AddEntity(e));
+    }
+    add_param(&mut doc, 13.);
+    add(&mut doc, rule("fixed", K::Fixed, &["a"], None));
+    let mut rules = [
+        rule("distance", K::Distance, &["a", "b"], param()),
+        rule("on-line", K::PointOnLine, &["b", "edge"], None),
+    ];
+    if reversed {
+        rules.reverse();
+    }
+    for c in rules {
+        add(&mut doc, c);
+    }
+    observe(id, doc, set(15.), None)
+}
+
+fn fixed_circle(id: &'static str, reversed: bool) -> Observation {
+    let mut doc = document(id);
+    for e in [
+        point_entity("a", point(-5., 0.)),
+        point_entity("b", point(-15., 0.)),
+        circle_entity("circle", point(0., 0.), 5.),
+    ] {
+        add(&mut doc, Cmd::AddEntity(e));
+    }
+    add_param(&mut doc, 10.);
+    add(&mut doc, rule("fixed", K::Fixed, &["a"], None));
+    add(
+        &mut doc,
+        rule("circle-rule", K::PointOnCircle, &["a", "circle"], None),
+    );
+    add(
+        &mut doc,
+        rule(
+            "distance",
+            K::Distance,
+            if reversed { &["b", "a"] } else { &["a", "b"] },
+            param(),
+        ),
+    );
+    observe(id, doc, set(20.), None)
+}
+
+fn two_circles() -> Observation {
+    let mut doc = document("two-circles");
+    add(&mut doc, Cmd::AddEntity(point_entity("b", point(0., 0.))));
+    add_param(&mut doc, 4.);
+    for (id, x) in [("left", -4.), ("right", 4.)] {
+        add(
+            &mut doc,
+            Cmd::AddEntity(circle_entity(id, point(x, 0.), 4.)),
+        );
+        add(
+            &mut doc,
+            rule(&format!("radius-{id}"), K::Radius, &[id], param()),
+        );
+        add(
+            &mut doc,
+            rule(&format!("on-{id}"), K::PointOnCircle, &["b", id], None),
+        );
+    }
+    observe("two-circles", doc, set(5.), None)
+}
+
+fn two_distances(id: &'static str, value: f64) -> Observation {
+    let mut doc = document(id);
+    for (id, p) in [
+        ("a", point(0., 0.)),
+        ("c", point(0., 8.)),
+        ("b", point(3., 4.)),
+    ] {
+        add(&mut doc, Cmd::AddEntity(point_entity(id, p)));
+    }
+    add_param(&mut doc, 5.);
+    add(&mut doc, rule("fixed-a", K::Fixed, &["a"], None));
+    add(&mut doc, rule("fixed-c", K::Fixed, &["c"], None));
+    add(&mut doc, rule("dist-a", K::Distance, &["a", "b"], param()));
+    add(
+        &mut doc,
+        rule("dist-c", K::Distance, &["c", "b"], Some(V::FixedMm(5.))),
+    );
+    observe(id, doc, set(value), None)
+}
+
+fn fixed_end(id: &'static str, cmd: Cmd) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("edge", point(0., 0.), point(10., 0.))),
+    );
+    add_param(&mut doc, 10.);
+    add(
+        &mut doc,
+        Cmd::AddConstraint(constraint(
+            "fixed",
+            K::Fixed,
+            vec![point_target("edge", ControlPointKind::End)],
+            None,
+        )),
+    );
+    add(
+        &mut doc,
+        rule("length", K::SegmentLength, &["edge"], param()),
+    );
+    observe(id, doc, cmd, None)
+}
+
+fn offset(ids: Vec<String>, distance: f64) -> Cmd {
+    Cmd::AddDerivedElement(DerivedElement::offset_curve(
+        "offset",
+        None,
+        OffsetCurve {
+            source_entity_ids: ids,
+            source_resolved_entity_ids: vec![],
+            distance: V::FixedMm(distance),
+            direction: OffsetDirection::Inward,
+        },
+    ))
+}
+
+fn lost_offset(id: &'static str, cmd: Cmd) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(circle_entity("base", point(0., 0.), 5.)),
+    );
+    add_param(&mut doc, 5.);
+    add(&mut doc, rule("radius", K::Radius, &["base"], param()));
+    add(&mut doc, offset(vec!["base".into()], 3.));
+    add(
+        &mut doc,
+        Cmd::AddStitchStartPoint(StitchStartPoint::new("marker", "offset", None, 0.5)),
+    );
+    observe(id, doc, cmd, None)
+}
+
+fn coincidence_cycle() -> Observation {
+    let mut doc = document("coincident-cycle");
+    for id in ["a", "b", "c", "d"] {
+        add(&mut doc, Cmd::AddEntity(point_entity(id, point(0., 0.))));
+    }
+    for (id, pair) in [("ab", ["a", "b"]), ("bc", ["b", "c"]), ("cd", ["c", "d"])] {
+        add(&mut doc, rule(id, K::Coincident, &pair, None));
+    }
+    observe(
+        "coincident-cycle",
+        doc,
+        rule("da", K::Coincident, &["d", "a"], None),
+        None,
+    )
+}
+
+fn closed_path(doc: &mut ProjectDocument, points: &[(f64, f64)]) -> Vec<String> {
+    points
+        .iter()
+        .enumerate()
+        .map(|(i, &(x, y))| {
+            let (end_x, end_y) = points[(i + 1) % points.len()];
+            let id = format!("edge-{i}");
+            add(
+                doc,
+                Cmd::AddEntity(line_entity(&id, point(x, y), point(end_x, end_y))),
+            );
+            id
+        })
+        .collect()
+}
+
+fn square_offset(id: &'static str, width: f64, distance: f64, update: bool) -> Observation {
+    let mut doc = document(id);
+    let ids = closed_path(
+        &mut doc,
+        &[(0., 0.), (width, 0.), (width, width), (0., width)],
+    );
+    let cmd = if update {
+        add(&mut doc, offset(ids, 2.));
+        Cmd::SetDerivedDistance {
+            derived_element_id: "offset".into(),
+            value: V::FixedMm(distance),
+        }
+    } else {
+        offset(ids, distance)
+    };
+    observe(id, doc, cmd, None)
+}
+
+fn closed_fillet(
+    id: &'static str,
+    outline: &[(f64, f64)],
+    radius: f64,
+    check_reload: bool,
+) -> Observation {
+    let mut doc = document(id);
+    let ids = closed_path(&mut doc, outline);
+    let preflight =
+        doc.preflight_derived_element(DerivedElementPreflightKind::Fillet, None, ids.clone(), None);
+    let ids = preflight
+        .as_ref()
+        .map_or(ids, |result| result.source_entity_ids.clone());
+    observe_with_options(
+        id,
+        doc,
+        Cmd::AddDerivedElement(DerivedElement::fillet(
+            "fillet",
+            None,
+            Fillet {
+                source_entity_ids: ids,
+                radius: V::FixedMm(radius),
+                closed: true,
+            },
+        )),
+        Some(preflight.is_ok()),
+        check_reload,
+    )
+}
+
+fn sweep(id: &'static str, degrees: f64) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(arc_entity("arc", point(0., 0.), 10., 0., 1.)),
+    );
+    add(
+        &mut doc,
+        rule("long", K::Angle, &["arc"], Some(V::FixedDegrees(270.))),
+    );
+    observe(
+        id,
+        doc,
+        rule("second", K::Angle, &["arc"], Some(V::FixedDegrees(degrees))),
+        None,
+    )
+}
+
+fn stitch(id: &'static str, max_distance_mm: f64) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(arc_entity(
+            "arc",
+            point(0., 0.),
+            10.,
+            0.,
+            std::f64::consts::FRAC_PI_2,
+        )),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::PlaceStitchStartPoint {
+            id: "marker".into(),
+            position: point(0., -10.),
+            candidate_target_ids: vec!["arc".into()],
+            max_distance_mm,
+        },
+        None,
+    )
+}
+
+fn with_line_offset(doc: &mut ProjectDocument, id: &str, source: &str) {
+    add(
+        doc,
+        Cmd::AddDerivedElement(DerivedElement::offset_curve(
+            id,
+            None,
+            OffsetCurve {
+                source_entity_ids: vec![source.into()],
+                source_resolved_entity_ids: vec![],
+                distance: V::FixedMm(2.),
+                direction: OffsetDirection::Left,
+            },
+        )),
+    );
+}
+
+fn edit_line(end: f64) -> Entity {
+    line_entity("entity:edge", point(0., 0.), point(end, 0.))
+        .on_layer("layer:cut-line")
+        .with_style("style:outer-cut-line")
+}
+
+fn reference_fixture(id: &str, length_constraint: bool) -> ProjectDocument {
+    let mut doc = document(id);
+    add(&mut doc, Cmd::AddEntity(edit_line(10.)));
+    with_line_offset(&mut doc, "derived:offset", "entity:edge");
+    let (kind, value) = if length_constraint {
+        (K::SegmentLength, Some(V::FixedMm(10.)))
+    } else {
+        (K::Horizontal, None)
+    };
+    add(
+        &mut doc,
+        rule("constraint:edge", kind, &["entity:edge"], value),
+    );
+    add(
+        &mut doc,
+        Cmd::AddMeasurementAnnotation(measurement_annotation(
+            "measurement:edge",
+            MeasurementAnnotationKind::SegmentLength,
+            vec![entity_target("entity:edge")],
+        )),
+    );
+    doc
+}
+
+fn selection() -> SelectionReference {
+    SelectionReference {
+        entity_ids: vec!["entity:edge".into()],
+        ..SelectionReference::default()
+    }
+}
+
+fn duplicate() -> Cmd {
+    Cmd::DuplicateSelection {
+        selection: selection(),
+        id_namespace: "test".into(),
+        delta: point(5., 5.),
+    }
+}
+
+fn paste(id: &'static str, collide: bool) -> Observation {
+    let mut doc = document(id);
+    let exported = reference_fixture(id, true)
+        .export_selection(selection())
+        .unwrap();
+    if collide {
+        add(
+            &mut doc,
+            Cmd::AddEntity(point_entity("entity:copy-test:entity:edge", point(0., 0.))),
+        );
+    }
+    observe_edit(
+        id,
+        doc,
+        Cmd::PasteSelection {
+            clipboard_json: exported.clipboard_json,
+            id_namespace: "test".into(),
+            delta: point(5., 5.),
+        },
+    )
+}
+
+fn delete_references(id: &'static str, nested: bool) -> Observation {
+    let mut doc = reference_fixture(id, true);
+    if nested {
+        with_line_offset(&mut doc, "derived:nested", "derived:offset");
+        add(
+            &mut doc,
+            Cmd::AddStitchStartPoint(StitchStartPoint::new("marker", "derived:nested", None, 0.5)),
+        );
+    }
+    observe_edit(id, doc, Cmd::DeleteEntity("entity:edge".into()))
+}
+
+fn line_edit(id: &'static str, end: f64, constrained: bool) -> Observation {
+    let mut doc = reference_fixture(id, constrained);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity(
+            "entity:boundary",
+            point(end, -5.),
+            point(end, 5.),
+        )),
+    );
+    observe_edit(id, doc, Cmd::UpdateEntity(edit_line(end)))
+}
+
+fn driven_vertical(id: &'static str, previous: f64) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("edge", point(0., 0.), point(0., previous))),
+    );
+    add_param(&mut doc, 10.);
+    add(
+        &mut doc,
+        Cmd::AddConstraint(constraint(
+            "fixed",
+            K::Fixed,
+            vec![point_target("edge", ControlPointKind::Start)],
+            None,
+        )),
+    );
+    add(&mut doc, rule("vertical", K::Vertical, &["edge"], None));
+    add(
+        &mut doc,
+        rule("length", K::SegmentLength, &["edge"], param()),
+    );
+    observe_edit(id, doc, set(20.))
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
+    let observations = [
+        support_distance("support-distance", false),
+        support_distance("support-distance-reordered", true),
+        fixed_circle("fixed-circle", false),
+        fixed_circle("fixed-circle-reversed", true),
+        two_circles(),
+        two_distances("two-distances", 3.),
+        two_distances("impossible-distances", 2.),
+        fixed_end(
+            "fixed-end-direct",
+            Cmd::SetConstraintValue {
+                constraint_id: "length".into(),
+                value: V::FixedMm(20.),
+            },
+        ),
+        fixed_end("fixed-end-parameter", set(20.)),
+        fixed_end(
+            "fixed-end-update",
+            Cmd::UpdateParameter(parameter("p", "size", 20.)),
+        ),
+        fixed_end(
+            "fixed-end-delete",
+            Cmd::DeleteParameter {
+                parameter_id: "p".into(),
+                replacement_value_mm: 20.,
+            },
+        ),
+        lost_offset("lost-offset-set", set(2.)),
+        lost_offset(
+            "lost-offset-update",
+            Cmd::UpdateParameter(parameter("p", "size", 2.)),
+        ),
+        coincidence_cycle(),
+        square_offset("collapsed-offset", 10., 5., false),
+        square_offset("inverted-offset-update", 10., 6., true),
+        square_offset("small-miter", 0.0005, 0.0001, false),
+        square_offset("scaled-miter", 0.005, 0.001, false),
+        closed_fillet(
+            "concave-fillet",
+            &[(0., 0.), (10., 0.), (10., 10.), (5., 5.), (0., 10.)],
+            1.,
+            true,
+        ),
+        closed_fillet("fillet-fits", &square, 1., false),
+        closed_fillet("fillet-overlapping-trims", &square, 5., false),
+        sweep("distinct-sweeps", -90.),
+        sweep("duplicate-sweep", 270.),
+        stitch("stitch-within-range", 15.),
+        stitch("stitch-nearest-end", 21.),
+        stitch("stitch-outside-range", 14.),
+        observe_edit(
+            "duplicate-references",
+            reference_fixture("duplicate-references", true),
+            duplicate(),
+        ),
+        observe_edit(
+            "duplicate-atomic",
+            reference_fixture("duplicate-atomic", true),
+            Cmd::Compound(vec![duplicate(), duplicate()]),
+        ),
+        paste("paste-references", false),
+        paste("paste-id-collision", true),
+        delete_references("delete-references", false),
+        delete_references("delete-nested-references", true),
+        line_edit("trim-references", 6., false),
+        line_edit("extend-references", 15., false),
+        line_edit("trim-length-conflict", 6., true),
+        driven_vertical("vertical-positive-branch", 10.),
+        driven_vertical("vertical-negative-branch", -10.),
+    ];
+    serde_json::to_writer(std::io::stdout().lock(), observations.as_slice())?;
+    Ok(())
+}
