@@ -1,5 +1,12 @@
 import NumericalSolver
 
+/-!
+# ヤコビ行列による自由度と拘束状態の評価
+
+拘束残差を現在の形状の近傍で線形化し、数値ランクから文書全体と図形ごとの自由度を評価する。
+一次近似なので、特異点や離れた解の分岐で、有限の移動が可能かどうかまでは決まらない。
+-/
+
 namespace KawaCAD.DegreesOfFreedom
 open KawaCAD.Constraints (Id OrientationTarget LineTarget)
 open KawaCAD.NumericalSolver
@@ -10,9 +17,9 @@ def rank (j : Matrix) (columns : Nat) (epsilon : Float) : Nat :=
 
 def firstOrderDegrees (columns rank : Nat) : Nat := columns - rank
 
--- If J is the Jacobian and E retains a figure's coordinates, the
--- dimension of E(ker J) is dim(ker J) - dim(ker J ∩ ker E).
--- The latter is the nullity of J with that figure's columns removed.
+-- ヤコビ行列を J、図形の座標だけを取り出す写像を E とする。
+-- 図形の一次の自由度は dim(E(ker J)) = dim(ker J) - dim(ker J ∩ ker E) で求める。
+-- 右辺の第2項は、その図形の座標を固定したときに残る零空間の次元に等しい。
 def projectedDegrees (figureColumns wholeRank rankWithoutFigure : Nat) : Nat :=
   figureColumns - (wholeRank - rankWithoutFigure)
 
@@ -63,17 +70,16 @@ def referencedIds : Rule → List Id
   | .pointOnLine p (.offsetEdge offset source) => [p.owner,offset,source]
   | .fixed p => [p.owner]
 
--- The residual block may also involve a source of derived geometry, even
--- if the rule's explicit reference names only the derived element.
+-- 拘束が派生要素だけを直接参照していても、その残差は元図形の座標に依存することがある。
+-- 成分の判定には、明示された参照先に加えて派生元も含める。
 def touches (epsilon : Float) (rule : Rule) (rows : Matrix) (slot : Slot) : Bool :=
   (referencedIds rule).contains slot.id ||
     rows.any (fun row =>
       (row.extract slot.start (slot.start + (packEntity slot.template).size)).any
         (fun x => x.abs > epsilon))
 
--- Rule status uses the rank lost when the whole residual block is removed.
--- Figure degrees measure the projection of the first-order motions onto
--- that figure. This automatically excludes freedom on disconnected figures.
+-- 拘束ごとの状態は、その拘束の残差をまとめて取り除いたときのランク差で評価する。
+-- 図形ごとの自由度は一次の変位を対象図形の座標に射影して数えるので、無関係な図形の自由度を含まない。
 def evaluate (sketch : Sketch) (rules : List Rule) (x : Vec)
     (settings : Settings := {}) : Option Evaluation := do
   if !settings.valid then return ← none

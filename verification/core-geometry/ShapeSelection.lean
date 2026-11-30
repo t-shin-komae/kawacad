@@ -1,8 +1,17 @@
-import Recalculation
+import EditContract
+import Geometry
+
+/-!
+# 許容候補の順位と複数解の選択
+
+必須条件を満たす候補をアンカー、移動量、安定キーで比較し、候補の列挙順に左右されない条件を示す。
+候補を網羅できた場合の選択と、不完全な探索で得た成立例を区別する。
+-/
 
 namespace KawaCAD.ShapeSelection
 
-open KawaCAD.Recalculation (History commit Failure undo)
+open KawaCAD.Recalculation (History)
+open KawaCAD.EditContract (Outcome applyOutcome)
 open KawaCAD.Constraints
 
 local instance : Std.Irrefl (α := Nat) (· < ·) := ⟨Nat.lt_irrefl⟩
@@ -11,17 +20,15 @@ local instance : Std.Total (α := Nat) (fun a b => ¬ a < b) := ⟨fun _ _ => by
 local instance : Trans (fun a b : Nat => ¬ a < b) (fun a b => ¬ a < b)
     (fun a b => ¬ a < b) := ⟨fun _ _ => by omega⟩
 
-/-- The rank is lexicographic. Hard requirements are checked before scoring.
-    Availability of stable anchors, movement and equally good branches are
-    independent of the method used to produce candidate shapes. -/
+/-- 候補の順位は辞書式順序で比較し、順位を付ける前に必須条件を確認する。
+    アンカーの維持、移動量、同点を決めるキーは、候補を生成した解法と独立に指定できる。 -/
 structure Preference (Shape : Type) where
   anchorLoss : Shape → Fin 5 → Nat
   movement : Shape → Nat
   stableKey : Shape → List Nat
 
--- Explicit, fixed, origin/reference, already determined, and previous
--- dimension anchors, highest first. The fixed-width prefix keeps movement
--- and stable keys in the same positions for all candidates.
+-- 優先度は、明示した基準、固定点、原点・参照点、すでに位置が決まった点、変更前の寸法基準の順。
+-- アンカーの評価欄を5つに固定することで、移動量と安定キーを全候補で同じ位置に置く。
 def Preference.rank (p : Preference Shape) (shape : Shape) : List Nat :=
   (List.finRange 5).map (p.anchorLoss shape) ++ [p.movement shape] ++ p.stableKey shape
 
@@ -30,17 +37,19 @@ structure UpdateProblem (Shape : Type) where
   feasible : Shape → Bool
   preference : Preference Shape
 
-/-- Soft anchor loss and distance only rank candidates that meet all hard
-    requirements, including fixed anchors, unchanged unrelated geometry,
-    and preserved parameter-dependent derivations. -/
-def admissible [Add S] [Sub S] [Mul S] [Neg S] [Div S]
+/-- 候補の許容可否は編集の確定条件で判定する。
+    固定点、影響範囲外の形状や参照を維持できない候補を、移動量の小ささで選ぶことはできない。 -/
+noncomputable def admissible [Add S] [Sub S] [Mul S] [Neg S] [Div S]
     [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
-    (context : Context S) (rules : List (Constraint S))
-    (validGeometry preservedAnchors unchangedOutside preservedDerived : Prop) : Prop :=
-  validGeometry ∧ preservedAnchors ∧ unchangedOutside ∧ preservedDerived ∧ allSatisfied context rules
+    (kind : EditSpecification.EditKind) (context : Context S) (rules : List (Constraint S))
+    (validGeometry preservedAnchors unchangedOutside intactReferences preservedDerived : Prop) : Prop :=
+  open Classical in
+  EditSpecification.canCommit kind
+    ⟨decide validGeometry, decide preservedAnchors, decide unchangedOutside,
+      decide (allSatisfied context rules), decide (¬ intactReferences),
+      decide (¬ preservedDerived)⟩ = true
 
-/-- Plug the admissibility predicate into the selection specification. For
-    executable examples, use a decidable checker and prove its equivalence. -/
+/-- 候補の成立条件を選択モデルに渡す。実行例で計算可能な判定を使う場合は、成立条件との同値性を示す。 -/
 noncomputable def fromPredicate (validInput : Bool) (feasible : Shape → Prop)
     (preference : Preference Shape) : UpdateProblem Shape :=
   ⟨validInput, fun shape => @decide (feasible shape) (Classical.propDecidable _), preference⟩
@@ -123,69 +132,66 @@ theorem best_independent_of_enumeration (rank : Shape → List Nat) {first secon
       exact congrArg some (uniqueKey x y spec1.1 y1
         (Std.Antisymm.antisymm _ _ (spec1.2 _ y1) (spec2.2 _ x2)))
 
-inductive Decision (Shape : Type) where
-  | accept (shape : Shape)
-  | invalidInput
-  | noSolution
-  | inconclusive
-  deriving DecidableEq, Repr
-
 def UpdateProblem.validCandidates (problem : UpdateProblem Shape) (candidates : List Shape) :
     List Shape := candidates.filter problem.feasible
 
-/-- An incomplete search can provide feasible witnesses. It cannot justify
-    a globally preferred branch or a declaration that no solution exists. -/
+/-- 候補を列挙し切れていない場合でも、成立する解の例を得ることはある。
+    ただし、その候補が全体で最優先とは限らず、候補が見つからなかった場合も解の不存在は結論できない。 -/
 def decideUpdate (problem : UpdateProblem Shape) (candidates : List Shape) (exhaustive : Bool) :
-    Decision Shape :=
+    Outcome Shape :=
   if !problem.validInput then .invalidInput
-  else if !exhaustive then .inconclusive
+  else if !exhaustive then .unresolved
   else match best problem.preference.rank (problem.validCandidates candidates) with
-    | none => .noSolution
-    | some shape => .accept shape
+    | none => .conflict
+    | some shape => .accepted shape
 
 def UpdateProblem.covers (problem : UpdateProblem Shape) (candidates : List Shape) : Prop :=
   ∀ shape, problem.feasible shape = true → shape ∈ candidates
 
-def UpdateProblem.obeys (problem : UpdateProblem Shape) : Decision Shape → Prop
-  | .invalidInput => problem.validInput = false
-  | .noSolution => problem.validInput = true ∧ ∀ shape, problem.feasible shape = false
-  | .inconclusive => False
-  | .accept shape => problem.validInput = true ∧ problem.feasible shape = true ∧
-      ∀ other, problem.feasible other = true → problem.preference.rank shape ≤ problem.preference.rank other
+/-- 解の有無の判定は編集全体の規則に従う。候補を網羅した選択では未解決を許さず、
+    受理する形状には全候補の中で最も高い優先順位を要求する。 -/
+def UpdateProblem.obeys (problem : UpdateProblem Shape) (result : Outcome Shape) : Prop :=
+  EditContract.justifies (problem.validInput = true) (fun shape => problem.feasible shape = true) result ∧
+    match result with
+    | .accepted shape => ∀ other, problem.feasible other = true →
+        problem.preference.rank shape ≤ problem.preference.rank other
+    | .unresolved => False
+    | _ => True
 
 theorem exhaustive_decision_obeys_specification (problem : UpdateProblem Shape)
     (candidates : List Shape) (complete : problem.covers candidates) :
     problem.obeys (decideUpdate problem candidates true) := by
   cases valid : problem.validInput with
-  | false => simp [decideUpdate, UpdateProblem.obeys, valid]
+  | false => simp [decideUpdate, UpdateProblem.obeys, EditContract.justifies, valid]
   | true =>
     simp only [decideUpdate, valid, Bool.not_true, Bool.false_eq_true, if_false]
     have bestResult := best_spec problem.preference.rank (problem.validCandidates candidates)
     split
     · rename_i selected
       rw [selected] at bestResult
-      refine ⟨valid, ?_⟩
-      intro shape
-      cases feasible : problem.feasible shape
-      · rfl
-      · have existsInFilter : shape ∈ problem.validCandidates candidates :=
-          List.mem_filter.mpr ⟨complete shape feasible, feasible⟩
-        rw [bestResult] at existsInFilter
-        simp at existsInFilter
+      refine ⟨⟨valid, ?_⟩, trivial⟩
+      rintro ⟨shape, feasible⟩
+      have existsInFilter : shape ∈ problem.validCandidates candidates :=
+        List.mem_filter.mpr ⟨complete shape feasible, feasible⟩
+      rw [bestResult] at existsInFilter
+      simp at existsInFilter
     · rename_i shape selected
       rw [selected] at bestResult
-      refine ⟨valid, (List.mem_filter.mp bestResult.1).2, ?_⟩
+      refine ⟨⟨valid, (List.mem_filter.mp bestResult.1).2⟩, ?_⟩
       intro other feasible
       exact bestResult.2 other (List.mem_filter.mpr ⟨complete other feasible, feasible⟩)
 
 theorem no_solution_iff_no_feasible_geometry (problem : UpdateProblem Shape) (candidates : List Shape)
     (valid : problem.validInput = true) (complete : problem.covers candidates) :
-    decideUpdate problem candidates true = .noSolution ↔ ∀ shape, problem.feasible shape = false := by
+    decideUpdate problem candidates true = .conflict ↔ ∀ shape, problem.feasible shape = false := by
   constructor
   · intro rejected
     have correct := exhaustive_decision_obeys_specification problem candidates complete
     rw [rejected] at correct
-    exact correct.2
+    intro shape
+    cases feasible : problem.feasible shape
+    · rfl
+    · exact False.elim (correct.1.2 ⟨shape, feasible⟩)
   · intro noneFeasible
     have empty : problem.validCandidates candidates = [] :=
       List.filter_eq_nil_iff.mpr (fun _ _ => by simp [noneFeasible])
@@ -218,44 +224,10 @@ theorem higher_priority_anchor_beats_smaller_motion :
           else (if tier.val = 0 then 1 else 0)
         movement := fun preserve => if preserve then 100 else 1
         stableKey := fun _ => [] } }
-    decideUpdate problem [false,true] true = .accept true := by decide
+    decideUpdate problem [false,true] true = .accepted true := by decide
 
-def commitUpdate (decision : Decision Shape) (build : Shape → Document) (previous : History Document) :
-    History Document :=
-  match decision with
-  | .accept shape => commit (.ok (build shape)) previous
-  | .invalidInput => commit (.error .invalidInput) previous
-  | .noSolution => commit (.error .conflict) previous
-  | .inconclusive => previous
-
-theorem no_solution_preserves_document_and_history (build : Shape → Document)
-    (previous : History Document) :
-    commitUpdate .noSolution build previous = previous := rfl
-
-theorem accepted_update_commits_selected_geometry_once (shape : Shape) (build : Shape → Document)
-    (previous : History Document) :
-    undo (commitUpdate (.accept shape) build previous) =
-      some ⟨previous.current, previous.undo, [build shape]⟩ := rfl
-
--- Exact examples in mm. The common horizontal coordinate is omitted
--- from a circle slice only after the height is fixed by another rule.
+-- 単位を mm とする厳密な計算例。円を水平線で切る例では、別の拘束で縦座標が決まってから、候補を横座標だけで表す。
 private def sq (n : Int) : Int := n * n
-
-private theorem square_nonnegative (n : Int) : 0 ≤ sq n := by
-  unfold sq
-  by_cases sign : 0 ≤ n
-  · exact Int.mul_nonneg sign sign
-  · exact Int.mul_nonneg_of_nonpos_of_nonpos (by omega) (by omega)
-
-private theorem square_eq_branches (x reach : Int) (equal : sq x = sq reach) :
-    x = reach ∨ x = -reach := by
-  have product : (x - reach) * (x + reach) = 0 := by
-    rw [Int.mul_add, Int.sub_mul, Int.sub_mul, Int.mul_comm reach x]
-    unfold sq at equal
-    omega
-  rcases Int.mul_eq_zero.mp product with positive | negative
-  · left; omega
-  · right; omega
 
 private def signThenMagnitude (x : Int) : List Nat :=
   [if x < 0 then 1 else 0, x.natAbs]
@@ -285,7 +257,7 @@ theorem pair_branches_are_exhaustive (before : PointPair) (distance : Int) (fixB
       sq (shape.otherX - shape.anchorX) = sq distance := by
     simp only [pairProblem, Bool.and_eq_true, beq_iff_eq] at feasible
     exact ⟨feasible.1.1, feasible.2⟩
-  rcases square_eq_branches _ _ checks.2 with right | left
+  rcases Geometry.equal_squares_give_two_branches _ _ checks.2 with right | left
   · apply List.mem_cons.mpr
     left
     cases shape
@@ -297,10 +269,10 @@ theorem pair_branches_are_exhaustive (before : PointPair) (distance : Int) (fixB
 
 theorem distance_update_selects_nearest_shape_with_the_fixed_anchor :
     decideUpdate (pairProblem ⟨0,10⟩ 20 false) (pairBranches ⟨0,10⟩ 20) true =
-      .accept ⟨0,20⟩ := by decide
+      .accepted ⟨0,20⟩ := by decide
 
--- In the Rust fixture B is free in both coordinates. The chosen
--- horizontal branch is optimal even among all integer-grid placements.
+-- Rust の再現例では B は縦横に動ける。
+-- この水平側の候補は、横軸上だけで比較した場合に限らず、整数格子上の全候補で移動量が最小となる。
 theorem distance_update_horizontal_branch_is_nearest_in_plane (x y : Int)
     (distance : sq x + sq y = 400) :
     100 ≤ sq (x - 10) + sq y := by
@@ -310,8 +282,8 @@ theorem distance_update_horizontal_branch_is_nearest_in_plane (x y : Int)
     · have product : 0 < (x - 20) * (x + 20) :=
         Int.mul_pos (by omega) (by omega)
       rw [Int.mul_add, Int.sub_mul, Int.sub_mul, Int.mul_comm 20 x] at product
-      have ySquare := square_nonnegative y
-      unfold sq at distance ySquare
+      have ySquare := Geometry.square_nonnegative y
+      unfold sq at distance
       omega
   unfold sq at distance ⊢
   rw [Int.mul_sub, Int.sub_mul, Int.sub_mul, Int.mul_comm 10 x]
@@ -319,16 +291,7 @@ theorem distance_update_horizontal_branch_is_nearest_in_plane (x y : Int)
 
 theorem distance_update_with_both_points_fixed_has_no_solution :
     decideUpdate (pairProblem ⟨0,10⟩ 20 true) (pairBranches ⟨0,10⟩ 20) true =
-      .noSolution := by decide
-
--- This is the current distance pass for the specific input A=(0,0),
--- B=(10,0). The first target is the point being kept in the pass.
-def coreDistanceShape (reversed : Bool) : PointPair :=
-  if reversed then ⟨-10,10⟩ else ⟨0,20⟩
-
-theorem reversing_symmetric_distance_can_move_the_fixed_point_in_the_core_pass :
-    (pairProblem ⟨0,10⟩ 20 false).feasible (coreDistanceShape false) = true ∧
-      (pairProblem ⟨0,10⟩ 20 false).feasible (coreDistanceShape true) = false := by decide
+      .conflict := by decide
 
 def circleSlice (oldX height radius : Int) : UpdateProblem Int where
   validInput := 0 < radius
@@ -344,29 +307,29 @@ theorem circle_slice_branches_are_exhaustive (oldX height radius reach : Int)
   intro shape feasible
   simp only [circleSlice, beq_iff_eq] at feasible
   have sameSquare : sq shape = sq reach := by omega
-  rcases square_eq_branches _ _ sameSquare with rfl | rfl <;> simp
+  rcases Geometry.equal_squares_give_two_branches _ _ sameSquare with rfl | rfl <;> simp
 
 theorem circle_slice_is_empty_when_height_is_beyond_radius (oldX height radius : Int)
     (beyond : sq radius < sq height) :
     (circleSlice oldX height radius).covers [] := by
   intro shape feasible
   simp only [circleSlice, beq_iff_eq] at feasible
-  have nonnegative := square_nonnegative shape
+  have nonnegative : 0 ≤ sq shape := Geometry.square_nonnegative shape
   omega
 
 theorem circle_tie_uses_stable_side_after_candidate_reordering :
-    decideUpdate (circleSlice 0 4 5) [3,-3] true = .accept 3 ∧
-      decideUpdate (circleSlice 0 4 5) [-3,3] true = .accept 3 := by decide
+    decideUpdate (circleSlice 0 4 5) [3,-3] true = .accepted 3 ∧
+      decideUpdate (circleSlice 0 4 5) [-3,3] true = .accepted 3 := by decide
 
 theorem circle_keeps_nearer_branch_before_stable_tie_break :
-    decideUpdate (circleSlice (-3) 4 5) [3,-3] true = .accept (-3) := by decide
+    decideUpdate (circleSlice (-3) 4 5) [3,-3] true = .accepted (-3) := by decide
 
 theorem circle_slice_going_outside_rejects_and_keeps_old_state :
     let previous : History (Int × Int) := ⟨(4,0), [(3,0)], [(5,3)]⟩
-    commitUpdate (decideUpdate (circleSlice 0 4 3) [] true) (fun x => (3,x)) previous =
+    applyOutcome ((decideUpdate (circleSlice 0 4 3) [] true).map (fun x => (3,x))) previous =
       previous := by
   have complete := circle_slice_is_empty_when_height_is_beyond_radius 0 4 3 (by decide)
-  have rejected : decideUpdate (circleSlice 0 4 3) [] true = .noSolution := by
+  have rejected : decideUpdate (circleSlice 0 4 3) [] true = .conflict := by
     exact (no_solution_iff_no_feasible_geometry _ _ (by decide) complete).mpr (by
       intro x
       cases h : (circleSlice 0 4 3).feasible x
@@ -377,7 +340,7 @@ theorem circle_slice_going_outside_rejects_and_keeps_old_state :
   rfl
 
 theorem empty_numerical_search_cannot_report_conflict_when_shape_exists :
-    decideUpdate (circleSlice 0 4 5) [] false = .inconclusive ∧
+    decideUpdate (circleSlice 0 4 5) [] false = .unresolved ∧
       (circleSlice 0 4 5).feasible 3 = true := by decide
 
 end KawaCAD.ShapeSelection

@@ -1,5 +1,12 @@
 import EditContract
 
+/-!
+# 削除・複製・ペーストにおける参照の維持
+
+図形や付随情報を ID と参照先のグラフで表し、削除時の連鎖と選択範囲の依存関係を記述する。
+転送では ID の割り当て方を外部から受け取り、元と先の参照関係が保たれることを検証する。
+-/
+
 namespace KawaCAD.ReferenceEdits
 
 structure Node where
@@ -11,12 +18,13 @@ abbrev Graph := List Node
 
 def ids (graph : Graph) : List String := graph.map (·.id)
 
+/-- ID が重複せず、各参照先が同じグラフに存在することを要求する。参照の種類や形状の妥当性は別途検証する。 -/
 def WellFormed (graph : Graph) : Prop :=
   graph.Pairwise (fun a b => a.id ≠ b.id) ∧
     ∀ node ∈ graph, ∀ target ∈ node.targets, target ∈ ids graph
 
-/-- The deletion set is the least set containing the selected IDs and every
-    node that depends on a deleted node. Cycles need no special policy. -/
+/-- 削除集合は、明示選択された ID と、削除される要素を参照するすべての要素を含む最小の集合とする。
+    循環する参照も、削除対象からたどれるものは同じ規則で扱える。 -/
 inductive Removed (graph : Graph) (roots : List String) : String → Prop
   | selected {id} : id ∈ roots → Removed graph roots id
   | dependent {node target} : node ∈ graph → target ∈ node.targets →
@@ -40,9 +48,8 @@ theorem deletion_preserves_references {graph : Graph} (roots : List String)
   intro removed
   exact kept (.dependent original references (targetId ▸ removed))
 
-/-- A selection grows toward required sources and toward dependents whose
-    sources have all been included. A partially covered dependent is copied
-    only if explicitly selected, in which case its required sources follow. -/
+/-- 選択範囲には必要な参照先を加え、すべての参照先を含む付随要素も取り込む。
+    参照先の一部しか含まない付随要素を取り込むには、明示選択して残りの参照先も含める必要がある。 -/
 inductive Selected (graph : Graph) (roots : List String) : String → Prop
   | root {id} : id ∈ roots → Selected graph roots id
   | required {node target} : node ∈ graph → target ∈ node.targets →
@@ -72,13 +79,14 @@ def Node.remap (rename : String → String) (node : Node) : Node :=
 def transfer (destination payload : Graph) (rename : String → String) : Graph :=
   destination ++ payload.map (Node.remap rename)
 
-/-- Selection closure produces a payload with internal references. The
-    correspondence of old and new IDs is injective on the payload IDs. -/
+/-- 転送対象の参照先はすべて転送対象内にあることを要求する。
+    異なる元 ID に同じ新 ID を割り当てず、新 ID は転送元・転送先の ID とも重複させない。 -/
 def canTransfer (destination payload : Graph) (rename : String → String) : Prop :=
   payload ≠ [] ∧ WellFormed payload ∧
     (∀ a ∈ ids payload, ∀ b ∈ ids payload, rename a = rename b → a = b) ∧
     (∀ id ∈ ids payload, rename id ∉ ids destination ∧ rename id ∉ ids payload)
 
+/-- 転送元と転送先の参照が有効で、ID の再割り当てが条件を満たすなら、追加後も参照は有効である。 -/
 theorem transfer_preserves_references {destination payload : Graph} {rename : String → String}
     (valid : WellFormed destination) (ready : canTransfer destination payload rename) :
     WellFormed (transfer destination payload rename) := by
@@ -137,9 +145,6 @@ def linePayload : Graph :=
    ⟨"constraint:edge", ["entity:edge"]⟩, ⟨"measurement:edge", ["entity:edge"]⟩]
 
 def unchangedRoot : Graph := [⟨"unrelated-probe", []⟩]
-
-def copiedId (id : String) : String :=
-  (id.splitOn ":").headD "" ++ ":copy-test:" ++ id
 
 def nestedMarker : Node := ⟨"marker", ["derived:nested"]⟩
 

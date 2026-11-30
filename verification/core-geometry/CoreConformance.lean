@@ -1,13 +1,25 @@
 import LineEdits
 import DrivingEdits
+import GeometryPolicy
 import Lean
+
+/-!
+# Rust Core の観測結果と Lean 仕様の照合
+
+Rust の公開 API を実行して得た観測結果を JSON として読み、操作ごとに期待する性質を検査する。
+この照合は観測した入力に対する回帰検証であり、Rust の全入力に対する正しさを証明するものではない。
+-/
 
 open Lean
 namespace KawaCAD.CoreConformance
 
-open ReferenceEdits (Node Graph linePayload unchangedRoot copiedId nestedMarker)
+open ReferenceEdits (Node Graph linePayload unchangedRoot nestedMarker)
 
-deriving instance FromJson for Node
+structure ObservedReference where
+  id : String
+  targets : List String
+  kind : String
+  deriving FromJson
 
 structure Figure where
   id : String
@@ -19,9 +31,12 @@ structure Figure where
   sweep_degrees : Option Float
   deriving FromJson
 
+/-- 観測値には候補の形状だけでなく、公開 API のプレビュー、確定、履歴の結果も含める。
+    エラーの分類を判定に使い、詳細な文面は失敗時の診断に使う。 -/
 structure Observation where
   id : String
   error : Option String
+  error_kind : Option String
   preview_agrees : Bool
   state_unchanged : Bool
   history_agrees : Bool
@@ -33,8 +48,11 @@ structure Observation where
   remaining_degrees : List Nat
   marker_positions : List (List Float)
   marker_count : Nat
-  references : Graph
+  reference_nodes : List ObservedReference
   deriving FromJson
+
+def Observation.references (o : Observation) : Graph :=
+  o.reference_nodes.map fun node => ⟨node.id, node.targets⟩
 
 abbrev Check := String × Bool
 abbrev Rules := Observation → List Check
@@ -44,6 +62,7 @@ def accepted (o : Observation) : Bool := o.error.isNone
 def figure (o : Observation) (id kind : String) : Option Figure :=
   o.figures.find? (fun entry => entry.id == id && entry.kind == kind)
 
+/-- 整数や有理数の仕様と浮動小数点の観測値を比較するための許容差。座標や寸法は mm を用いる。無限大や NaN は一致とみなさない。 -/
 def near (value expected : Float) : Bool :=
   value.isFinite && (value - expected).abs ≤ 0.000001
 
@@ -83,7 +102,8 @@ def fixedCircleSolution (o : Observation) : Bool :=
       near (norm (-5-cx) (-cy)) radius
   result.getD false
 
-def twoCircleSolution (o : Observation) : Bool :=
+/-- 両円の半径と点の円周への所属を照合する。中心に固定拘束がある例では中心の座標も確認する。交点の正負は限定しない。 -/
+def twoCircleSolution (fixedCenters : Bool) (o : Observation) : Bool :=
   let result := do
     let [x,y] ← (← figure o "b" "point").points.head? | none
     let left ← figure o "left" "circle"
@@ -92,8 +112,8 @@ def twoCircleSolution (o : Observation) : Bool :=
     let [bx,by_] ← right.points.head? | none
     let lr ← left.radius
     let rr ← right.radius
-    return usesParameter o 5 && near ax (-4) && near ay 0 && near bx 4 && near by_ 0 &&
-      near x 0 && near y 3 && near lr 5 && near rr 5 &&
+    let anchors := !fixedCenters || (near ax (-4) && near ay 0 && near bx 4 && near by_ 0)
+    return usesParameter o 5 && anchors && near lr 5 && near rr 5 &&
       near (norm (x-ax) (y-ay)) lr && near (norm (x-bx) (y-by_)) rr
   result.getD false
 
@@ -116,7 +136,7 @@ def succeed (geom : Observation → Bool) : Rules := fun o =>
   if accepted o then [("geometry", geom o)] else [("acceptance", false)]
 
 def reject (code : Option String := none) : Rules := fun o =>
-  match o.error with
+  match o.error_kind with
   | none => [("rejection", false)]
   | some error => [("error-code", code.isNone || code == some error)]
 
@@ -133,21 +153,31 @@ def arcPlacement (x y : Float) : Rules := succeed fun o =>
   o.marker_positions.any (fun p => atPoint p x y)
 
 def coincidenceDegrees (fixed : Bool) : Rules := succeed fun o =>
-  o.remaining_degrees == List.replicate 4 (EditContract.logicalPointDegrees fixed)
+  o.remaining_degrees == List.replicate 4 (GeometryPolicy.logicalPointDegrees fixed)
 
 def graphMatches (actual expected : Graph) : Bool :=
   actual.length == expected.length && expected.all (fun node => actual.contains node)
 
+/-- 図形の種別と観測した新 ID から対応表を作り、転送後の参照グラフを予測する。Rust が生成する ID の文字列形式は判定に使わない。 -/
 def transferRules (keepSource : Bool) : Rules := fun o =>
   let destination := unchangedRoot ++ if keepSource then linePayload else []
   let original := !keepSource ||
     ((figure o "entity:edge" "line").any fun f =>
       match f.points with | [a,b] => atPoint a 0 0 && atPoint b 10 0 | _ => false)
-  let moved := (figure o (copiedId "entity:edge") "line").any fun f =>
-    match f.points with | [a,b] => atPoint a 5 5 && atPoint b 15 5 | _ => false
-  succeed (fun _ => original && moved) o ++
-    [("remapped-references", graphMatches o.references
-      (ReferenceEdits.transfer destination linePayload copiedId))]
+  let originalIds := ReferenceEdits.ids (unchangedRoot ++ linePayload)
+  let copied := o.reference_nodes.filter (fun node => !originalIds.contains node.id)
+  let byKind := fun kind => (copied.filter (·.kind == kind)).map (·.id)
+  match byKind "entity", byKind "offset", byKind "constraint", byKind "measurement" with
+  | [edge], [offset], [rule], [measurement] =>
+    let moved := (figure o edge "line").any fun f =>
+      match f.points with | [a,b] => atPoint a 5 5 && atPoint b 15 5 | _ => false
+    let rename := fun id =>
+      if id == "entity:edge" then edge else if id == "derived:offset" then offset
+      else if id == "constraint:edge" then rule else measurement
+    succeed (fun _ => original && moved) o ++
+      [("remapped-references", (ReferenceEdits.ids o.references).eraseDups.length == o.references.length &&
+        graphMatches o.references (ReferenceEdits.transfer destination linePayload rename))]
+  | _, _, _, _ => [("remapped-references", false)]
 
 def segmentMatches (o : Observation) (segment : LineEdits.Segment) (denominator : Int) : Bool :=
   let atScaled (actual : List Float) (expected : Geometry.Point) :=
@@ -172,12 +202,12 @@ def proposedLineMatches (tool : LineEdits.Tool) (x : Int) (o : Observation) : Bo
 def drivenVerticalMatches (previous : Int) (o : Observation) : Bool :=
   match ShapeSelection.decideUpdate (DrivingEdits.problem previous 20) (DrivingEdits.candidates 20) true,
         (figure o "edge" "line").map (·.points) with
-  | .accept y, some [a,b] => usesParameter o 20 && atPoint a 0 0 && atPoint b 0 (signedFloat y)
+  | .accepted y, some [a,b] => usesParameter o 20 && atPoint a 0 0 && atPoint b 0 (signedFloat y)
   | _, _ => false
 
 def closedSquareFillet (radius : Int) : Rules := fun o =>
   let fits := Geometry.rightAngleSquareFilletFits 10 radius
-  let acceptExpected := EditContract.filletCommit true true fits
+  let acceptExpected := Geometry.filletCommit true true fits
   let resolved := o.figures.filter (fun f => f.id.startsWith "fillet:resolved:")
   let arcs := resolved.filter (·.kind == "arc")
   let lines := resolved.filter (·.kind == "line")
@@ -187,12 +217,9 @@ def closedSquareFillet (radius : Int) : Rules := fun o =>
     lines.all (fun f => match f.points with
       | [[ax,ay],[bx,by_]] => near (norm (bx-ax) (by_-ay)) (signedFloat (10-2*radius))
       | _ => false)
-  [("preflight", o.preflight == some (EditContract.filletPreflight true true)),
+  [("preflight", o.preflight == some (Geometry.filletPreflight true true)),
    ("accepts-fitting-radius", accepted o == acceptExpected),
    ("fillet-pieces", if acceptExpected then intendedGeometry else resolved.isEmpty)]
-
-def copyCollision : String :=
-  r#"DuplicateId { kind: "entity", id: "entity:copy-test:entity:edge" }"#
 
 structure Scenario where
   id : String
@@ -203,10 +230,11 @@ def scenarios : List Scenario :=
    ⟨"support-distance-reordered", succeed supportSolution⟩,
    ⟨"fixed-circle", succeed fixedCircleSolution⟩,
    ⟨"fixed-circle-reversed", succeed fixedCircleSolution⟩,
-   ⟨"two-circles", succeed twoCircleSolution⟩,
+   ⟨"two-circles", succeed (twoCircleSolution false)⟩,
+   ⟨"two-fixed-circles", succeed (twoCircleSolution true)⟩,
    ⟨"two-distances", succeed fun o =>
       usesParameter o 3 && pointAt o "a" 0 0 && pointAt o "b" 0 3 && pointAt o "c" 0 8⟩,
-   ⟨"impossible-distances", reject (some "Conflicting")⟩,
+   ⟨"impossible-distances", reject (some "conflict")⟩,
    ⟨"fixed-end-direct", succeed fun o => usesParameter o 10 && fixedEndSolution o⟩,
    ⟨"fixed-end-parameter", succeed fun o => usesParameter o 20 && fixedEndSolution o⟩,
    ⟨"fixed-end-update", succeed fun o => usesParameter o 20 && fixedEndSolution o⟩,
@@ -224,13 +252,15 @@ def scenarios : List Scenario :=
    ⟨"small-miter", succeed (miteredSquare 0.0001 0.0004)⟩,
    ⟨"scaled-miter", succeed (miteredSquare 0.001 0.004)⟩,
    ⟨"concave-fillet", fun o =>
-      reject none o ++ [("preflight", o.preflight == some (EditContract.filletPreflight true false))]⟩,
+      reject none o ++ [("preflight", o.preflight == some (Geometry.filletPreflight
+        (Geometry.closedFilletConnectedPath Geometry.concaveContour)
+        (Geometry.closedFilletConvexityGate Geometry.concaveContour)))]⟩,
    ⟨"fillet-fits", closedSquareFillet 1⟩,
    ⟨"fillet-overlapping-trims", closedSquareFillet 5⟩,
    ⟨"distinct-sweeps", fun o =>
-      reject (some "Conflicting") o ++ [("stored-sweep", arcSweepKept o)]⟩,
+      reject (some "conflict") o ++ [("stored-sweep", arcSweepKept o)]⟩,
    ⟨"duplicate-sweep", fun o =>
-      reject (some "Duplicate") o ++ [("stored-sweep", arcSweepKept o)]⟩,
+      reject (some "duplicateConstraint") o ++ [("stored-sweep", arcSweepKept o)]⟩,
    ⟨"stitch-within-range", arcPlacement 10 0⟩,
    ⟨"stitch-nearest-end", arcPlacement 10 0⟩,
    ⟨"stitch-outside-range", fun o => reject none o ++ [("no-marker", o.marker_count == 0)]⟩,
@@ -238,10 +268,10 @@ def scenarios : List Scenario :=
    ⟨"stitch-negative-start", arcPlacement 10 0⟩,
    ⟨"stitch-negative-finish", arcPlacement 0 (-10)⟩,
    ⟨"duplicate-references", transferRules true⟩,
-   ⟨"duplicate-atomic", fun o => reject (some copyCollision) o ++
+   ⟨"duplicate-atomic", fun o => reject (some "duplicateId") o ++
       [("no-partial-copy", graphMatches o.references (unchangedRoot ++ linePayload))]⟩,
    ⟨"paste-references", transferRules false⟩,
-   ⟨"paste-id-collision", reject (some copyCollision)⟩,
+   ⟨"paste-id-collision", reject (some "duplicateId")⟩,
    ⟨"delete-references", succeed fun o => graphMatches o.references unchangedRoot⟩,
    ⟨"delete-nested-references", fun o =>
       succeed (fun o => graphMatches (o.references.filter (·.id != nestedMarker.id)) unchangedRoot) o ++
@@ -253,6 +283,7 @@ def scenarios : List Scenario :=
    ⟨"vertical-positive-branch", succeed (drivenVerticalMatches 10)⟩,
    ⟨"vertical-negative-branch", succeed (drivenVerticalMatches (-10))⟩]
 
+/-- 操作別の判定に、プレビューと確定の一致、失敗時の状態維持、履歴の往復などの共通検査を加える。 -/
 def checks (scenario : Scenario) (o : Observation) : List Check :=
   [("preview", o.preview_agrees), ("history", o.history_agrees),
    ("rollback", accepted o || o.state_unchanged),
@@ -265,6 +296,7 @@ def getObservations (file : String) : IO (List Observation) := do
   | .ok observations => pure observations
   | .error message => throw (IO.userError s!"Invalid Core observations: {message}")
 
+/-- 実行前にシナリオ ID の欠落・重複・余分な入力を検出する。個々の判定に失敗した場合は、シナリオと検査項目を出力する。 -/
 def run (observations : List Observation) : IO UInt32 := do
   let identifiers := observations.map (·.id)
   let expected := scenarios.map (·.id)

@@ -1,5 +1,12 @@
 import NumericalSolver
 
+/-!
+# オフセットとフィレットの数値モデル
+
+入力図形を連続した経路として扱い、オフセット距離やフィレット半径から候補図形を生成する。
+浮動小数点演算を用いる実行例を収録する。曲線の近似や交差判定の対象範囲は、該当する関数のコメントに示す。
+-/
+
 namespace KawaCAD.DerivedGeometry
 open KawaCAD.Constraints
 open KawaCAD.NumericalSolver (XY norm unit radians)
@@ -148,8 +155,8 @@ def shiftedPiece (source : Piece) (leftDistance : Float) : GeometryResult (List 
     return edges.map Piece.line
   | .circle _ => throw .unsupported
 
--- The cutoff compares a sine, so changing only the lengths of the
--- input edges does not change the parallelism decision.
+-- 平行判定のしきい値は方向ベクトルのなす角の正弦に適用する。
+-- 同じ角度であれば、入力辺の長さだけが変わっても判定は変わらない。
 def lineIntersection (a b : Line) : GeometryResult XY := do
   let u ← directionUnit (direction a)
   let v ← directionUnit (direction b)
@@ -244,13 +251,13 @@ def piecesCross (a b : Piece) : Bool :=
 def hasCrossing (pieces : List Piece) : Bool :=
   pieces.zipIdx.any (fun (piece, i) => (pieces.drop (i+1)).any (piecesCross piece))
 
--- The signed area determines the interior side of a closed path.
--- Integrate cross(position, velocity) piecewise to avoid using endpoint chords for curves.
+-- 閉じた経路の内側を符号付き面積から求める。
+-- 曲線の端点を直線で結んで近似すると面積が変わるため、各区間で位置と速度の外積を積分する。
 def signedAreaTwice : Piece → Float
   | .line (a,b) => cross a b
   | .arc a => cross a.center (sub (a.point 1) (a.point 0)) + a.radius*a.radius*radians a.sweep
   | .bezier c =>
-    -- Integral of cross(B,B') via the exact cubic power coefficients.
+    -- 3次ベジェ曲線の多項式係数を使い、位置 B と導関数 B′ の外積を積分する。
     let a := c.start
     let b := scale 3 (sub c.firstHandle a)
     let d := scale 3 (add (sub c.secondHandle (scale 2 c.firstHandle)) a)
@@ -258,6 +265,8 @@ def signedAreaTwice : Piece → Float
     cross a (sub c.finish a) + cross b d / 3 + cross b e / 2 + cross d e / 5
   | .circle c => 2 * 3.141592653589793 * c.radius*c.radius
 
+/-- 元の経路から距離を取って各区間を生成し、隣り合う区間の端を接続する。
+    閉じた経路では、退化や進行方向の反転など、閉じたオフセットとして成立しない候補を除外する。 -/
 def offsetPath (sources : List Piece) (side : OffsetDirection) (distance : Float)
     (closed : Bool) : GeometryResult (List Piece) := do
   if !distance.isFinite || distance ≤ epsilon then throw .invalidDimension
@@ -310,7 +319,7 @@ def lineCorner (radius : Float) (entry exit : Line) : GeometryResult LineCorner 
   let turn := cross incoming outgoing
   if turn.abs ≤ epsilon then throw .degenerate
   let cosine := dot incoming outgoing
-  -- tan(turn/2) = sin(turn)/(1 + cos(turn)).
+  -- 半角公式 tan(turn/2) = sin(turn)/(1 + cos(turn)) を使う。
   let trim := radius * turn.abs / (1 + cosine)
   if !trim.isFinite || trim ≤ epsilon || trim >= norm (direction entry) ||
     trim >= norm (direction exit) then throw .collapse
@@ -323,6 +332,8 @@ def closedConvex (edges : List Line) : Bool :=
   let area := (edges.map (fun edge => cross edge.1 edge.2)).foldl (· + ·) 0
   area.abs > 0 && (cyclic edges).all (fun (a,b) => sign area * cross (direction a) (direction b) > 0)
 
+/-- 線分が共有する角ごとに接点を求め、残る線分と円弧を構成する。
+    同じ辺の両端を処理する場合は、両端のトリムを適用しても辺が残ることを確認する。 -/
 def filletLines (edges : List Line) (radius : Float) (closed : Bool) : GeometryResult (List Piece) := do
   if edges.length < (if closed then 3 else 2) then throw .unsupported
   if !pathConnected edges closed then throw .disconnected
