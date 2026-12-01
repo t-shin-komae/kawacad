@@ -1,4 +1,4 @@
-import Constraints
+import spec.Constraints
 
 /-!
 # 編集前後の文書で定義する確定条件

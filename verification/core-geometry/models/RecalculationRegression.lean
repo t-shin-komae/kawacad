@@ -1,4 +1,4 @@
-import ShapeSelection
+import spec.ShapeSelection
 
 /-!
 # 旧再計算処理の回帰例

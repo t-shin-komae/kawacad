@@ -1,5 +1,5 @@
-import EditContract
-import Geometry
+import spec.EditContract
+import spec.Geometry
 
 /-!
 # 幾何編集で維持する性質の証明

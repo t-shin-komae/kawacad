@@ -1,6 +1,6 @@
-import LineEdits
-import DrivingEdits
-import GeometryPolicy
+import models.LineEdits
+import models.DrivingEdits
+import spec.GeometryPolicy
 import Lean
 
 /-!

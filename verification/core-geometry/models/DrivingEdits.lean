@@ -1,4 +1,4 @@
-import ShapeSelection
+import spec.ShapeSelection
 
 /-!
 # 固定中心を持つ2円の駆動編集

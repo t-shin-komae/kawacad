@@ -1,4 +1,4 @@
-import NumericalSolver
+import models.NumericalSolver
 
 /-!
 # ヤコビ行列による自由度と拘束状態の評価

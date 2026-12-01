@@ -1,4 +1,4 @@
-import EditContract
+import spec.EditContract
 
 /-!
 # 削除・複製・ペーストにおける参照の維持

@@ -1,5 +1,5 @@
-import EditContract
-import Geometry
+import spec.EditContract
+import spec.Geometry
 
 /-!
 # 許容候補の順位と複数解の選択

@@ -10,15 +10,17 @@ cd "$(dirname "$0")/../.."
 build=$(mktemp -d)
 trap 'rm -rf "$build"' EXIT
 export LEAN_PATH="$build${LEAN_PATH:+:$LEAN_PATH}"
+mkdir -p "$build/spec" "$build/models" "$build/conformance"
 
-for module in Geometry Constraints EditSpecification Recalculation SolverModel NumericalSolver DegreesOfFreedom DerivedGeometry \
-  EditContract GeometryPolicy ShapeSelection RecalculationRegression FeasibleUpdates FurtherFindings \
-  ReferenceEdits LineEdits DrivingEdits; do
-  lean -o "$build/$module.olean" "verification/core-geometry/$module.lean"
+for module in spec.Geometry spec.Constraints spec.EditSpecification spec.Recalculation \
+  spec.EditContract spec.GeometryPolicy spec.ShapeSelection models.SolverModel \
+  models.NumericalSolver models.DegreesOfFreedom models.DerivedGeometry models.RecalculationRegression \
+  models.FeasibleUpdates models.FurtherFindings models.ReferenceEdits models.LineEdits models.DrivingEdits; do
+  lean -o "$build/${module//.//}.olean" "verification/core-geometry/${module//.//}.lean"
 done
 
 cargo run --quiet --locked -p kawacad-core --example lean_conformance > "$build/observations.json"
 if [[ $# -eq 1 ]]; then
   set -- strict
 fi
-lean --run verification/core-geometry/CoreConformance.lean "$build/observations.json" "$@"
+lean --run verification/core-geometry/conformance/CoreConformance.lean "$build/observations.json" "$@"

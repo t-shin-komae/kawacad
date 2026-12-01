@@ -1,4 +1,4 @@
-import ShapeSelection
+import spec.ShapeSelection
 
 /-!
 # 駆動寸法を変更できる具体例

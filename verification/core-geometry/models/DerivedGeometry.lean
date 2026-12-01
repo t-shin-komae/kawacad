@@ -1,4 +1,4 @@
-import NumericalSolver
+import models.NumericalSolver
 
 /-!
 # オフセットとフィレットの数値モデル
