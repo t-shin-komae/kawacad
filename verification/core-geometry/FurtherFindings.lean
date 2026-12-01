@@ -1,8 +1,16 @@
-import Recalculation
+import GeometryPolicy
+
+/-!
+# 派生参照と一致拘束の回帰例
+
+円形オフセットの無効化で縫い始め点の参照が残る例と、一致拘束を辺ごとに数えると自由度を過小評価する例を扱う。
+ここで比較するのは旧処理で起きた問題と、それを判定できる幾何条件である。
+-/
 
 namespace KawaCAD.FurtherFindings
 open KawaCAD.Constraints
 open KawaCAD.Recalculation (remainingDegrees)
+open KawaCAD.GeometryPolicy (logicalPointDegrees)
 
 def liveStitchTargets (live : List Id) (targets : List Id) : Prop :=
   ∀ target ∈ targets, target ∈ live
@@ -34,6 +42,7 @@ def cycleContext (x y : Int) : Context Int where
   sinDegrees := fun _ => 0
   cosDegrees := fun _ => 1
 
+/-- 閉路上の各点へ同じ変位を加えると、どの一致拘束も成立したままになる。固定点のない論理点には縦横の移動が残る。 -/
 theorem coincident_cycle_can_translate_in_both_coordinates (x y : Int) :
     allSatisfied (cycleContext x y) cycleRules := by
   simp [allSatisfied, cycleRules, cycleContext, holds, has, pointAt]
@@ -42,5 +51,10 @@ theorem summing_cycle_reductions_counts_the_same_freedom_twice :
     remainingDegrees (cycleContext 0 0).entity
       (List.replicate 4 (.point ⟨0,0⟩ : Entity Int)) cycleRules = 0 := by
   decide
+
+theorem closed_coincidence_chain_retains_two_translation_degrees (x y : Int) :
+    logicalPointDegrees false = 2 ∧
+      allSatisfied (cycleContext x y) cycleRules :=
+  ⟨rfl, coincident_cycle_can_translate_in_both_coordinates x y⟩
 
 end KawaCAD.FurtherFindings

@@ -1,5 +1,12 @@
 import Std
 
+/-!
+# 幾何拘束の成立条件
+
+拘束の入力形式、参照先の解決、候補形状に対する成立条件を記述する。候補の生成手順や反復回数には依存しない。
+対象の種類や接続などの追加条件と、座標を代入した後の成立条件を分けて扱う。
+-/
+
 namespace KawaCAD.Constraints
 
 abbrev Id := String
@@ -86,7 +93,7 @@ theorem freeze_preserves_resolved_length (parameters : Id → Option S) (id : Id
       simp [Length.freeze, Length.resolve, found]
     · simp [Length.freeze, Length.resolve, withoutParameter, matching]
 
--- Typed inputs encode arity and value kind. Angle is fixed in degrees.
+-- 対象の個数と指定できる値の種類を型で表す。角度は度で指定し、長さのパラメーターとは区別する。
 inductive Constraint (S : Type) where
   | coincident (first second : PointTarget)
   | horizontal (target : OrientationTarget)
@@ -151,7 +158,8 @@ inductive Entity (S : Type) where
   | arc (circle : Circle S) (startDegrees sweepDegrees : S)
   | bezier (start startHandle endHandle finish : Point S)
 
-/-- Interpret with exact scalar arithmetic and sine/cosine in degrees. -/
+/-- 座標の演算と度単位の三角関数を外部から与える。
+    固定拘束の基準座標は、候補図形から計算せず、編集前の状態から渡す。 -/
 structure Context (S : Type) where
   entity : Id → Option (Entity S)
   offsetLine : Id → Id → Option (Segment S)
@@ -229,7 +237,7 @@ def endpointAt (c : Context S) (target : EndpointTarget) :
   match ← c.entity target.id with
   | .line (a,b) | .centerLine (a,b) => return (.line, pos, sub (side.select b a) pos)
   | .arc circle _ sweep =>
-      -- Only direction matters here. The signed sweep supplies the sign.
+      -- ここでは接線の向きだけを使う。円弧の進行方向は符号付き掃引角から求める。
       return (.arc, pos, scale (side.select sweep (-sweep)) (normal (sub pos circle.center)))
   | .bezier _ a b _ => return (.bezier, pos, sub (side.select a b) pos)
   | _ => none
@@ -273,8 +281,8 @@ def perpendicularDistance (p : Point S) (line : Segment S) (mm : S) : Prop :=
 def smoothConnection (p q u v : Point S) : Prop :=
   p = q ∧ cross u v = 0 ∧ dot u v < 0
 
-/-- Satisfaction after solving. A missing or incompatible target cannot satisfy a constraint.
-    The caller supplies valid primitive geometry and the fixed-point positions before the edit. -/
+/-- 求解後の候補が拘束を満たす条件を定義する。対象が見つからない場合や対象の種類が合わない場合は不成立とする。
+    図形自体の妥当性と固定点の編集前座標は呼び出し元が用意する。 -/
 def holds (c : Context S) : Constraint S → Prop
   | .coincident a b =>
       has (pointAt c a) fun p => pointAt c b = some p
@@ -347,8 +355,8 @@ def holds (c : Context S) : Constraint S → Prop
       has (lineAt c a) fun u => has (lineAt c b) fun v =>
         normSq (direction u) = normSq (direction v)
 
--- Admission may precede propagation. Coincidence links can certify a
--- shared logical endpoint even before both coordinates have been assigned.
+-- 拘束の追加可否は、座標の伝播前に判定することがある。
+-- 一致拘束で同じ論理点になっていれば、現在の座標が揃う前でも共有端点として扱える。
 def tangentAdmissible (c : Context S) (linked : PointTarget → PointTarget → Prop)
     (line arc : EndpointTarget) : Prop :=
   has (endpointAt c line) fun (lineKind, p, _) =>

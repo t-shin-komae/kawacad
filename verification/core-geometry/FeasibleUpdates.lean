@@ -1,6 +1,14 @@
 import ShapeSelection
 
+/-!
+# 駆動寸法を変更できる具体例
+
+固定点と既存拘束を保てる座標を構成し、寸法変更に成立する解があることを示す。
+1つの成立例は解の存在を示すが、解の一意性、優先順位、数値ソルバーがその解を発見することまでは保証しない。
+-/
+
 namespace KawaCAD.FeasibleUpdates
+open EditContract (classifyEdit SearchEvidence Outcome)
 open KawaCAD.Constraints
 
 abbrev Position := Point Int
@@ -16,7 +24,7 @@ private def context (entities : List (Id × Entity Int)) (anchors : List (Id × 
   fixedBefore := fun t => match t with
     | .entity id => (anchors.find? (fun pair => pair.1 == id)).map Prod.snd
     | .control .. => none
-  -- These examples have no angular constraints.
+  -- この例の拘束には角度が含まれないため、三角関数の値は判定に使われない。
   sinDegrees := fun _ => 0
   cosDegrees := fun _ => 1
 
@@ -28,8 +36,8 @@ def supportContext (size bx shift : Int) : Context Int :=
   context [("a", .point ⟨0,0⟩), ("b", .point ⟨bx,12⟩),
     ("edge", .line (⟨shift,12⟩, ⟨shift + 20,12⟩))] [("a", ⟨0,0⟩)] size
 
--- A free horizontal translation of the supporting segment remains; the
--- rule is incidence on its supporting line, including beyond its ends.
+-- 支持線分には水平方向へ平行移動する自由度が残る。
+-- 直線上拘束は支持直線への所属を要求するので、交点が線分の端点の外側にあっても成立する。
 theorem point_on_line_change_has_solutions_with_free_segment_translation (shift : Int) :
     allSatisfied (supportContext 15 9 shift) distanceWithSupport := by
   simp [allSatisfied, distanceWithSupport, supportContext, context, target, holds, has,
@@ -47,7 +55,7 @@ theorem current_point_on_line_state_is_feasible :
 theorem preferred_point_when_the_support_line_stays_at_its_old_height :
     let problem := KawaCAD.ShapeSelection.circleSlice 5 12 15
     problem.covers [9, -9] ∧
-      KawaCAD.ShapeSelection.decideUpdate problem [9,-9] true = .accept 9 := by
+      KawaCAD.ShapeSelection.decideUpdate problem [9,-9] true = .accepted 9 := by
   exact ⟨KawaCAD.ShapeSelection.circle_slice_branches_are_exhaustive 5 12 15 9 (by decide),
     by decide⟩
 
@@ -82,9 +90,8 @@ def fixedCircleContext (size : Int) (a b : Position) : Context Int :=
   context [("a", .point a), ("b", .point b), ("circle", .circle ⟨⟨0,0⟩,5⟩)]
     [("a", ⟨-5,0⟩)] size
 
--- Several directions for B are feasible while A and the reference circle
--- keep their current positions. The choice of distance target order
--- leaves the mathematical condition unchanged.
+-- A と参照円を元の状態に保ったまま、B は複数の方向へ移動できる。
+-- 距離拘束の2つの対象を入れ替えても、成立条件は変わらない。
 theorem moving_the_free_point_can_preserve_the_fixed_point_in_both_target_orders :
     allSatisfied (fixedCircleContext 20 ⟨-5,0⟩ ⟨-25,0⟩) (fixedCircleRules true) ∧
     allSatisfied (fixedCircleContext 20 ⟨-5,0⟩ ⟨-25,0⟩) (fixedCircleRules false) ∧
@@ -125,12 +132,42 @@ theorem two_distances_can_move_to_a_tangent_solution :
   simp [allSatisfied, twoDistanceContext, twoDistanceRules, context, target, holds, has,
     pointAt, positiveLength, Length.resolve, normSq, dot, sub]
 
--- Control case: the radius and axis tests are both geometrically relevant.
--- Freedom on an unrelated or movable line cannot resolve an inconsistent
--- distance pair.
+-- 固定2点からの距離の組が両立しない例。ほかの図形や支持線分に自由度が残っていても、この距離の矛盾は解消できない。
 theorem two_distances_really_conflict_if_their_sum_is_too_small (x y : Int)
     (first : x*x + y*y = 4) (second : x*x + (y-8)*(y-8) = 25) : False := by
   simp only [Int.sub_mul, Int.mul_sub, Int.mul_comm] at second
+  omega
+
+theorem driving_distance_witness_justifies_acceptance :
+    let admitted := fun x : Int =>
+      Constraints.allSatisfied (FeasibleUpdates.supportContext 15 x 0) FeasibleUpdates.distanceWithSupport
+    classifyEdit true (SearchEvidence.witness (admitted := admitted) 9
+      (FeasibleUpdates.point_on_line_change_has_solutions_with_free_segment_translation 0)) =
+        Outcome.accepted 9 := rfl
+
+private theorem component_le_radius (x y radius : Int) (positive : 0 ≤ radius)
+    (distance : x*x + y*y = radius*radius) : y ≤ radius := by
+  by_cases h : y ≤ radius
+  · exact h
+  · have product : 0 < (y-radius)*(y+radius) := Int.mul_pos (by omega) (by omega)
+    rw [Int.mul_add, Int.sub_mul, Int.sub_mul, Int.mul_comm radius y] at product
+    have nonnegative := Geometry.square_nonnegative x
+    omega
+
+-- 共通分母を払って整数の式にする。この証明は有理座標のすべての候補を対象とする。
+-- 座標格子の細かさや数値探索の手順には依存しない。
+theorem impossible_distance_pair_at_any_rational_scale (x y denominator : Int)
+    (positive : 0 < denominator)
+    (first : x*x + y*y = (2*denominator)*(2*denominator))
+    (second : x*x + (y-8*denominator)*(y-8*denominator) =
+      (5*denominator)*(5*denominator)) : False := by
+  have upper := component_le_radius x y (2*denominator) (by omega) first
+  have flipped : x*x + (8*denominator-y)*(8*denominator-y) =
+      (5*denominator)*(5*denominator) := by
+    have neg : 8*denominator-y = -(y-8*denominator) := by omega
+    rw [neg, Int.neg_mul, Int.mul_neg, Int.neg_neg]
+    exact second
+  have lower := component_le_radius x (8*denominator-y) (5*denominator) (by omega) flipped
   omega
 
 end KawaCAD.FeasibleUpdates

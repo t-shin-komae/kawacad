@@ -1,21 +1,17 @@
 import Constraints
+import EditSpecification
+
+/-!
+# 依存関係、再計算、編集履歴
+
+依存関係の追跡、派生要素の解決、編集候補の準備と検証、Undo・Redo を扱う。
+候補の探索方法は外部から受け取り、確定時には EditSpecification.lean の条件で編集前後を比較する。
+-/
 
 namespace KawaCAD.Recalculation
 open KawaCAD.Constraints
 
-/-- The directed dependency is from the value producer to its consumer. -/
-inductive Node where
-  | parameter (id : Id)
-  | constraint (id : Id)
-  | entity (id : Id)
-  | derived (id : Id)
-  | measurement (id : Id)
-  | stitchMarker (id : Id)
-  deriving DecidableEq
-
-inductive Affects (edge : Node → Node → Prop) : Node → Node → Prop where
-  | direct : edge input output → Affects edge input output
-  | next : Affects edge input intermediate → edge intermediate output → Affects edge input output
+open KawaCAD.EditSpecification (Node Affects Snapshot GeometryState Angles CanCommit DerivedKind)
 
 theorem topological_order_prevents_dependency_cycle {edge : Node → Node → Prop}
     (rank : Node → Nat) (ordered : ∀ a b, edge a b → rank a < rank b)
@@ -24,8 +20,8 @@ theorem topological_order_prevents_dependency_cycle {edge : Node → Node → Pr
   | direct h => exact ordered _ _ h
   | next _ h earlier => exact Nat.lt_trans earlier (ordered _ _ h)
 
--- Offset-based point constraints add the edge derived → entity to the
--- ordinary source edges. Such a constraint may only add an acyclic edge.
+-- 派生オフセットを参照する点の拘束は、派生要素から図形への依存を加える。
+-- 元図形から派生要素への依存と合わせて閉路になるなら、この拘束は追加できない。
 def noOffsetFeedback (edge : Node → Node → Prop) (pointOwner offset : Id) : Prop :=
   ¬ Affects edge (.entity pointOwner) (.derived offset)
 
@@ -36,7 +32,7 @@ theorem feeding_a_point_back_into_its_own_offset_creates_cycle (edge : Node → 
     Affects edge (.entity pointOwner) (.entity pointOwner) :=
   .next source follows
 
-/-- Equivalence closure of direct coincidence edges between point targets. -/
+/-- 点対象どうしの直接の一致関係について、反射・対称・推移で閉じた同値関係を表す。 -/
 inductive Coincident : (PointTarget → PointTarget → Prop) → PointTarget → PointTarget → Prop where
   | edge : links a b → Coincident links a b
   | refl : Coincident links a a
@@ -74,8 +70,9 @@ def arcEndpoint (entities : Id → Option (Entity S)) : PointTarget → Bool
       | _ => false
   | _ => false
 
--- Component counting weights from constraint_status.rs, for already
--- resolved, satisfied rules. This is a display heuristic, not Jacobian rank.
+-- 参照解決済みで成立している拘束に、種別ごとの自由度の減少量を割り当てる。
+-- 単純に合計すると一致拘束の閉路を重複計上する例は FurtherFindings.lean で扱う。
+-- ヤコビ行列のランクに基づく一次の自由度は DegreesOfFreedom.lean で扱う。
 def reduction (entities : Id → Option (Entity S)) : Constraint S → Nat
   | .fixed t => if arcEndpoint entities t then 1 else 2
   | .coincident a b => if arcEndpoint entities a || arcEndpoint entities b then 1 else 2
@@ -105,23 +102,12 @@ theorem fixed_horizontal_dimensioned_line_has_no_remaining_degrees :
       .segmentLength "line" (.fixedMm 10)] = 0 := by
   decide
 
-inductive OffsetDirection where
-  | left | right | inward | outward
-  deriving DecidableEq
-
-inductive DerivedKind (S : Type) where
-  | offset (distance : Length S) (direction : OffsetDirection) (selectedResolvedIds : List Id)
-  | fillet (radius : Length S) (closed : Bool)
-
 structure Derived (S : Type) where
   id : Id
   sources : List Id
   kind : DerivedKind S
 
-def Derived.dimension (item : Derived S) : Length S :=
-  match item.kind with
-  | .offset distance _ _ => distance
-  | .fillet radius _ => radius
+def Derived.dimension (item : Derived S) : Length S := item.kind.dimension
 
 def Derived.freeze (id : Id) (replacement : S) (item : Derived S) : Derived S :=
   { item with kind :=
@@ -136,7 +122,7 @@ theorem freeze_preserves_derived_dimension (parameters : Id → Option S) (id : 
   cases item with
   | mk itemId sources kind =>
     cases kind <;>
-      simp [Derived.freeze, Derived.dimension,
+      simp [Derived.freeze, Derived.dimension, DerivedKind.dimension,
         freeze_preserves_resolved_length parameters id current found]
 
 def Derived.references (item : Derived S) (id : Id) : Bool :=
@@ -145,11 +131,11 @@ def Derived.references (item : Derived S) (id : Id) : Bool :=
   | .fixedMm _ => false
 
 inductive Failure where
-  | invalidInput | missingReference | cycle | geometry | conflict | didNotConverge
+  | invalidInput | missingReference | cycle | geometry | invalidCandidate | conflict | didNotConverge
   deriving DecidableEq, Repr
 
--- A source can be an ordinary entity or a nested derived element. The
--- geometry callback checks the specific offset/fillet shape and dimensions.
+-- 元要素は通常図形の場合と別の派生要素の場合がある。
+-- 個々のオフセットやフィレットの形状と寸法は、外部から与えた形状生成関数で検証する。
 def resolveDerived [LT S] [OfNat S 0] [DecidableRel (fun a b : S => a < b)]
     (base : Id → Option G) (findDerived : Id → Option (Derived S))
     (parameters : Id → Option S)
@@ -172,45 +158,6 @@ theorem recursive_resolution_rejects_active_id
     (fuel : Nat) (active : List Id) (id : Id) (cycle : id ∈ active) :
     resolveDerived base derived parameters generate (fuel + 1) active id = .error .cycle := by
   simp [resolveDerived, cycle] <;> rfl
-
-structure SolverPasses (G : Type) where
-  ordinary : G → Except Failure G
-  pairedAxisDistances : G → Except Failure G
-  tangent : G → Except Failure G
-  preserveCoincidentLineShapes : G → Except Failure G
-  rectangularChains : G → Except Failure G
-  midpoint : G → Except Failure G
-  polygon : G → G → Except Failure G
-  offsetLines : G → Except Failure G
-  circles : G → Except Failure G
-  propagateCoincidence : G → G → Except Failure G
-  earlyNonCoincidentConflict : G → Bool
-  equivalent : G → G → Bool
-
-def SolverPasses.step (passes : SolverPasses G) (previous : G) : Except Failure G := do
-  let g ← passes.ordinary previous
-  let g ← passes.pairedAxisDistances g
-  let g ← passes.tangent g
-  let g ← passes.preserveCoincidentLineShapes g
-  let g ← passes.rectangularChains g
-  let g ← passes.midpoint g
-  let g ← passes.polygon previous g
-  let g ← passes.offsetLines g
-  passes.circles g
-
--- Unchanged optional passes are supplied as identities. A returned
--- candidate still needs a final check; an early conflict is not a solution.
-def iterateSolver (passes : SolverPasses G) : Nat → G → Except Failure G
-  | 0, _ => .error .didNotConverge
-  | fuel + 1, before => do
-      let g ← passes.step before
-      if passes.earlyNonCoincidentConflict g then return g
-      let propagated ← passes.propagateCoincidence before g
-      if passes.equivalent before propagated then return propagated
-      iterateSolver passes fuel propagated
-
-theorem exhausted_solver_rejects (passes : SolverPasses G) (input : G) :
-    iterateSolver passes 0 input = .error .didNotConverge := rfl
 
 theorem paired_axis_distance_cannot_exceed_total (axis other total : Nat)
     (components : axis * axis + other * other = total * total) : axis ≤ total := by
@@ -296,6 +243,7 @@ def uniqueName (parameters : Table (Parameter S)) (id : Id) (name : String) : Pr
   ∀ key parameter, key ≠ id → parameters key = some parameter →
     parameter.name.trim ≠ name.trim
 
+/-- 編集要求を候補文書へ反映する。パラメーターを削除するときは参照を指定の固定値へ置き換える。この段階では求解や履歴への反映を行わない。 -/
 noncomputable def prepare [LE S] [OfNat S 0] (edit : Edit S G)
     (d : Document S G) : Except Failure (Document S G) := by
   classical
@@ -334,44 +282,50 @@ noncomputable def prepare [LE S] [OfNat S 0] (edit : Edit S G)
     | .editGeometry geometry => return { d with geometry }
     | .editDerived derived => return { d with derived }
 
--- Derived formulas failing after a parameter edit must leave the old state
--- intact. Ordinary geometry edits can discard unresolvable derived elements.
-def Edit.isParameterUpdate : Edit S G → Bool
-  | .updateParameter .. | .setParameterValue .. | .deleteParameter .. => true
-  | _ => false
+def Edit.kind : Edit S G → EditSpecification.EditKind
+  | .updateParameter .. | .setParameterValue .. | .deleteParameter .. => .parameter
+  | .setConstraintValue .. => .drivingDimension
+  | .updateConstraint _ rule =>
+    match rule with
+    | .distance .. | .horizontalDistance .. | .verticalDistance ..
+    | .pointLineDistance .. | .lineLineDistance .. | .segmentLength ..
+    | .angle .. | .diameter .. | .radius .. => .drivingDimension
+    | _ => .other
+  | .editGeometry .. => .source
+  | .deleteConstraint .. => .deletion
+  | _ => .other
 
-def coreChecksDerivedBeforePruning (edit : Edit S G) (derived : List (Derived S)) : Bool :=
-  match edit with
-  | .updateParameter .. | .deleteParameter .. => true
-  | .setParameterValue id _ => derived.any (·.references id)
-  | _ => false
-
--- Full validation supplies target and duplicate checks, fixed-anchor checks
--- against the previous geometry, lock checks, and resolved-reference checks.
--- The geometry and status kernels are interchangeable with a Rust trace or
--- a mathematical implementation; the transaction order is defined here.
+/-- 探索側は候補の図形を返す。文書の比較に使う図形と参照を取り出す写像を渡す。 -/
 structure Recalculator (S G : Type) where
+  angles : Angles S
+  geometryView : G → GeometryState S
   validateEdit : Document S G → Document S G → Edit S G → Except Failure Unit
   solve : Document S G → Except Failure G
-  check : Document S G → Document S G → Except Failure Unit
-  unresolvable : Document S G → List Id
   finalize : Document S G → Document S G → Except Failure (Document S G)
   statuses : Document S G → Table Status
 
-inductive Policy where
-  | specification
-  | currentCore
-  deriving DecidableEq
+def Document.snapshot (d : Document S G) (view : G → GeometryState S) : Snapshot S where
+  toGeometryState := view d.geometry
+  parameters := parameterValues d.parameters
+  constraints := d.constraints
+  derivations := fun id => (d.derived.find? (·.id == id)).map fun item =>
+    ⟨item.sources.map (fun source =>
+      if (view d.geometry).entities source |>.isSome then .entity source else .derived source),
+      item.kind⟩
 
-def mustKeepDerived (policy : Policy) (edit : Edit S G) (items : List (Derived S)) : Bool :=
-  match policy with
-  | .specification => edit.isParameterUpdate
-  | .currentCore => coreChecksDerivedBeforePruning edit items
-
--- Current parameter changes compare fixed anchors after replacing the geometry.
-def fixedCheckReference (policy : Policy) (isParameterUpdate : Bool)
-    (before solved : G) : G :=
-  if policy = .currentCore && isParameterUpdate then solved else before
+/-- 操作が直接変更した対象。拘束で結ばれた図形への波及は確定条件の依存関係で求める。 -/
+def Edit.roots (edit : Edit S G) (before requested : Snapshot S) : Node → Prop :=
+  match edit with
+  | .addParameter id _ | .updateParameter id _ | .setParameterValue id _ | .deleteParameter id _ =>
+      (· = .parameter id)
+  | .addConstraint id _ | .updateConstraint id _ | .setConstraintValue id _ | .deleteConstraint id =>
+      (· = .constraint id)
+  | .editGeometry _ => fun node => match node with
+      | .entity id => before.entities id ≠ requested.entities id
+      | _ => False
+  | .editDerived _ => fun node => match node with
+      | .derived id => before.derivations id ≠ requested.derivations id
+      | _ => False
 
 def losesResolvedReference (removed : List Id) : Constraint S → Bool
   | .pointOnLine _ (.offsetEdge offset _) => removed.contains offset
@@ -391,38 +345,78 @@ theorem pruning_offset_removes_constraints_that_reference_it (d : Document S G)
     (pruneDerived d removed).constraints ruleId = none := by
   simp [pruneDerived, reference, losesResolvedReference, removedOffset]
 
-def recalculatePrepared (engine : Recalculator S G) (policy : Policy) (edit : Edit S G)
-    (old candidate : Document S G) : Except Failure (Document S G) := do
-  engine.validateEdit old candidate edit
-  let solved ← engine.solve candidate
-  let solved := { candidate with geometry := solved, removedWarnings := [] }
-  engine.check (fixedCheckReference policy edit.isParameterUpdate old solved) solved
-  let failed := engine.unresolvable solved
-  if mustKeepDerived policy edit solved.derived && !failed.isEmpty then throw .geometry
-  let pruned := pruneDerived solved failed
-  let checked ← engine.finalize old pruned
-  return { checked with statuses := engine.statuses checked }
+section
+variable {S G : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
+  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
 
-noncomputable def recalculate [LE S] [OfNat S 0]
-    (engine : Recalculator S G) (policy : Policy) (edit : Edit S G) (old : Document S G) :
-    Except Failure (Document S G) := do
+private noncomputable def unresolvable (d : Document S G) (view : G → GeometryState S) : List Id :=
+  open Classical in Id.run do
+    let snapshot := d.snapshot view
+    let invalid := d.derived.filterMap fun item =>
+      if ∃ definition, snapshot.derivations item.id = some definition ∧
+          EditSpecification.derivationResolves snapshot item.id definition then none
+      else some item.id
+    -- 無効になった派生要素を参照する派生要素も、依存辺をたどって整理対象に含める。
+    return d.derived.filterMap fun item =>
+      if item.id ∈ invalid ∨ ∃ id ∈ invalid,
+          Affects (EditSpecification.derivationDependency snapshot) (.derived id) (.derived item.id)
+      then some item.id else none
+
+/-- 操作を検証し、求解と後処理を行う。最後に編集前後の状態が確定条件を満たすかを調べる。 -/
+noncomputable def recalculatePrepared (engine : Recalculator S G) (edit : Edit S G)
+    (old requested : Document S G) : Except Failure (Document S G) :=
+  open Classical in do
+    engine.validateEdit old requested edit
+    let geometry ← engine.solve requested
+    let solved := { requested with geometry, removedWarnings := [] }
+    let failed := unresolvable solved engine.geometryView
+    if EditSpecification.preserveDerived edit.kind && !failed.isEmpty then throw .geometry
+    let checked ← engine.finalize old (pruneDerived solved failed)
+    let before := old.snapshot engine.geometryView
+    let input := requested.snapshot engine.geometryView
+    if ¬ CanCommit engine.angles edit.kind (edit.roots before input) before input
+        (checked.snapshot engine.geometryView) then throw .invalidCandidate
+    return { checked with statuses := engine.statuses checked }
+
+noncomputable def recalculate [LE S] (engine : Recalculator S G) (edit : Edit S G)
+    (old : Document S G) : Except Failure (Document S G) := do
   let candidate ← prepare edit old
-  recalculatePrepared engine policy edit old candidate
+  recalculatePrepared engine edit old candidate
 
-theorem specification_rejects_an_unresolvable_derivation_after_parameter_update
-    (engine : Recalculator S G) (edit : Edit S G) (old candidate : Document S G)
-    (solved : G)
-    (isUpdate : edit.isParameterUpdate = true)
-    (valid : engine.validateEdit old candidate edit = .ok ())
-    (solution : engine.solve candidate = .ok solved)
-    (checked : engine.check old { candidate with geometry := solved, removedWarnings := [] } = .ok ())
-    (invalid : (engine.unresolvable { candidate with geometry := solved, removedWarnings := [] }).isEmpty = false) :
-    recalculatePrepared engine .specification edit old candidate = .error .geometry := by
-  simp [recalculatePrepared, fixedCheckReference, mustKeepDerived, valid, solution, checked, isUpdate, invalid,
-    Bind.bind, Except.bind]
+theorem recalculated_state_satisfies_edit_specification
+    (engine : Recalculator S G) (edit : Edit S G) (old requested next : Document S G)
+    (success : recalculatePrepared engine edit old requested = .ok next) :
+    let before := old.snapshot engine.geometryView
+    let input := requested.snapshot engine.geometryView
+    CanCommit engine.angles edit.kind (edit.roots before input) before input
+      (next.snapshot engine.geometryView) := by
+  classical
+  unfold recalculatePrepared at success
+  cases valid : engine.validateEdit old requested edit with
+  | error error => simp [valid, Bind.bind, Except.bind] at success
+  | ok _ =>
+    cases solution : engine.solve requested with
+    | error error => simp [valid, solution, Bind.bind, Except.bind] at success
+    | ok geometry =>
+      simp only [valid, solution, Bind.bind, Except.bind] at success
+      split at success
+      · simp [throw, MonadExceptOf.throw] at success
+      · cases finalization : engine.finalize old (pruneDerived
+          { requested with geometry, removedWarnings := [] }
+          (unresolvable { requested with geometry, removedWarnings := [] } engine.geometryView)) with
+        | error error => simp [finalization, Except.bind, Pure.pure, Except.pure] at success
+        | ok checked =>
+          simp only [finalization, Except.bind, Pure.pure, Except.pure] at success
+          split at success
+          · simp [throw, MonadExceptOf.throw] at success
+          · rename_i admissible
+            cases success
+            exact Classical.not_not.mp admissible
 
-/-- Observations are read from the accepted candidate's current geometry.
-    Measurement labels and stitch ratios are inputs to the projection. -/
+end
+
+/-- 計測値と縫い始め点の位置は、確定候補の形状から読み取る。
+    計測ラベルの参照と縫い始め点の位置比率は射影の入力として渡す。 -/
 structure Projections (G Value Position : Type) where
   measurement : G → Id → Option Value
   stitchPosition : G → Id → Option Position
@@ -431,6 +425,7 @@ def projectObservations (project : Projections G Value Position) (d : Document S
     Table Value × Table Position :=
   (project.measurement d.geometry, project.stitchPosition d.geometry)
 
+/-- 現在の文書と Undo・Redo の両方の履歴を保持する。新しい確定操作だけが現在の文書を Undo 履歴へ移し、Redo 履歴を空にする。 -/
 structure History (D : Type) where
   current : D
   undo : List D := []
@@ -459,35 +454,5 @@ theorem successful_command_is_one_undo_step (old : History D) (next : D) :
 
 theorem redo_after_undo_restores_the_committed_state (old : History D) (next : D) :
     (undo (commit (.ok next) old)).bind redo = some (commit (.ok next) old) := rfl
-
-private def fixedEndpointExample (baseline : Int) : Context Int where
-  entity id := if id = "line" then some (.line (⟨0, 0⟩, ⟨20, 0⟩)) else none
-  offsetLine := fun _ _ => none
-  offsetCircle := fun _ => none
-  parameter := fun _ => none
-  fixedBefore target :=
-    if target = .control "line" (.endpoint .finish) then some ⟨baseline, 0⟩ else none
-  -- Fixed-point satisfaction does not evaluate arc coordinates.
-  sinDegrees := fun _ => 0
-  cosDegrees := fun _ => 1
-
-theorem fixed_endpoint_counterexample_uses_constraint_satisfaction :
-    let target := PointTarget.control "line" (.endpoint .finish)
-    ¬ holds (fixedEndpointExample (fixedCheckReference .specification true 10 20)) (.fixed target) ∧
-      holds (fixedEndpointExample (fixedCheckReference .currentCore true 10 20)) (.fixed target) := by
-  simp [fixedEndpointExample, fixedCheckReference, holds, has, pointAt, End.select]
-
-def fixedRadiusFillet : Derived Int :=
-  ⟨"fillet", ["bottom", "right", "top", "left"], .fillet (.fixedMm 2) true⟩
-
-theorem indirect_fillet_invalidation_has_different_parameter_routes :
-    (3 : Int) ≤ 2 * 2 ∧
-    mustKeepDerived .specification (.setParameterValue "width" (3 : Int) : Edit Int Unit)
-      [fixedRadiusFillet] = true ∧
-    mustKeepDerived .currentCore (.setParameterValue "width" (3 : Int) : Edit Int Unit)
-      [fixedRadiusFillet] = false ∧
-    mustKeepDerived .currentCore (.updateParameter "width" ⟨"width", (3 : Int), ""⟩ : Edit Int Unit)
-      [fixedRadiusFillet] = true := by
-  decide
 
 end KawaCAD.Recalculation

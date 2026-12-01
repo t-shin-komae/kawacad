@@ -21,6 +21,7 @@ use support::*;
 struct Observation {
     id: &'static str,
     error: Option<String>,
+    error_kind: Option<&'static str>,
     preview_agrees: bool,
     state_unchanged: bool,
     history_agrees: bool,
@@ -32,7 +33,7 @@ struct Observation {
     remaining_degrees: Vec<usize>,
     marker_positions: Vec<[f64; 2]>,
     marker_count: usize,
-    references: Vec<ReferenceNode>,
+    reference_nodes: Vec<ReferenceNode>,
 }
 
 #[derive(Serialize)]
@@ -50,6 +51,7 @@ struct Figure {
 struct ReferenceNode {
     id: String,
     targets: Vec<String>,
+    kind: &'static str,
 }
 
 fn target_ids(targets: &[ConstraintTarget]) -> Vec<String> {
@@ -75,17 +77,23 @@ fn references(doc: &ProjectDocument) -> Vec<ReferenceNode> {
         .map(|entity| ReferenceNode {
             id: entity.id.clone(),
             targets: vec![],
+            kind: "entity",
         })
-        .chain(doc.derived_elements().iter().map(|element| ReferenceNode {
-            id: element.id.clone(),
-            targets: match &element.kind {
-                DerivedElementKind::OffsetCurve(offset) => offset.source_entity_ids.clone(),
-                DerivedElementKind::Fillet(fillet) => fillet.source_entity_ids.clone(),
-            },
+        .chain(doc.derived_elements().iter().map(|element| {
+            let (kind, sources) = match &element.kind {
+                DerivedElementKind::OffsetCurve(offset) => ("offset", &offset.source_entity_ids),
+                DerivedElementKind::Fillet(fillet) => ("fillet", &fillet.source_entity_ids),
+            };
+            ReferenceNode {
+                id: element.id.clone(),
+                targets: sources.clone(),
+                kind,
+            }
         }))
         .chain(doc.constraints().iter().map(|rule| ReferenceNode {
             id: rule.id.clone(),
             targets: target_ids(&rule.targets),
+            kind: "constraint",
         }))
         .chain(
             doc.measurement_annotations()
@@ -93,6 +101,7 @@ fn references(doc: &ProjectDocument) -> Vec<ReferenceNode> {
                 .map(|annotation| ReferenceNode {
                     id: annotation.id.clone(),
                     targets: target_ids(&annotation.targets),
+                    kind: "measurement",
                 }),
         )
         .chain(
@@ -101,6 +110,7 @@ fn references(doc: &ProjectDocument) -> Vec<ReferenceNode> {
                 .map(|marker| ReferenceNode {
                     id: marker.id.clone(),
                     targets: vec![marker.target_id.clone()],
+                    kind: "stitch",
                 }),
         )
         .collect()
@@ -229,13 +239,20 @@ fn observe_with_options(
         doc.to_json_pretty_string()
             .is_ok_and(|json| ProjectDocument::from_json_str(&json).is_ok())
     });
-    let error = result.err().map(|error| match error {
-        CommandError::Constraint(error) => format!("{:?}", error.code),
-        other => format!("{other:?}"),
+    let error_kind = result.as_ref().err().map(|error| match error {
+        CommandError::Constraint(error) => match error.code {
+            kawacad_core::command::ConstraintCommandErrorCode::Conflicting => "conflict",
+            kawacad_core::command::ConstraintCommandErrorCode::Duplicate => "duplicateConstraint",
+            _ => "invalidConstraint",
+        },
+        CommandError::DuplicateId { .. } => "duplicateId",
+        _ => "other",
     });
+    let error = result.err().map(|error| format!("{error:?}"));
     Observation {
         id,
         error,
+        error_kind,
         preflight,
         preview_agrees,
         state_unchanged: state(&before) == state(&doc)
@@ -267,7 +284,7 @@ fn observe_with_options(
             .map(|m| coordinates(m.position_mm))
             .collect(),
         marker_count: doc.stitch_start_points().len(),
-        references: references(&doc),
+        reference_nodes: references(&doc),
     }
 }
 
@@ -346,8 +363,8 @@ fn fixed_circle(id: &'static str, reversed: bool) -> Observation {
     observe(id, doc, set(20.), None)
 }
 
-fn two_circles() -> Observation {
-    let mut doc = document("two-circles");
+fn two_circles(scenario: &'static str, fixed_centers: bool) -> Observation {
+    let mut doc = document(scenario);
     add(&mut doc, Cmd::AddEntity(point_entity("b", point(0., 0.))));
     add_param(&mut doc, 4.);
     for (id, x) in [("left", -4.), ("right", 4.)] {
@@ -355,6 +372,17 @@ fn two_circles() -> Observation {
             &mut doc,
             Cmd::AddEntity(circle_entity(id, point(x, 0.), 4.)),
         );
+        if fixed_centers {
+            add(
+                &mut doc,
+                Cmd::AddConstraint(constraint(
+                    &format!("fixed-{id}"),
+                    K::Fixed,
+                    vec![point_target(id, ControlPointKind::Center)],
+                    None,
+                )),
+            );
+        }
         add(
             &mut doc,
             rule(&format!("radius-{id}"), K::Radius, &[id], param()),
@@ -364,7 +392,7 @@ fn two_circles() -> Observation {
             rule(&format!("on-{id}"), K::PointOnCircle, &["b", id], None),
         );
     }
-    observe("two-circles", doc, set(5.), None)
+    observe(scenario, doc, set(5.), None)
 }
 
 fn two_distances(id: &'static str, value: f64) -> Observation {
@@ -634,21 +662,15 @@ fn paste(id: &'static str, collide: bool) -> Observation {
     let exported = reference_fixture(id, true)
         .export_selection(selection())
         .unwrap();
+    let command = Cmd::PasteSelection {
+        clipboard_json: exported.clipboard_json,
+        id_namespace: "test".into(),
+        delta: point(5., 5.),
+    };
     if collide {
-        add(
-            &mut doc,
-            Cmd::AddEntity(point_entity("entity:copy-test:entity:edge", point(0., 0.))),
-        );
+        add(&mut doc, command.clone());
     }
-    observe_edit(
-        id,
-        doc,
-        Cmd::PasteSelection {
-            clipboard_json: exported.clipboard_json,
-            id_namespace: "test".into(),
-            delta: point(5., 5.),
-        },
-    )
+    observe_edit(id, doc, command)
 }
 
 fn delete_references(id: &'static str, nested: bool) -> Observation {
@@ -707,7 +729,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         support_distance("support-distance-reordered", true),
         fixed_circle("fixed-circle", false),
         fixed_circle("fixed-circle-reversed", true),
-        two_circles(),
+        two_circles("two-circles", false),
+        two_circles("two-fixed-circles", true),
         two_distances("two-distances", 3.),
         two_distances("impossible-distances", 2.),
         fixed_end(

@@ -1,5 +1,12 @@
 import Recalculation
 
+/-!
+# 残差に基づく数値求解の参考モデル
+
+拘束ごとの残差を並べ、中心差分のヤコビ行列と減衰付きの更新を使って形状候補を探索する。
+成功時には残差の許容範囲を検査する。予算内に収束しないときは、その結果から解の不存在を導かない。
+-/
+
 namespace KawaCAD.NumericalSolver
 open KawaCAD.Constraints
 
@@ -55,8 +62,8 @@ def polygonErrors (c : Context Float) (ids : List Id) : Option Vec := do
           xy (sub (direction edge) (rotate c (Float.ofNat i * step) expected))))
     return errors.foldl (· ++ ·) #[]
 
-/-- Residual blocks in mm, normalized direction components, or radians.
-    Separate blocks allow status evaluation to remove one whole rule. -/
+/-- 拘束1件分の残差を、mm、正規化した方向成分、ラジアンなどで表す。
+    拘束ごとにまとめておくと、拘束状態の評価で1件分の残差を一括して除外できる。 -/
 def residual (c : Context Float) : Rule → Option Vec
   | .coincident a b => do return xy (sub (← pointAt c a) (← pointAt c b))
   | .horizontal target => do
@@ -138,6 +145,7 @@ def residualBlocks (context : Vec → Option (Context Float)) (rules : List Rule
 
 def flatten (blocks : List Vec) : Vec := blocks.foldl (· ++ ·) #[]
 
+/-- 変数を一つずつ正負に微小変更し、中心差分で残差の偏微分を近似する。摂動後の図形で残差を計算できなければ、この計算は失敗する。 -/
 def jacobian (f : Vec → Option Vec) (step : Float) (x : Vec) : Option Matrix := do
   let baseline ← f x
   let mut rows := Array.replicate baseline.size (Array.replicate x.size 0)
@@ -155,8 +163,8 @@ structure Echelon where
   pivots : Array Nat
   deriving Inhabited
 
--- Gauss-Jordan elimination with partial pivoting. Extra columns may hold
--- right-hand sides; only the first `columns` columns are pivot candidates.
+-- 部分ピボット選択付きのガウス・ジョルダン消去法。
+-- 右辺を表す追加列は行基本変形に含めるが、ピボット列は変数に対応する先頭の columns 列に限る。
 def eliminate (input : Matrix) (columns : Nat) (epsilon : Float) : Echelon := Id.run do
   let mut rows := input
   let mut pivots := #[]
@@ -204,6 +212,8 @@ inductive Result where
   | invalid
   | didNotConverge (coordinates : Vec) (maxResidual : Float)
 
+/-- 残差の許容差を満たす候補を成功として返す。残差を改善できないときは減衰を強めて再試行し、
+    許容差を満たす前に反復回数を使い切った場合は未収束を返す。 -/
 def search (f : Vec → Option Vec) (settings : Settings) :
     Nat → Float → Vec → Result
   | fuel, damping, x =>
@@ -268,8 +278,8 @@ def solve (context : Vec → Option (Context Float)) (rules : List Rule) (x : Ve
 def succeeded (result : Result) : Bool :=
   match result with | .solved .. => true | _ => false
 
--- The initial sketch fixes the coordinate layout; the solver can vary
--- position, dimensions and both arc angles independently.
+-- 初期図形の種類と順序から、変数ベクトルの成分配置を決める。
+-- 求解時には位置、寸法、円弧の開始角と掃引角を独立に変更できる。
 def packEntity : Entity Float → Vec
   | .point p => xy p
   | .line (p,q) | .centerLine (p,q) => xy p ++ xy q

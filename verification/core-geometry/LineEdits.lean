@@ -1,4 +1,12 @@
+import Geometry
 import ReferenceEdits
+
+/-!
+# 線分のトリムと延長
+
+対象の支持直線と有限の境界線分から交点候補を求め、クリックに対応する端点を編集する。
+候補生成と確定を分けることで、交点が有効でも既存拘束や参照のために確定できない場合を表せる。
+-/
 
 namespace KawaCAD.LineEdits
 open Geometry
@@ -14,8 +22,8 @@ structure Segment where
   edge : Edge
   deriving DecidableEq
 
--- Both endpoints share a denominator, so the intersection need not be on
--- the input grid. The retained endpoint is scaled by that same denominator.
+-- 両端の座標を共通分母で表すため、交点が入力格子上にある必要はない。
+-- 移動しない端点にも同じ分母を掛け、候補全体を整数式で比較する。
 structure Candidate where
   denominator : Int
   replacesStart : Bool
@@ -26,6 +34,8 @@ def longEnough (minimum : Int) (edge : Edge) : Bool :=
   let vector := direction edge
   decide (minimum * minimum < dot vector vector)
 
+/-- トリムでは対象線分の内部で交差することを要求し、指定位置の反対側の端点を維持する。
+    延長では指定した端点の外側に交点が必要になる。どちらも境界線分上の交点と、編集後に残る長さを検査する。 -/
 def propose (tool : Tool) (target boundary : Segment) (click : Point)
     (minimumLength : Nat) : Option Candidate := do
   let hit := intersectionParameters target.edge boundary.edge
@@ -54,8 +64,7 @@ def propose (tool : Tool) (target boundary : Segment) (click : Point)
       some ⟨d, start, edited⟩
     else none
 
-/-- The resolved edit must keep the target identity and attributes, the
-    boundary, and every existing reference, and satisfy the constraints. -/
+/-- 確定する候補は、対象の ID・レイヤー・線スタイル、境界線分、既存参照を維持し、拘束を満たす必要がある。 -/
 def CanCommit (target boundary : Segment) (proposal : Candidate)
     (actualScaled : Segment) (actualBoundary : Segment) (before after : Graph)
     (constraintsSatisfied : Prop) : Prop :=
