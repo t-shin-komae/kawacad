@@ -17,7 +17,12 @@ const SUPPORTED: &[ConstraintKind] = &[
     ConstraintKind::Vertical,
     ConstraintKind::PointOnLine,
     ConstraintKind::PointOnCircle,
+    ConstraintKind::PointLineDistance,
+    ConstraintKind::Midpoint,
     ConstraintKind::SegmentLength,
+    ConstraintKind::Parallel,
+    ConstraintKind::Perpendicular,
+    ConstraintKind::Angle,
     ConstraintKind::Radius,
     ConstraintKind::Diameter,
 ];
@@ -75,13 +80,15 @@ pub(super) fn search(
         }
     }
     let mut targets = Vec::new();
+    let mut arcs = Vec::new();
     let mut entities = working
         .entities
         .iter()
-        .filter(|e| affected.contains(e.id.as_str()))
+        .enumerate()
+        .filter(|(_, e)| affected.contains(e.id.as_str()))
         .collect::<Vec<_>>();
-    entities.sort_by(|a, b| a.id.cmp(&b.id));
-    for entity in entities {
+    entities.sort_by(|(_, a), (_, b)| a.id.cmp(&b.id));
+    for (index, entity) in entities {
         match entity.kind {
             EntityKind::Point(_) => targets.push(ConstraintTarget::Entity(entity.id.clone())),
             EntityKind::LineSegment(_) | EntityKind::CenterLine(_) => {
@@ -89,10 +96,15 @@ pub(super) fn search(
                 targets.push(control(entity, ControlPointKind::End));
             }
             EntityKind::Circle(_) => {
-                let center = control(entity, ControlPointKind::Center);
-                if rules.iter().any(|rule| rule.targets.contains(&center)) {
-                    targets.push(center);
-                }
+                targets.push(control(entity, ControlPointKind::Center));
+            }
+            EntityKind::Arc(_) => {
+                targets.push(control(entity, ControlPointKind::Center));
+                let sweep_driven = rules.iter().any(|rule| {
+                    rule.kind == ConstraintKind::Angle
+                        && matches!(rule.targets.as_slice(), [ConstraintTarget::Entity(id)] if id == &entity.id)
+                });
+                arcs.push((index, sweep_driven));
             }
             _ => return Search::Unsupported,
         }
@@ -127,32 +139,57 @@ pub(super) fn search(
         }
     }
     for rule in &rules {
-        if matches!(rule.kind, ConstraintKind::Radius | ConstraintKind::Diameter)
+        let drives_shape = matches!(rule.kind, ConstraintKind::Radius | ConstraintKind::Diameter)
+            || (rule.kind == ConstraintKind::Angle && rule.targets.len() == 1);
+        if drives_shape
             && apply_constraint_effect_to_entities(parameters, &mut working.entities, rule).is_err()
         {
             return Search::Unsupported;
         }
     }
-    let start = targets
+    let mut start = targets
         .iter()
         .filter_map(|target| point_for_target(&working.entities, target).ok())
         .flat_map(|p| [p.x_mm, p.y_mm])
         .collect::<Vec<_>>();
-    if start.len() != targets.len() * 2 {
+    let coordinate_count = targets.len() * 2;
+    if start.len() != coordinate_count {
         return Search::Unsupported;
     }
+    for &(index, sweep_driven) in &arcs {
+        if let EntityKind::Arc(arc) = working.entities[index].kind {
+            start.push(arc.start_angle_rad);
+            if !sweep_driven {
+                start.push(arc.sweep_angle_rad);
+            }
+        }
+    }
+    let angle_endpoints = rules
+        .iter()
+        .map(|rule| shared_angle_endpoints(before, rule))
+        .collect::<Vec<_>>();
     let materialize = |values: &[f64]| -> Option<Vec<Entity>> {
         let mut entities = working.entities.clone();
         for (target, values) in targets.iter().zip(values.chunks_exact(2)) {
             set_point_for_target(&mut entities, target, Point2::new(values[0], values[1])).ok()?;
+        }
+        let mut angles = values[coordinate_count..].iter().copied();
+        for &(index, sweep_driven) in &arcs {
+            if let EntityKind::Arc(arc) = &mut entities[index].kind {
+                arc.start_angle_rad = angles.next()?;
+                if !sweep_driven {
+                    arc.sweep_angle_rad = angles.next()?;
+                }
+                entities[index].validate().ok()?;
+            }
         }
         Some(entities)
     };
     let evaluate = |values: &[f64]| -> Option<Vec<f64>> {
         let entities = materialize(values)?;
         let mut errors = Vec::new();
-        for rule in &rules {
-            residual(&entities, parameters, rule, &mut errors)?;
+        for (rule, endpoints) in rules.iter().zip(&angle_endpoints) {
+            residual(&entities, before, parameters, rule, *endpoints, &mut errors)?;
         }
         Some(errors)
     };
@@ -160,20 +197,31 @@ pub(super) fn search(
         return Search::Unsupported;
     }
     let mut best: Option<(f64, Vec<f64>, Vec<Entity>)> = None;
-    // Axis perturbations give a finite deterministic search even at a
-    // tangency, where the derivative in the separating direction is zero.
-    let seeds = [
-        (None, 0.),
-        (Some(1), 1.),
-        (Some(1), -1.),
-        (Some(0), 1.),
-        (Some(0), -1.),
+    // Perturb positions and arc orientations to escape stationary residuals.
+    let perturbations = [
+        (0., 0., 0.),
+        (0., 1., 0.),
+        (0., -1., 0.),
+        (1., 0., 0.),
+        (-1., 0., 0.),
+        (0., 0., 0.5),
+        (0., 0., -0.5),
     ];
-    for (axis, delta) in seeds {
+    for (dx, dy, rotation) in perturbations {
+        if rotation != 0. && arcs.is_empty() {
+            continue;
+        }
         let mut seed = start.clone();
-        if let Some(axis) = axis {
-            for coordinate in seed.iter_mut().skip(axis).step_by(2) {
-                *coordinate += delta;
+        let (points, angles) = seed.split_at_mut(coordinate_count);
+        for point in points.chunks_exact_mut(2) {
+            point[0] += dx;
+            point[1] += dy;
+        }
+        let mut angles = angles.iter_mut();
+        for &(_, sweep_driven) in &arcs {
+            *angles.next().expect("arc start angle") += rotation;
+            if !sweep_driven {
+                angles.next();
             }
         }
         let Some(values) = minimize(seed, &evaluate) else {
@@ -184,10 +232,10 @@ pub(super) fn search(
         };
         let mut proposal = working.clone();
         proposal.entities = entities;
-        if !constraints
-            .iter()
-            .all(|rule| constraint_is_satisfied(&proposal, rule))
-        {
+        if !constraints.iter().all(|rule| {
+            constraint_is_satisfied(&proposal, rule)
+                && !fixed_target_moved(rule, before, &proposal.entities)
+        }) {
             continue;
         }
         let movement = values
@@ -271,7 +319,24 @@ fn has_incompatible_equations(
             }
         }
         for other in &rules[..i] {
+            if incompatible_line_relations(rule, other) {
+                return true;
+            }
             if rule.targets == other.targets {
+                if rule.kind == ConstraintKind::Angle
+                    && other.kind == ConstraintKind::Angle
+                    && angle_radians(rule)
+                        .zip(angle_radians(other))
+                        .is_some_and(|(a, b)| {
+                            if rule.targets.len() == 1 {
+                                incompatible(a, b)
+                            } else {
+                                incompatible(normalize_angle(a - b), 0.0)
+                            }
+                        })
+                {
+                    return true;
+                }
                 if radius(rule)
                     .zip(radius(other))
                     .is_some_and(|(a, b)| incompatible(a, b))
@@ -289,6 +354,36 @@ fn has_incompatible_equations(
         }
     }
     false
+}
+
+fn incompatible_line_relations(first: &Constraint, second: &Constraint) -> bool {
+    use ConstraintKind::{Angle, Parallel, Perpendicular};
+
+    let same_pair = match (first.targets.as_slice(), second.targets.as_slice()) {
+        ([a, b], [c, d]) => (a == c && b == d) || (a == d && b == c),
+        _ => false,
+    };
+    if !same_pair {
+        return false;
+    }
+    let (angle, relation) = match (first.kind, second.kind) {
+        (Parallel, Perpendicular) | (Perpendicular, Parallel) => return true,
+        (Angle, Parallel | Perpendicular) => (first, second.kind),
+        (Parallel | Perpendicular, Angle) => (second, first.kind),
+        _ => return false,
+    };
+    let Some(angle) = angle_radians(angle) else {
+        return false;
+    };
+    let (sin, cos) = angle.sin_cos();
+    let residual = if relation == Parallel { sin } else { cos };
+    residual.abs() > 2.0 * GEOMETRY_EPSILON_MM
+}
+
+fn angle_radians(rule: &Constraint) -> Option<f64> {
+    resolve_degrees_value(rule.value.as_ref(), "angle constraint value")
+        .ok()
+        .map(f64::to_radians)
 }
 
 fn control(entity: &Entity, point: ControlPointKind) -> ConstraintTarget {
@@ -383,8 +478,10 @@ fn fixed_distances<'a>(
 
 fn residual(
     entities: &[Entity],
+    before: &[Entity],
     parameters: &[Parameter],
     rule: &Constraint,
+    angle_endpoints: Option<[ControlPointKind; 2]>,
     errors: &mut Vec<f64>,
 ) -> Option<()> {
     let point = |target| point_for_target(entities, target).ok();
@@ -392,7 +489,24 @@ fn residual(
     let desired =
         || resolve_length_value_mm(parameters, rule.value.as_ref(), "constraint value").ok();
     let value = match (rule.kind, rule.targets.as_slice()) {
-        (ConstraintKind::Fixed | ConstraintKind::Radius | ConstraintKind::Diameter, [_]) => {
+        (ConstraintKind::Fixed, [target]) => {
+            if matches!(
+                target,
+                ConstraintTarget::ControlPoint {
+                    point: ControlPointKind::Start | ControlPointKind::End,
+                    ..
+                }
+            ) && entities.iter().any(|entity| {
+                entity.id == constraint_target_entity_id(target)
+                    && matches!(entity.kind, EntityKind::Arc(_))
+            }) {
+                let anchor = point_for_target(before, target).ok()?;
+                let current = point(target)?;
+                errors.extend([current.x_mm - anchor.x_mm, current.y_mm - anchor.y_mm]);
+            }
+            return Some(());
+        }
+        (ConstraintKind::Angle | ConstraintKind::Radius | ConstraintKind::Diameter, [_]) => {
             return Some(())
         }
         (ConstraintKind::Coincident, [a, b]) => {
@@ -423,10 +537,40 @@ fn residual(
                 a.x_mm - b.x_mm
             }
         }
-        (ConstraintKind::PointOnLine, [a, b]) => {
+        (ConstraintKind::PointOnLine | ConstraintKind::PointLineDistance, [a, b]) => {
             let (point, line) = point(a).zip(line(b)).or_else(|| point(b).zip(line(a)))?;
-            let relative = Point2::new(point.x_mm - line.start.x_mm, point.y_mm - line.start.y_mm);
-            cross_product(direction(line), relative)
+            if rule.kind == ConstraintKind::PointOnLine {
+                signed_point_line_distance(point, line)
+            } else {
+                point_line_distance(point, line) - desired()?
+            }
+        }
+        (ConstraintKind::Midpoint, [_, _]) => {
+            let (_, point, midpoint) = midpoint_constraint_targets(entities, &rule.targets).ok()?;
+            errors.extend([point.x_mm - midpoint.x_mm, point.y_mm - midpoint.y_mm]);
+            return Some(());
+        }
+        (ConstraintKind::Parallel | ConstraintKind::Perpendicular, [a, b]) => {
+            let (a, b) = (direction(line(a)?), direction(line(b)?));
+            if rule.kind == ConstraintKind::Parallel {
+                cross_product(a, b)
+            } else {
+                dot_product(a, b)
+            }
+        }
+        (ConstraintKind::Angle, [a, b]) => {
+            let [first, second] = angle_endpoints?;
+            let oriented = |line: LineSegment, endpoint| {
+                if endpoint == ControlPointKind::Start {
+                    (line.start, direction(line))
+                } else {
+                    (line.end, normalized_direction(line.end, line.start))
+                }
+            };
+            let (anchor_a, direction_a) = oriented(line(a)?, first);
+            let (anchor_b, direction_b) = oriented(line(b)?, second);
+            errors.extend([anchor_a.x_mm - anchor_b.x_mm, anchor_a.y_mm - anchor_b.y_mm]);
+            normalize_angle(signed_angle(direction_a, direction_b) - angle_radians(rule)?)
         }
         (ConstraintKind::PointOnCircle, [a, b]) => {
             let circle = circle_for_entity_target(entities, b).ok()?;
@@ -436,6 +580,21 @@ fn residual(
     };
     errors.push(value);
     Some(())
+}
+
+fn shared_angle_endpoints(entities: &[Entity], rule: &Constraint) -> Option<[ControlPointKind; 2]> {
+    if rule.kind != ConstraintKind::Angle || rule.targets.len() != 2 {
+        return None;
+    }
+    // Bind the joint before iterating so perturbations can temporarily separate its endpoints.
+    let shared = shared_endpoint_angle_lines_from_targets(entities, &rule.targets).ok()?;
+    let first = line_for_entity_target(entities, &rule.targets[0]).ok()?;
+    let first_endpoint = if first.start == shared.shared_point {
+        ControlPointKind::Start
+    } else {
+        ControlPointKind::End
+    };
+    Some([first_endpoint, shared.second_shared_endpoint])
 }
 
 fn minimize(mut x: Vec<f64>, evaluate: &impl Fn(&[f64]) -> Option<Vec<f64>>) -> Option<Vec<f64>> {

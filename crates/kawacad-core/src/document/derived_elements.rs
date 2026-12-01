@@ -1128,6 +1128,10 @@ pub(super) fn validated_fillet_sources(
             reason: "line-arc fillets require exactly one line and one arc in an open path",
         });
     }
+    let lines = ordered
+        .iter()
+        .map(fillet_source_line)
+        .collect::<CommandResult<Vec<_>>>()?;
     if closed {
         if ordered.len() < 3 {
             return Err(CommandError::InvalidValue {
@@ -1135,11 +1139,14 @@ pub(super) fn validated_fillet_sources(
                 reason: "closed fillet paths require at least three source entities",
             });
         }
-        let lines = ordered
-            .iter()
-            .map(fillet_source_line)
-            .collect::<CommandResult<Vec<_>>>()?;
         ensure_closed_fillet_path_is_convex(&lines)?;
+    } else {
+        for pair in lines.windows(2) {
+            line_fillet_angle(
+                unit_vector(pair[0].end, pair[0].start)?,
+                unit_vector(pair[0].end, pair[1].end)?,
+            )?;
+        }
     }
     Ok(ordered)
 }
@@ -1403,6 +1410,22 @@ fn vector_dot(lhs: (f64, f64), rhs: (f64, f64)) -> f64 {
     lhs.0 * rhs.0 + lhs.1 * rhs.1
 }
 
+fn line_fillet_angle(previous_unit: (f64, f64), next_unit: (f64, f64)) -> CommandResult<f64> {
+    let dot = clamp(
+        previous_unit.0 * next_unit.0 + previous_unit.1 * next_unit.1,
+        -1.0,
+        1.0,
+    );
+    let theta = dot.acos();
+    if theta <= GEOMETRY_EPSILON_MM || (std::f64::consts::PI - theta) <= GEOMETRY_EPSILON_MM {
+        return Err(CommandError::InvalidValue {
+            field: "fillet source",
+            reason: "fillet angle must be non-degenerate",
+        });
+    }
+    Ok(theta)
+}
+
 fn fillet_corner_for_lines(
     previous_index: usize,
     next_index: usize,
@@ -1423,18 +1446,7 @@ fn fillet_corner_for_lines(
     let next_length = distance_between(vertex, next_far);
     let previous_unit = unit_vector(vertex, previous_far)?;
     let next_unit = unit_vector(vertex, next_far)?;
-    let dot = clamp(
-        previous_unit.0 * next_unit.0 + previous_unit.1 * next_unit.1,
-        -1.0,
-        1.0,
-    );
-    let theta = dot.acos();
-    if theta <= GEOMETRY_EPSILON_MM || (std::f64::consts::PI - theta) <= GEOMETRY_EPSILON_MM {
-        return Err(CommandError::InvalidValue {
-            field: "fillet source",
-            reason: "fillet angle must be non-degenerate",
-        });
-    }
+    let theta = line_fillet_angle(previous_unit, next_unit)?;
 
     let tangent_distance = radius_mm / (theta / 2.0).tan();
     if tangent_distance <= GEOMETRY_EPSILON_MM
@@ -1624,10 +1636,38 @@ fn connect_closed_offset_entities(
         let next_index = (index + 1) % entities.len();
         miter_adjacent_offset_lines(&mut entities, &original_lines, index, next_index);
     }
-    if sources
+    for index in 0..entities.len() {
+        let next_index = (index + 1) % entities.len();
+        if source_end_point(&entities[index])
+            .zip(source_start_point(&entities[next_index]))
+            .is_some_and(|(end, start)| points_approximately_equal(end, start))
+        {
+            continue;
+        }
+        match (&entities[index].kind, &entities[next_index].kind) {
+            (EntityKind::Arc(arc), _) => {
+                if let Some((joint, trimmed)) = line_for_miter(&entities[next_index])
+                    .and_then(|line| trim_offset_line_arc_joint(line, *arc, false))
+                {
+                    entities[index].kind = EntityKind::Arc(trimmed);
+                    set_line_start(&mut entities[next_index], joint);
+                }
+            }
+            (_, EntityKind::Arc(arc)) => {
+                if let Some((joint, trimmed)) = line_for_miter(&entities[index])
+                    .and_then(|line| trim_offset_line_arc_joint(line, *arc, true))
+                {
+                    set_line_end(&mut entities[index], joint);
+                    entities[next_index].kind = EntityKind::Arc(trimmed);
+                }
+            }
+            _ => {}
+        }
+    }
+    let lines_only = sources
         .iter()
-        .all(|source| matches_line_entity(&source.kind))
-    {
+        .all(|source| matches_line_entity(&source.kind));
+    if lines_only {
         for (entity, original) in entities.iter().zip(original_lines) {
             if let Some((line, original)) = line_for_miter(entity).zip(original) {
                 if !trimmed_line_preserves_direction(original, line.start, line.end) {
@@ -1636,6 +1676,25 @@ fn connect_closed_offset_entities(
                         reason: "closed offset collapses or reverses a source edge",
                     });
                 }
+            }
+        }
+        let lines = entities
+            .iter()
+            .filter_map(line_for_miter)
+            .collect::<Vec<_>>();
+        for (index, line) in lines.iter().enumerate() {
+            if lines
+                .iter()
+                .enumerate()
+                .skip(index + 2)
+                .any(|(other, edge)| {
+                    (index != 0 || other != lines.len() - 1) && offset_edges_intersect(*line, *edge)
+                })
+            {
+                return Err(CommandError::InvalidValue {
+                    field: "offset distance",
+                    reason: "closed offset intersects itself",
+                });
             }
         }
     }
@@ -1677,7 +1736,141 @@ fn connect_closed_offset_entities(
             }
         }
     }
+    if !lines_only
+        && connected.iter().enumerate().any(|(index, entity)| {
+            connected[index + 1..]
+                .iter()
+                .any(|other| offset_pieces_cross(entity, other))
+        })
+    {
+        return Err(CommandError::InvalidValue {
+            field: "offset distance",
+            reason: "closed offset intersects itself",
+        });
+    }
     Ok(connected)
+}
+
+fn offset_pieces_cross(first: &Entity, second: &Entity) -> bool {
+    match (&first.kind, &second.kind) {
+        (EntityKind::Arc(a), EntityKind::Arc(b)) => offset_arcs_cross(*a, *b),
+        (EntityKind::Arc(arc), _) => {
+            line_for_miter(second).is_some_and(|line| offset_line_crosses_arc(line, *arc))
+        }
+        (_, EntityKind::Arc(arc)) => {
+            line_for_miter(first).is_some_and(|line| offset_line_crosses_arc(line, *arc))
+        }
+        _ => line_for_miter(first)
+            .zip(line_for_miter(second))
+            .is_some_and(|(a, b)| {
+                opposite_sides(
+                    signed_point_line_distance(b.start, a),
+                    signed_point_line_distance(b.end, a),
+                ) && opposite_sides(
+                    signed_point_line_distance(a.start, b),
+                    signed_point_line_distance(a.end, b),
+                )
+            }),
+    }
+}
+
+fn offset_arc_progress(arc: Arc, point: Point2) -> f64 {
+    let angle = (point.y_mm - arc.center.y_mm).atan2(point.x_mm - arc.center.x_mm);
+    normalize_positive_angle((angle - arc.start_angle_rad) * arc.sweep_angle_rad.signum())
+}
+
+fn inside_offset_arc(arc: Arc, point: Point2) -> bool {
+    let progress = offset_arc_progress(arc, point);
+    let tolerance = GEOMETRY_EPSILON_MM / arc.radius_mm;
+    progress > tolerance && progress < arc.sweep_angle_rad.abs() - tolerance
+}
+
+fn offset_line_arc_intersections(line: LineSegment, arc: Arc) -> impl Iterator<Item = Point2> {
+    let height = point_line_distance(arc.center, line);
+    let unit = direction(line);
+    let delta = Point2::new(
+        arc.center.x_mm - line.start.x_mm,
+        arc.center.y_mm - line.start.y_mm,
+    );
+    let along = dot_product(delta, unit);
+    let half_chord = ((arc.radius_mm - height) * (arc.radius_mm + height)).sqrt();
+    (height + GEOMETRY_EPSILON_MM < arc.radius_mm)
+        .then_some([along - half_chord, along + half_chord])
+        .into_iter()
+        .flatten()
+        .filter(move |&t| t > GEOMETRY_EPSILON_MM && t < line.length_mm() - GEOMETRY_EPSILON_MM)
+        .map(move |t| add_scaled(line.start, (unit.x_mm, unit.y_mm), t))
+        .filter(move |&point| inside_offset_arc(arc, point))
+}
+
+fn offset_line_crosses_arc(line: LineSegment, arc: Arc) -> bool {
+    offset_line_arc_intersections(line, arc).next().is_some()
+}
+
+fn trim_offset_line_arc_joint(
+    line: LineSegment,
+    mut arc: Arc,
+    arc_follows_line: bool,
+) -> Option<(Point2, Arc)> {
+    let end = if arc_follows_line {
+        line.end
+    } else {
+        line.start
+    };
+    let joint = offset_line_arc_intersections(line, arc)
+        .min_by(|a, b| distance_between(*a, end).total_cmp(&distance_between(*b, end)))?;
+    let sweep = offset_arc_progress(arc, joint) * arc.sweep_angle_rad.signum();
+    if arc_follows_line {
+        arc.start_angle_rad += sweep;
+        arc.sweep_angle_rad -= sweep;
+    } else {
+        arc.sweep_angle_rad = sweep;
+    }
+    Some((joint, arc))
+}
+
+fn offset_arcs_cross(a: Arc, b: Arc) -> bool {
+    let separation = distance_between(a.center, b.center);
+    if separation <= (a.radius_mm - b.radius_mm).abs() + GEOMETRY_EPSILON_MM
+        || separation >= a.radius_mm + b.radius_mm - GEOMETRY_EPSILON_MM
+    {
+        return false;
+    }
+    let direction = normalized_direction(a.center, b.center);
+    let along =
+        (separation + (a.radius_mm - b.radius_mm) * (a.radius_mm + b.radius_mm) / separation) / 2.;
+    let base = add_scaled(a.center, (direction.x_mm, direction.y_mm), along);
+    let half_chord = ((a.radius_mm - along) * (a.radius_mm + along)).sqrt();
+    [-half_chord, half_chord].into_iter().any(|t| {
+        let point = add_scaled(base, (-direction.y_mm, direction.x_mm), t);
+        inside_offset_arc(a, point) && inside_offset_arc(b, point)
+    })
+}
+
+fn opposite_sides(a: f64, b: f64) -> bool {
+    a.min(b) < -GEOMETRY_EPSILON_MM && a.max(b) > GEOMETRY_EPSILON_MM
+}
+
+fn offset_edges_intersect(first: LineSegment, second: LineSegment) -> bool {
+    let sides = |line, edge: LineSegment| {
+        [
+            signed_point_line_distance(edge.start, line),
+            signed_point_line_distance(edge.end, line),
+        ]
+    };
+    let [a, b] = sides(first, second);
+    let [c, d] = sides(second, first);
+    let on_edge = |point: Point2, line: LineSegment, distance: f64| {
+        let relative = Point2::new(point.x_mm - line.start.x_mm, point.y_mm - line.start.y_mm);
+        let along = dot_product(relative, direction(line));
+        distance.abs() <= GEOMETRY_EPSILON_MM
+            && (-GEOMETRY_EPSILON_MM..=line.length_mm() + GEOMETRY_EPSILON_MM).contains(&along)
+    };
+    (opposite_sides(a, b) && opposite_sides(c, d))
+        || on_edge(second.start, first, a)
+        || on_edge(second.end, first, b)
+        || on_edge(first.start, second, c)
+        || on_edge(first.end, second, d)
 }
 
 fn miter_adjacent_offset_lines(

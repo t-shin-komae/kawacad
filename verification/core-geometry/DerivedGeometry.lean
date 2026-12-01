@@ -176,6 +176,25 @@ structure OffsetGroup where
   source : Line
   pieces : List Piece
 
+def Arc.containsInterior (arc : Arc) (pos : XY) : Bool :=
+  let t := arc.progress pos
+  t > epsilon && t < arc.sweep.abs - epsilon
+
+/-- 直線と円の交点のうち、線分と円弧の両方の内点を線分の始点側から並べる。 -/
+def lineArcIntersections (line : Line) (arc : Arc) : List XY :=
+  match unit (direction line) with
+  | none => []
+  | some u =>
+    let delta := sub arc.center line.1
+    let along := dot delta u
+    let height := cross u delta
+    let disc := arc.radius * arc.radius - height * height
+    if disc ≤ 0 then [] else
+      [along - disc.sqrt, along + disc.sqrt].filterMap fun t =>
+        let p := add line.1 (scale t u)
+        if t > epsilon && t < norm (direction line) - epsilon && arc.containsInterior p
+        then some p else none
+
 def groupJoint (closed : Bool) (a b : OffsetGroup) : GeometryResult (XY × Option Piece) := do
   let last ← require .degenerate a.pieces.getLast?
   let first ← require .degenerate b.pieces.head?
@@ -186,21 +205,36 @@ def groupJoint (closed : Bool) (a b : OffsetGroup) : GeometryResult (XY × Optio
   | .line u, .line v =>
     if closed then return (← lineIntersection u v, none)
     else return (p, some (← connector a.source.2 p q))
+  | .line line, .arc arc =>
+    if closed then
+      if let some joint := (lineArcIntersections line arc).getLast? then
+        return (joint, none)
+    return (p, some (← connector a.source.2 p q))
+  | .arc arc, .line line =>
+    if closed then
+      if let some joint := (lineArcIntersections line arc).head? then
+        return (joint, none)
+    return (p, some (← connector a.source.2 p q))
   | _, _ => return (p, some (← connector a.source.2 p q))
 
 def trimGroup (group : OffsetGroup) (before after : Option (XY × Option Piece)) :
     GeometryResult (List Piece) := do
   let pieces := group.pieces.toArray
   let adjusted ← pieces.toList.zipIdx.mapM fun (piece, i) =>
+    let atStart := if i = 0 then before.bind (fun (p, conn) => if conn.isNone then some p else none) else none
+    let atEnd := if i + 1 = pieces.size then after.bind (fun (p, conn) => if conn.isNone then some p else none) else none
     match piece with
     | .line (a,b) => do
-      let p := if i = 0 then
-          (before.bind (fun (p, conn) => if conn.isNone then some p else none)).getD a else a
-      let q := if i + 1 = pieces.size then
-          (after.bind (fun (q, conn) => if conn.isNone then some q else none)).getD b else b
+      let p := atStart.getD a
+      let q := atEnd.getD b
       let u ← directionUnit (sub b a)
       if dot u (sub q p) ≤ epsilon then throw .collapse
       return Piece.line (p,q)
+    | .arc arc => do
+      let lo := ((atStart.filter arc.containsInterior).map arc.progress).getD 0
+      let hi := ((atEnd.filter arc.containsInterior).map arc.progress).getD arc.sweep.abs
+      if hi - lo ≤ epsilon then throw .collapse
+      return .arc { arc with start := arc.start + sign arc.sweep * lo, sweep := sign arc.sweep * (hi - lo) }
     | _ => pure piece
   return adjusted ++ (after.bind Prod.snd).toList
 
@@ -213,22 +247,8 @@ def properLineCrossing (a b : Line) : Bool :=
   let sideD := cross v (sub a.2 b.1)
   sideA * sideB < 0 && sideC * sideD < 0
 
-def Arc.containsInterior (arc : Arc) (pos : XY) : Bool :=
-  let t := arc.progress pos
-  t > epsilon && t < arc.sweep.abs - epsilon
-
 def lineArcCrossing (line : Line) (arc : Arc) : Bool :=
-  match unit (direction line) with
-  | none => false
-  | some u =>
-    let delta := sub arc.center line.1
-    let along := dot delta u
-    let height := cross u delta
-    let disc := arc.radius * arc.radius - height * height
-    disc > 0 && ([-1, 1] : List Float).any fun side =>
-      let t := along + side * disc.sqrt
-      t > epsilon && t < norm (direction line) - epsilon &&
-        arc.containsInterior (add line.1 (scale t u))
+  !(lineArcIntersections line arc).isEmpty
 
 def arcCrossing (a b : Arc) : Bool :=
   let delta := sub b.center a.center
@@ -520,5 +540,31 @@ theorem radius_parameter_is_used_through_a_nested_offset :
     (match resolve base items (fun key => if key = "radius" then some 2 else none) "offset" with
       | .ok [.line _, .arc fillet, .arc _] => (fillet.radius - 1.5).abs < epsilon
       | _ => false) = true := by native_decide
+
+/-- 凹部が反対側の辺に届くと、各辺の向きが保たれても閉輪郭は自己交差する。 -/
+theorem notched_inset_rejects_crossing :
+    let outline : List (Point Float) := [⟨0,0⟩, ⟨10,0⟩, ⟨10,10⟩, ⟨6,10⟩,
+      ⟨6,2⟩, ⟨4,2⟩, ⟨4,10⟩, ⟨0,10⟩]
+    let path := (outline.zip (outline.drop 1 ++ outline.take 1)).map Piece.line
+    (offsetPath path .inward 0.5 true).isOk = true ∧
+      (offsetPath path .inward 1.1 true).isOk = false := by native_decide
+
+/-- 同じ支持直線上の2辺にはフィレットを作る角がない。 -/
+theorem collinear_path_has_no_fillet_corner :
+    (filletLines [(⟨0,0⟩,⟨10,0⟩), (⟨10,0⟩,⟨20,0⟩)] 1 false).isOk = false := by
+  native_decide
+
+/-- 半円と直径の内側オフセットは、二つの支持図形を交点まで切り詰めると閉じる。 -/
+theorem inset_semicircle_meets_inset_diameter :
+    (match offsetPath [.line (⟨-5,0⟩, ⟨5,0⟩), .arc ⟨⟨0,0⟩, 5, 0, 180⟩] .inward 1 true with
+    | .ok [.line (a,b), .arc arc] => arc.radius == 4 &&
+        near a ⟨-(15 : Float).sqrt, 1⟩ && near b ⟨(15 : Float).sqrt, 1⟩ &&
+        near b (arc.point 0) && near a (arc.point 1)
+    | _ => false) = true := by native_decide
+
+/-- 離れた区間の交差は、端点同士が接続されていても閉じたオフセットを無効にする。 -/
+theorem inset_can_cross_between_nonadjacent_arcs :
+    arcCrossing ⟨⟨8,10⟩, 4.3, -18, -144⟩ ⟨⟨16,10⟩, 4.3, -18, -144⟩ = true := by
+  native_decide
 
 end KawaCAD.DerivedGeometry

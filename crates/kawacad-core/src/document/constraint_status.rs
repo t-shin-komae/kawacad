@@ -60,7 +60,7 @@ pub(in crate::document) fn evaluate_entity_constraint_statuses(
 impl ProjectDocument {
     /// 現在の一致拘束から、一致点グループを派生状態として返す。
     pub fn coincident_point_groups(&self) -> Vec<CoincidentPointGroup> {
-        let mut groups = CoincidentTargetGroups::new();
+        let mut groups = TargetGroups::new();
         for constraint in &self.constraints {
             if !matches!(constraint.kind, ConstraintKind::Coincident) {
                 continue;
@@ -69,53 +69,59 @@ impl ProjectDocument {
                 if point_for_target(&self.entities, first).is_ok()
                     && point_for_target(&self.entities, second).is_ok()
                 {
-                    groups.insert(first.clone());
-                    groups.insert(second.clone());
                     groups.union(first, second);
                 }
             }
         }
 
-        groups.into_groups(&self.entities)
+        groups.into_coincident_groups(&self.entities)
     }
 }
 
 #[derive(Debug, Default)]
-struct CoincidentTargetGroups {
+struct TargetGroups {
     targets: Vec<ConstraintTarget>,
     parent: Vec<usize>,
+    fixed: Vec<bool>,
 }
 
-impl CoincidentTargetGroups {
+impl TargetGroups {
     fn new() -> Self {
         Self::default()
     }
 
-    fn insert(&mut self, target: ConstraintTarget) {
-        if self.targets.iter().any(|existing| existing == &target) {
-            return;
+    fn index_or_insert(&mut self, target: &ConstraintTarget) -> usize {
+        if let Some(index) = self.index_of(target) {
+            return index;
         }
-        self.targets.push(target);
-        self.parent.push(self.parent.len());
+        let index = self.targets.len();
+        self.targets.push(target.clone());
+        self.parent.push(index);
+        self.fixed.push(false);
+        index
+    }
+
+    fn fix(&mut self, target: &ConstraintTarget) -> bool {
+        let index = self.index_or_insert(target);
+        let root = self.find(index);
+        !std::mem::replace(&mut self.fixed[root], true)
     }
 
     fn union(&mut self, first: &ConstraintTarget, second: &ConstraintTarget) -> bool {
-        let Some(first_index) = self.index_of(first) else {
-            return false;
-        };
-        let Some(second_index) = self.index_of(second) else {
-            return false;
-        };
+        let first_index = self.index_or_insert(first);
+        let second_index = self.index_or_insert(second);
         let first_root = self.find(first_index);
         let second_root = self.find(second_index);
         if first_root == second_root {
             return false;
         }
         self.parent[second_root] = first_root;
-        true
+        let independent = !(self.fixed[first_root] && self.fixed[second_root]);
+        self.fixed[first_root] |= self.fixed[second_root];
+        independent
     }
 
-    fn into_groups(self, entities: &[Entity]) -> Vec<CoincidentPointGroup> {
+    fn into_coincident_groups(self, entities: &[Entity]) -> Vec<CoincidentPointGroup> {
         let mut grouped = std::collections::BTreeMap::<String, Vec<ConstraintTarget>>::new();
         for (index, target) in self.targets.iter().enumerate() {
             let root = self.root(index);
@@ -213,7 +219,8 @@ fn component_remaining_dof_by_entity(
     }
 
     let mut reduction_by_root = std::collections::BTreeMap::<String, usize>::new();
-    let mut independent_coincidences = CoincidentTargetGroups::new();
+    let mut independent_coincidences = TargetGroups::new();
+    let mut independent_axis_differences = [TargetGroups::new(), TargetGroups::new()];
     for constraint in &document.constraints {
         if constraint.targets.is_empty() || !constraint_is_satisfied(document, constraint) {
             continue;
@@ -223,14 +230,47 @@ fn component_remaining_dof_by_entity(
             let [first, second] = constraint.targets.as_slice() else {
                 continue;
             };
-            independent_coincidences.insert(first.clone());
-            independent_coincidences.insert(second.clone());
             if !independent_coincidences.union(first, second) {
                 continue;
             }
         }
-        *reduction_by_root.entry(root).or_default() +=
-            constraint_dof_reduction(document, constraint);
+        let reduction = constraint_dof_reduction(document, constraint);
+        // A coordinate component needs only one anchor, and merging two
+        // already anchored components adds no independent equation.
+        let reduction = match (constraint.kind, constraint.targets.as_slice()) {
+            (ConstraintKind::Fixed, [target]) if reduction == 2 => independent_axis_differences
+                .iter_mut()
+                .filter_map(|axis| axis.fix(target).then_some(()))
+                .count(),
+            (ConstraintKind::Coincident, [first, second]) if reduction == 2 => {
+                independent_axis_differences
+                    .iter_mut()
+                    .filter_map(|axis| axis.union(first, second).then_some(()))
+                    .count()
+            }
+            (ConstraintKind::HorizontalDistance | ConstraintKind::Vertical, [first, second]) => {
+                usize::from(independent_axis_differences[0].union(first, second))
+            }
+            (ConstraintKind::VerticalDistance | ConstraintKind::Horizontal, [first, second]) => {
+                usize::from(independent_axis_differences[1].union(first, second))
+            }
+            (
+                ConstraintKind::Horizontal | ConstraintKind::Vertical,
+                [ConstraintTarget::Entity(id)],
+            ) => {
+                let endpoint = |point| ConstraintTarget::ControlPoint {
+                    entity_id: id.clone(),
+                    point,
+                };
+                let axis = usize::from(constraint.kind == ConstraintKind::Horizontal);
+                usize::from(independent_axis_differences[axis].union(
+                    &endpoint(ControlPointKind::Start),
+                    &endpoint(ControlPointKind::End),
+                ))
+            }
+            _ => reduction,
+        };
+        *reduction_by_root.entry(root).or_default() += reduction;
     }
 
     let mut remaining_by_entity = std::collections::BTreeMap::new();

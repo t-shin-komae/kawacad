@@ -49,6 +49,7 @@ structure Observation where
   marker_positions : List (List Float)
   marker_count : Nat
   reference_nodes : List ObservedReference
+  dimension_label_offsets : List (List Float)
   deriving FromJson
 
 def Observation.references (o : Observation) : Graph :=
@@ -225,6 +226,51 @@ structure Scenario where
   id : String
   rules : Rules
 
+/-- 固定した2点を保ち、更新後の円周が両方を通る。中心は二つの枝のどちらでもよい。 -/
+def movableCircleSolution (o : Observation) : Bool :=
+  usesParameter o 13 && pointAt o "left" 0 0 && pointAt o "right" 10 0 &&
+  match figure o "circle" "circle" with
+  | some c => match c.points with
+    | [[x,y]] => c.radius.any (near · 13) && near (norm x y) 13 && near (norm (x-10) y) 13
+    | _ => false
+  | none => false
+
+/-- 点と支持線の関係を更新後の座標から確認する。 -/
+def pointWithSupportSolution (midpoint : Bool) (o : Observation) : Bool :=
+  usesParameter o 20 && pointAt o "origin" 0 0 &&
+  match (figure o "p" "point").map (·.points), (figure o "edge" "line").map (·.points) with
+  | some [[x,y]], some [[ax,ay],[bx,by_]] =>
+    near (norm x y) 20 &&
+    if midpoint then near x ((ax+bx)/2) && near y ((ay+by_)/2)
+    else near ((ax*by_ - ay*bx).abs / norm (bx-ax) (by_-ay)) 10
+  | _, _ => false
+
+def anchoredArcSolution (sweep : Option Float) (fixedCenter : Bool) (o : Observation) : Bool :=
+  let values : Float × Float × Float × Float := match sweep with
+    | some angle => (0,5,5,angle)
+    | none => (5,0,10,90)
+  let (x,y,radius,angle) := values
+  o.marker_count == 1 && o.marker_positions.any (fun p => atPoint p x y) &&
+    (figure o "arc" "arc").any (fun arc =>
+      arc.radius.any (near · radius) && arc.sweep_degrees.any (near · angle) &&
+      (!fixedCenter || arc.points.any (fun p => atPoint p 0 0)))
+
+def fixedLineRelation (vertical : Bool) (o : Observation) : Bool :=
+  usesParameter o 20 &&
+  match (figure o "edge" "line").map (·.points), (figure o "reference" "line").map (·.points) with
+  | some [start, finish], some [a,b] =>
+    atPoint start (-10) 0 && atPoint finish 10 0 &&
+    atPoint a 10 0 && (if vertical then atPoint b 10 10 else atPoint b 20 0)
+  | _, _ => false
+
+/-- 半径変更後も両端の座標を維持する。弦の両側に中心を置けるため、中心の符号は指定しない。 -/
+def twoFixedArcEndsSolution (o : Observation) : Bool :=
+  usesParameter o 13 && o.marker_count == 2 &&
+    o.marker_positions.any (fun p => atPoint p 5 0) &&
+    o.marker_positions.any (fun p => atPoint p (-5) 0) &&
+    (figure o "arc" "arc").any (fun arc => arc.radius.any (near · 13) &&
+      arc.points.any (fun p => atPoint p 0 12 || atPoint p 0 (-12)))
+
 def scenarios : List Scenario :=
   [⟨"support-distance", succeed supportSolution⟩,
    ⟨"support-distance-reordered", succeed supportSolution⟩,
@@ -281,7 +327,36 @@ def scenarios : List Scenario :=
    ⟨"trim-length-conflict", fun o =>
       [("candidate-rejected-at-preview-gate", !accepted o || !proposedLineMatches .trim 6 o)]⟩,
    ⟨"vertical-positive-branch", succeed (drivenVerticalMatches 10)⟩,
-   ⟨"vertical-negative-branch", succeed (drivenVerticalMatches (-10))⟩]
+   ⟨"vertical-negative-branch", succeed (drivenVerticalMatches (-10))⟩,
+   ⟨"fixed-end-parallel", succeed (fixedLineRelation false)⟩,
+   ⟨"fixed-end-perpendicular", succeed (fixedLineRelation true)⟩,
+   ⟨"fixed-end-line-angle", succeed (fixedLineRelation false)⟩,
+   ⟨"point-line-distance-forward", succeed (pointWithSupportSolution false)⟩,
+   ⟨"point-line-distance-reversed", succeed (pointWithSupportSolution false)⟩,
+   ⟨"midpoint-forward", succeed (pointWithSupportSolution true)⟩,
+   ⟨"midpoint-reversed", succeed (pointWithSupportSolution true)⟩,
+   ⟨"fixed-arc-end-sweep", succeed (anchoredArcSolution (some 180) false)⟩,
+   ⟨"fixed-arc-center-and-end-sweep", succeed (anchoredArcSolution (some 270) true)⟩,
+   ⟨"fixed-arc-start-radius", succeed (anchoredArcSolution none false)⟩,
+   ⟨"movable-circle-center", succeed movableCircleSolution⟩,
+   ⟨"radius-with-two-fixed-arc-ends", succeed twoFixedArcEndsSolution⟩,
+   ⟨"fixed-horizontal-distance-cycle", succeed (fun o => o.remaining_degrees == [1,1,1])⟩,
+   ⟨"fixed-vertical-distance-cycle", succeed (fun o => o.remaining_degrees == [1,1,1])⟩,
+   ⟨"inset-crosses-line-and-arc", reject⟩,
+   ⟨"inset-crosses-two-arcs", reject⟩,
+   ⟨"offset-join-marker-cannot-switch-to-arc", fun o => reject none o ++
+      [("same-stitch-position", o.marker_count == 1 &&
+        o.marker_positions.any (fun p => atPoint p (5 + (0.5 : Float).sqrt) (-(0.5 : Float).sqrt)))]⟩,
+   ⟨"horizontal-distance-cycles", succeed (fun o => o.remaining_degrees == List.replicate 5 6)⟩,
+   ⟨"vertical-distance-cycles", succeed (fun o => o.remaining_degrees == List.replicate 5 6)⟩,
+   ⟨"self-crossing-offset", reject⟩,
+   ⟨"self-crossing-offset-update", reject⟩,
+   ⟨"straight-fillet", fun o => reject none o ++ [("preflight", o.preflight == some false)]⟩,
+   ⟨"fillet-missing-marker-target", fun o => reject none o ++
+      [("marker-preserved", o.marker_count == 1 && o.marker_positions.length == 1)]⟩,
+   ⟨"deleted-dimension-annotation", succeed (fun o => o.dimension_label_offsets.isEmpty)⟩,
+   ⟨"reused-dimension-id", succeed (fun o => o.dimension_label_offsets == [[0,0]])⟩,
+   ⟨"duplicate-constraint-update", reject (some "duplicateConstraint")⟩]
 
 /-- 操作別の判定に、プレビューと確定の一致、失敗時の状態維持、履歴の往復などの共通検査を加える。 -/
 def checks (scenario : Scenario) (o : Observation) : List Check :=

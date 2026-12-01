@@ -34,6 +34,7 @@ struct Observation {
     marker_positions: Vec<[f64; 2]>,
     marker_count: usize,
     reference_nodes: Vec<ReferenceNode>,
+    dimension_label_offsets: Vec<[f64; 2]>,
 }
 
 #[derive(Serialize)]
@@ -285,6 +286,11 @@ fn observe_with_options(
             .collect(),
         marker_count: doc.stitch_start_points().len(),
         reference_nodes: references(&doc),
+        dimension_label_offsets: doc
+            .dimension_constraint_annotations()
+            .iter()
+            .map(|annotation| coordinates(annotation.label_offset_mm))
+            .collect(),
     }
 }
 
@@ -722,6 +728,479 @@ fn driven_vertical(id: &'static str, previous: f64) -> Observation {
     observe_edit(id, doc, set(20.))
 }
 
+fn fixed_control(doc: &mut ProjectDocument, id: &str, target: &str, control: ControlPointKind) {
+    add(
+        doc,
+        Cmd::AddConstraint(constraint(
+            id,
+            K::Fixed,
+            vec![point_target(target, control)],
+            None,
+        )),
+    );
+}
+
+fn related_fixed_end(id: &'static str, kind: K) -> Observation {
+    let mut doc = document(id);
+    let reference_end = if kind == K::Perpendicular {
+        point(10., 10.)
+    } else {
+        point(20., 0.)
+    };
+    for (name, start, end) in [
+        ("edge", point(0., 0.), point(10., 0.)),
+        ("reference", point(10., 0.), reference_end),
+    ] {
+        add(&mut doc, Cmd::AddEntity(line_entity(name, start, end)));
+        fixed_control(
+            &mut doc,
+            &format!("{name}-end"),
+            name,
+            ControlPointKind::End,
+        );
+    }
+    fixed_control(
+        &mut doc,
+        "reference-start",
+        "reference",
+        ControlPointKind::Start,
+    );
+    let angle = (kind == K::Angle).then_some(V::FixedDegrees(180.));
+    add(
+        &mut doc,
+        rule("relation", kind, &["edge", "reference"], angle),
+    );
+    add_param(&mut doc, 10.);
+    add(
+        &mut doc,
+        rule("length", K::SegmentLength, &["edge"], param()),
+    );
+    observe(id, doc, set(20.), None)
+}
+
+fn point_with_support(id: &'static str, kind: K, reversed: bool) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(point_entity("origin", point(0., 0.))),
+    );
+    add(&mut doc, Cmd::AddEntity(point_entity("p", point(0., 10.))));
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("edge", point(-10., 10.), point(10., 10.))),
+    );
+    add(&mut doc, rule("fixed", K::Fixed, &["origin"], None));
+    let aux = if kind == K::Midpoint {
+        rule("support", kind, &["p", "edge"], None)
+    } else {
+        rule("support", kind, &["origin", "edge"], Some(V::FixedMm(10.)))
+    };
+    add(&mut doc, aux);
+    add_param(&mut doc, 10.);
+    let targets = if reversed {
+        ["p", "origin"]
+    } else {
+        ["origin", "p"]
+    };
+    add(&mut doc, rule("distance", K::Distance, &targets, param()));
+    observe(id, doc, set(20.), None)
+}
+
+fn arc_with_fixed_endpoint(
+    id: &'static str,
+    sweep: Option<f64>,
+    center_fixed: bool,
+) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(arc_entity(
+            "arc",
+            point(0., 0.),
+            5.,
+            0.,
+            std::f64::consts::FRAC_PI_2,
+        )),
+    );
+    let (endpoint, ratio, kind, old, new) = if let Some(sweep) = sweep {
+        (
+            ControlPointKind::End,
+            1.,
+            K::Angle,
+            V::FixedDegrees(90.),
+            V::FixedDegrees(sweep),
+        )
+    } else {
+        (
+            ControlPointKind::Start,
+            0.,
+            K::Radius,
+            V::FixedMm(5.),
+            V::FixedMm(10.),
+        )
+    };
+    fixed_control(&mut doc, "fixed", "arc", endpoint);
+    if center_fixed {
+        fixed_control(&mut doc, "fixed-center", "arc", ControlPointKind::Center);
+    }
+    add(
+        &mut doc,
+        Cmd::AddStitchStartPoint(StitchStartPoint::new("anchor", "arc", None, ratio)),
+    );
+    add(&mut doc, rule("dimension", kind, &["arc"], Some(old)));
+    observe(
+        id,
+        doc,
+        Cmd::SetConstraintValue {
+            constraint_id: "dimension".into(),
+            value: new,
+        },
+        None,
+    )
+}
+
+fn free_circle_center() -> Observation {
+    let mut doc = document("movable-circle-center");
+    add(
+        &mut doc,
+        Cmd::AddEntity(circle_entity("circle", point(5., 0.), 5.)),
+    );
+    for (id, x) in [("left", 0.), ("right", 10.)] {
+        add(&mut doc, Cmd::AddEntity(point_entity(id, point(x, 0.))));
+        add(
+            &mut doc,
+            rule(&format!("fixed-{id}"), K::Fixed, &[id], None),
+        );
+        add(
+            &mut doc,
+            rule(&format!("on-{id}"), K::PointOnCircle, &[id, "circle"], None),
+        );
+    }
+    add_param(&mut doc, 5.);
+    add(&mut doc, rule("radius", K::Radius, &["circle"], param()));
+    observe("movable-circle-center", doc, set(13.), None)
+}
+
+fn radius_with_two_fixed_arc_ends() -> Observation {
+    let id = "radius-with-two-fixed-arc-ends";
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(arc_entity(
+            "arc",
+            point(0., 0.),
+            5.,
+            0.,
+            std::f64::consts::PI,
+        )),
+    );
+    for (name, endpoint, ratio) in [
+        ("start", ControlPointKind::Start, 0.),
+        ("end", ControlPointKind::End, 1.),
+    ] {
+        fixed_control(&mut doc, name, "arc", endpoint);
+        add(
+            &mut doc,
+            Cmd::AddStitchStartPoint(StitchStartPoint::new(name, "arc", None, ratio)),
+        );
+    }
+    add_param(&mut doc, 5.);
+    add(&mut doc, rule("radius", K::Radius, &["arc"], param()));
+    observe(id, doc, set(13.), None)
+}
+
+fn fixed_axis_distances(id: &'static str, kind: K, reverse_order: bool) -> Observation {
+    let mut doc = document(id);
+    for (name, mm) in [("a", 0.), ("b", 10.), ("c", 20.)] {
+        let position = if kind == K::HorizontalDistance {
+            point(mm, 0.)
+        } else {
+            point(0., mm)
+        };
+        add(&mut doc, Cmd::AddEntity(point_entity(name, position)));
+    }
+    let mut rules = vec![
+        rule("fix-a", K::Fixed, &["a"], None),
+        rule("fix-b", K::Fixed, &["b"], None),
+        rule("ab", kind, &["a", "b"], Some(V::FixedMm(10.))),
+        rule("bc", kind, &["b", "c"], Some(V::FixedMm(10.))),
+        rule("ac", kind, &["a", "c"], Some(V::FixedMm(20.))),
+    ];
+    if reverse_order {
+        rules.reverse();
+    }
+    observe(id, doc, Cmd::Compound(rules), None)
+}
+
+fn curved_notch(
+    id: &'static str,
+    notches: &[(f64, f64)],
+    width: f64,
+    distance: f64,
+) -> Observation {
+    let mut doc = document(id);
+    let mut ids = Vec::new();
+    let append = |doc: &mut ProjectDocument, ids: &mut Vec<String>, start: Point2, end: Point2| {
+        let id = format!("line-{}", ids.len());
+        add(doc, Cmd::AddEntity(line_entity(&id, start, end)));
+        ids.push(id);
+    };
+    append(&mut doc, &mut ids, point(0., 0.), point(width, 0.));
+    append(&mut doc, &mut ids, point(width, 0.), point(width, 10.));
+    let mut start = point(width, 10.);
+    for &(x, radius) in notches {
+        append(&mut doc, &mut ids, start, point(x + radius, 10.));
+        let id = format!("arc-{}", ids.len());
+        add(
+            &mut doc,
+            Cmd::AddEntity(arc_entity(
+                &id,
+                point(x, 10.),
+                radius,
+                0.,
+                -std::f64::consts::PI,
+            )),
+        );
+        ids.push(id);
+        start = point(x - radius, 10.);
+    }
+    append(&mut doc, &mut ids, start, point(0., 10.));
+    append(&mut doc, &mut ids, point(0., 10.), point(0., 0.));
+    add(&mut doc, offset(ids, 0.5));
+    observe(
+        id,
+        doc,
+        Cmd::SetDerivedDistance {
+            derived_element_id: "offset".into(),
+            value: V::FixedMm(distance),
+        },
+        None,
+    )
+}
+
+fn offset_with_marker_on_a_disappearing_join() -> Observation {
+    let id = "offset-join-marker-cannot-switch-to-arc";
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("base", point(-5., 0.), point(5., 0.))),
+    );
+    add(
+        &mut doc,
+        Cmd::AddEntity(arc_entity(
+            "arc",
+            point(0., 0.),
+            5.,
+            0.,
+            std::f64::consts::PI,
+        )),
+    );
+    add(
+        &mut doc,
+        Cmd::AddDerivedElement(DerivedElement::offset_curve(
+            "offset",
+            None,
+            OffsetCurve {
+                source_entity_ids: vec!["base".into(), "arc".into()],
+                source_resolved_entity_ids: vec![],
+                distance: V::FixedMm(1.),
+                direction: OffsetDirection::Outward,
+            },
+        )),
+    );
+    add(
+        &mut doc,
+        Cmd::AddStitchStartPoint(StitchStartPoint::new("marker", "offset", Some(1), 0.5)),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::SetDerivedDirection {
+            derived_element_id: "offset".into(),
+            direction: OffsetDirection::Inward,
+        },
+        None,
+    )
+}
+
+fn axis_distance_cycles(id: &'static str, kind: K) -> Observation {
+    let mut doc = document(id);
+    let ids = ["a", "b", "c", "d", "e"];
+    for (i, name) in ids.iter().enumerate() {
+        let position = 10. * i as f64;
+        let p = if kind == K::HorizontalDistance {
+            point(position, 0.)
+        } else {
+            point(0., position)
+        };
+        add(&mut doc, Cmd::AddEntity(point_entity(name, p)));
+    }
+    for (i, a) in ids.iter().enumerate() {
+        for (j, b) in ids.iter().enumerate().skip(i + 1) {
+            if (i, j) != (3, 4) {
+                add(
+                    &mut doc,
+                    rule(
+                        &format!("{a}-{b}"),
+                        kind,
+                        &[a, b],
+                        Some(V::FixedMm(10. * (j - i) as f64)),
+                    ),
+                );
+            }
+        }
+    }
+    observe(
+        id,
+        doc,
+        rule("d-e", kind, &["d", "e"], Some(V::FixedMm(10.))),
+        None,
+    )
+}
+
+fn notched_offset(id: &'static str, update: bool) -> Observation {
+    let mut doc = document(id);
+    let ids = closed_path(
+        &mut doc,
+        &[
+            (0., 0.),
+            (10., 0.),
+            (10., 10.),
+            (6., 10.),
+            (6., 2.),
+            (4., 2.),
+            (4., 10.),
+            (0., 10.),
+        ],
+    );
+    let cmd = if update {
+        add(&mut doc, offset(ids, 0.5));
+        Cmd::SetDerivedDistance {
+            derived_element_id: "offset".into(),
+            value: V::FixedMm(1.1),
+        }
+    } else {
+        offset(ids, 1.1)
+    };
+    observe(id, doc, cmd, None)
+}
+
+fn open_fillet(id: &'static str, collinear: bool) -> Observation {
+    let mut doc = document(id);
+    let a = point(0., 0.);
+    let b = point(10., 0.);
+    let c = if collinear {
+        point(20., 0.)
+    } else {
+        point(10., 10.)
+    };
+    add(&mut doc, Cmd::AddEntity(line_entity("a", a, b)));
+    add(&mut doc, Cmd::AddEntity(line_entity("b", b, c)));
+    let mut sources = vec!["a".into(), "b".into()];
+    if !collinear {
+        add(
+            &mut doc,
+            Cmd::AddEntity(line_entity("c", c, point(20., 10.))),
+        );
+        sources.push("c".into());
+    }
+    let preflight = doc.preflight_derived_element(
+        DerivedElementPreflightKind::Fillet,
+        None,
+        sources.clone(),
+        None,
+    );
+    let create = Cmd::AddDerivedElement(DerivedElement::fillet(
+        "fillet",
+        None,
+        Fillet {
+            source_entity_ids: sources,
+            radius: V::FixedMm(1.),
+            closed: false,
+        },
+    ));
+    let cmd = if collinear {
+        create
+    } else {
+        add(&mut doc, create);
+        add(
+            &mut doc,
+            Cmd::AddStitchStartPoint(StitchStartPoint::new("marker", "fillet", Some(4), 0.5)),
+        );
+        Cmd::SetFilletSources {
+            derived_element_id: "fillet".into(),
+            source_entity_ids: vec!["a".into(), "b".into()],
+            closed: false,
+        }
+    };
+    observe(id, doc, cmd, Some(preflight.is_ok()))
+}
+
+fn deleted_dimension(id: &'static str, reuse_id: bool) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("old", point(0., 0.), point(10., 0.))),
+    );
+    add(
+        &mut doc,
+        rule(
+            "dimension",
+            K::SegmentLength,
+            &["old"],
+            Some(V::FixedMm(10.)),
+        ),
+    );
+    add(
+        &mut doc,
+        Cmd::MoveDimensionConstraintAnnotation {
+            constraint_id: "dimension".into(),
+            delta: point(100., 200.),
+            label_only: true,
+        },
+    );
+    let delete = Cmd::DeleteEntity("old".into());
+    let cmd = if reuse_id {
+        Cmd::Compound(vec![
+            delete,
+            Cmd::AddEntity(line_entity("new", point(0., 10.), point(10., 10.))),
+            rule(
+                "dimension",
+                K::SegmentLength,
+                &["new"],
+                Some(V::FixedMm(10.)),
+            ),
+        ])
+    } else {
+        delete
+    };
+    observe(id, doc, cmd, None)
+}
+
+fn duplicate_constraint_update() -> Observation {
+    let mut doc = document("duplicate-constraint-update");
+    for (id, x) in [("a", 0.), ("b", 10.), ("c", 20.)] {
+        add(&mut doc, Cmd::AddEntity(point_entity(id, point(x, 0.))));
+    }
+    for (id, targets) in [("first", ["a", "b"]), ("second", ["b", "c"])] {
+        add(
+            &mut doc,
+            rule(id, K::Distance, &targets, Some(V::FixedMm(10.))),
+        );
+    }
+    observe(
+        "duplicate-constraint-update",
+        doc,
+        Cmd::UpdateConstraint(constraint(
+            "second",
+            K::Distance,
+            vec![entity_target("b"), entity_target("a")],
+            Some(V::FixedMm(10.)),
+        )),
+        None,
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
@@ -805,6 +1284,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         line_edit("trim-length-conflict", 6., true),
         driven_vertical("vertical-positive-branch", 10.),
         driven_vertical("vertical-negative-branch", -10.),
+        related_fixed_end("fixed-end-parallel", K::Parallel),
+        related_fixed_end("fixed-end-perpendicular", K::Perpendicular),
+        related_fixed_end("fixed-end-line-angle", K::Angle),
+        point_with_support("point-line-distance-forward", K::PointLineDistance, false),
+        point_with_support("point-line-distance-reversed", K::PointLineDistance, true),
+        point_with_support("midpoint-forward", K::Midpoint, false),
+        point_with_support("midpoint-reversed", K::Midpoint, true),
+        arc_with_fixed_endpoint("fixed-arc-end-sweep", Some(180.), false),
+        arc_with_fixed_endpoint("fixed-arc-center-and-end-sweep", Some(270.), true),
+        arc_with_fixed_endpoint("fixed-arc-start-radius", None, false),
+        free_circle_center(),
+        radius_with_two_fixed_arc_ends(),
+        fixed_axis_distances(
+            "fixed-horizontal-distance-cycle",
+            K::HorizontalDistance,
+            false,
+        ),
+        fixed_axis_distances("fixed-vertical-distance-cycle", K::VerticalDistance, true),
+        curved_notch("inset-crosses-line-and-arc", &[(10., 8.)], 20., 1.1),
+        curved_notch("inset-crosses-two-arcs", &[(16., 3.), (8., 3.)], 24., 1.3),
+        offset_with_marker_on_a_disappearing_join(),
+        axis_distance_cycles("horizontal-distance-cycles", K::HorizontalDistance),
+        axis_distance_cycles("vertical-distance-cycles", K::VerticalDistance),
+        notched_offset("self-crossing-offset", false),
+        notched_offset("self-crossing-offset-update", true),
+        open_fillet("straight-fillet", true),
+        open_fillet("fillet-missing-marker-target", false),
+        deleted_dimension("deleted-dimension-annotation", false),
+        deleted_dimension("reused-dimension-id", true),
+        duplicate_constraint_update(),
     ];
     serde_json::to_writer(std::io::stdout().lock(), observations.as_slice())?;
     Ok(())

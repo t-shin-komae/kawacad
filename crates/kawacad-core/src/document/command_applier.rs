@@ -1249,14 +1249,11 @@ impl ProjectDocument {
         );
 
         self.entities = updated_entities;
+        self.view_annotations
+            .dimension_constraint_annotations
+            .retain(|annotation| annotation.constraint_id != constraint_id);
         self.constraints.push(accepted_constraint);
-        if creates_dimension_annotation
-            && !self
-                .view_annotations
-                .dimension_constraint_annotations
-                .iter()
-                .any(|annotation| annotation.constraint_id == constraint_id)
-        {
+        if creates_dimension_annotation {
             self.view_annotations.dimension_constraint_annotations.push(
                 DimensionConstraintAnnotation {
                     constraint_id,
@@ -1270,11 +1267,9 @@ impl ProjectDocument {
     }
 
     fn ensure_no_equivalent_constraint(&self, candidate: &Constraint) -> CommandResult {
-        if let Some(existing) = self
-            .constraints
-            .iter()
-            .find(|existing| constraints_are_equivalent(self, existing, candidate))
-        {
+        if let Some(existing) = self.constraints.iter().find(|existing| {
+            existing.id != candidate.id && constraints_are_equivalent(self, existing, candidate)
+        }) {
             return Err(CommandError::Constraint(Box::new(ConstraintCommandError {
                 code: ConstraintCommandErrorCode::Duplicate,
                 constraint_kind: candidate.kind,
@@ -1315,6 +1310,7 @@ impl ProjectDocument {
             .position(|existing| existing.id == constraint.id)
             .ok_or_else(|| CommandError::missing("constraint", constraint.id.clone()))?;
 
+        self.ensure_no_equivalent_constraint(&constraint)?;
         let mut accepted_constraint = constraint.clone();
         let mut updated_constraints = self.constraints.clone();
         updated_constraints[index] = accepted_constraint.clone();
@@ -1619,6 +1615,33 @@ fn ensure_stitch_start_points_resolve(
 ) -> CommandResult {
     for stitch_start_point in stitch_start_points {
         stitch_start_point_position(document, stitch_start_point)?;
+    }
+    Ok(())
+}
+
+pub(super) fn ensure_stitch_start_points_preserve_targets(
+    previous: &ProjectDocument,
+    candidate: &ProjectDocument,
+) -> CommandResult {
+    let geometry_changed = previous.entities != candidate.entities
+        || previous.derived_elements != candidate.derived_elements
+        || previous.parameters != candidate.parameters;
+    for marker in &candidate.stitch_start_points {
+        let target = stitch_start_target_entity(candidate, marker)?;
+        if geometry_changed
+            && candidate.entity(&marker.target_id).is_none()
+            && previous.stitch_start_points.iter().any(|old| {
+                old.id == marker.id
+                    && old.target_id == marker.target_id
+                    && old.resolved_index == marker.resolved_index
+            })
+            && stitch_start_target_entity(previous, marker).is_ok_and(|old| old.id != target.id)
+        {
+            return Err(CommandError::InvalidValue {
+                field: "stitch start point resolvedIndex",
+                reason: "edit would replace the referenced stitch geometry",
+            });
+        }
     }
     Ok(())
 }
