@@ -1,4 +1,4 @@
-import Recalculation
+import spec.Recalculation
 
 /-!
 # 解の証拠と編集結果の関係

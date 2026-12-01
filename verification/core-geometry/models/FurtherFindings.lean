@@ -1,4 +1,4 @@
-import GeometryPolicy
+import spec.GeometryPolicy
 
 /-!
 # 派生参照と一致拘束の回帰例

@@ -1,4 +1,4 @@
-import Recalculation
+import spec.Recalculation
 
 /-!
 # 残差に基づく数値求解の参考モデル

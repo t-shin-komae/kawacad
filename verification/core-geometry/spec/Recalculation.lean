@@ -1,5 +1,5 @@
-import Constraints
-import EditSpecification
+import spec.Constraints
+import spec.EditSpecification
 
 /-!
 # 依存関係、再計算、編集履歴

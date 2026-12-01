@@ -1,5 +1,5 @@
-import Geometry
-import ReferenceEdits
+import spec.Geometry
+import models.ReferenceEdits
 
 /-!
 # 線分のトリムと延長
