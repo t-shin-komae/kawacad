@@ -10,7 +10,7 @@ import NumericalSolver
 namespace KawaCAD.DerivedGeometry
 open KawaCAD.Constraints
 open KawaCAD.NumericalSolver (XY norm unit radians)
-open KawaCAD.Recalculation (OffsetDirection)
+open KawaCAD.EditSpecification (OffsetDirection)
 
 abbrev Line := Segment Float
 

@@ -37,18 +37,6 @@ structure UpdateProblem (Shape : Type) where
   feasible : Shape → Bool
   preference : Preference Shape
 
-/-- 候補の許容可否は編集の確定条件で判定する。
-    固定点、影響範囲外の形状や参照を維持できない候補を、移動量の小ささで選ぶことはできない。 -/
-noncomputable def admissible [Add S] [Sub S] [Mul S] [Neg S] [Div S]
-    [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
-    (kind : EditSpecification.EditKind) (context : Context S) (rules : List (Constraint S))
-    (validGeometry preservedAnchors unchangedOutside intactReferences preservedDerived : Prop) : Prop :=
-  open Classical in
-  EditSpecification.canCommit kind
-    ⟨decide validGeometry, decide preservedAnchors, decide unchangedOutside,
-      decide (allSatisfied context rules), decide (¬ intactReferences),
-      decide (¬ preservedDerived)⟩ = true
-
 /-- 候補の成立条件を選択モデルに渡す。実行例で計算可能な判定を使う場合は、成立条件との同値性を示す。 -/
 noncomputable def fromPredicate (validInput : Bool) (feasible : Shape → Prop)
     (preference : Preference Shape) : UpdateProblem Shape :=
@@ -58,6 +46,16 @@ theorem feasible_iff_proposed_shape_meets_requirements (input : Bool) (ok : Shap
     (preference : Preference Shape) (shape : Shape) :
     (fromPredicate input ok preference).feasible shape = true ↔ ok shape :=
   @decide_eq_true_iff (ok shape) (Classical.propDecidable _)
+
+/-- 文書編集の候補は、編集前の文書と要求に対して確定可能な状態に限る。優先順位はこの条件を満たした候補に適用する。 -/
+noncomputable def forEdit [Add S] [Sub S] [Mul S] [Neg S] [Div S]
+    [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
+    (validInput : Prop) (angles : EditSpecification.Angles S) (kind : EditSpecification.EditKind)
+    (roots : EditSpecification.Node → Prop) (before requested : EditSpecification.Snapshot S)
+    (preference : Preference (EditSpecification.Snapshot S)) :
+    UpdateProblem (EditSpecification.Snapshot S) :=
+  open Classical in
+  fromPredicate (decide validInput) (EditSpecification.CanCommit angles kind roots before requested) preference
 
 def best (rank : Shape → List Nat) : List Shape → Option Shape
   | [] => none

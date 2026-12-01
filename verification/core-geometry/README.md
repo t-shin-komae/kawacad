@@ -11,7 +11,9 @@ bash verification/core-geometry/check.sh --strict
 
 CI では Lean の定理を検証し、Rust Core の公開 API を通して編集した結果を Lean の判定条件と照合する。不一致とシナリオの欠落・重複は失敗とする。`--strict` も同じ条件で実行する。
 
-[EditSpecification.lean](EditSpecification.lean) は、変更前の固定位置、影響範囲外の形状、拘束、参照、既存の派生要素をどの条件で維持するかを定義する。再計算の確定と形状選択の候補判定はこの定義を使う。[GeometryPolicy.lean](GeometryPolicy.lean) には、一致拘束の閉路、固定距離の接点解の一意性、円弧の最近端点選択の証明がある。
+[EditSpecification.lean](EditSpecification.lean) の `CanCommit` は、編集前の文書、編集要求を反映した文書、確定候補の3状態を比較する。固定点の座標、拘束式、影響範囲外の図形、派生要素の参照と寸法、縫い始め点などの参照を文書から調べる。影響範囲は編集対象から拘束や派生要素の依存関係をたどって求める。[GeometryPolicy.lean](GeometryPolicy.lean) には、一致拘束の閉路、固定距離の接点解の一意性、円弧の最近端点選択の証明がある。
+
+派生形状については、参照先の存在、生成順の閉路、正の寸法、生成結果の存在と基本図形の妥当性を検査する。一般のオフセットやフィレットの生成結果について、全形状で正しい距離や接線を満たすことまでは証明していない。個別の幾何条件と数値例は [Geometry.lean](Geometry.lean) と [DerivedGeometry.lean](DerivedGeometry.lean) にある。
 
 ## 編集と再計算の仕様
 
@@ -64,7 +66,7 @@ CI では Lean の定理を検証し、Rust Core の公開 API を通して編�
 
 [Constraints.lean](Constraints.lean) は Rust の `ConstraintKind` 全23種類を型に対応づけ、参照解決と成立条件を定義する。長さに固定 mm 値と名前付き参照を認め、角度は固定度数値とする。固定は変更前の座標、円弧角は符号付き掃引、接線は接続点から各図形の内側に向かうベクトルで評価する。フィレットやオフセットを経由する参照先は解決済み形状から取得する。 [機能仕様 §7](../../docs/spec/functional-spec.md#7-拘束) · [Core の拘束種別](../../crates/kawacad-core/src/constraints/mod.rs#L67)
 
-[Recalculation.lean](Recalculation.lean) は拘束とパラメーターの追加・更新・削除、固定値と参照の切り替え、元図形や派生要素の編集後の再計算を記述する。派生要素は参照を再帰的にたどり、循環、参照切れ、非正の寸法を区別する。再計算は解候補を受け取り、後処理後の状態を編集前の文書と照合する。投影順や反復上限を扱う実行モデルは [SolverModel.lean](SolverModel.lean) にあり、修正前の固定端点、拘束の対象順、派生形状の挙動は [RecalculationRegression.lean](RecalculationRegression.lean) に再現例として記録した。連結成分の自由度の概算と状態の優先順位、確定後の形状を使う計測表示と縫い始め点の再評価も含む。 [CAD 基盤 §6](../../docs/design/cad-foundation/overview.md#62-非破壊プレビュー) · [自由度の設計](../../docs/design/constraints/dof-algorithm.md) · [Core の再計算](../../crates/kawacad-core/src/document/solver.rs#L163)
+[Recalculation.lean](Recalculation.lean) は拘束とパラメーターの追加・更新・削除、固定値と参照の切り替え、元図形や派生要素の編集後の再計算を記述する。派生要素は参照を再帰的にたどり、循環、参照切れ、非正の寸法を区別する。再計算は解候補を受け取り、後処理後の状態を編集前の文書と照合する。Lean では、再計算が成功を返した候補が `CanCommit` を満たすことを証明する。形状選択の文書用の入口も同じ条件を使う。投影順や反復上限を扱う実行モデルは [SolverModel.lean](SolverModel.lean) にあり、修正前の固定端点、拘束の対象順、派生形状の挙動は [RecalculationRegression.lean](RecalculationRegression.lean) に再現例として記録した。連結成分の自由度の概算と状態の優先順位、確定後の形状を使う計測表示と縫い始め点の再評価も含む。 [CAD 基盤 §6](../../docs/design/cad-foundation/overview.md#62-非破壊プレビュー) · [自由度の設計](../../docs/design/constraints/dof-algorithm.md) · [Core の再計算](../../crates/kawacad-core/src/document/solver.rs#L163)
 
 ```mermaid
 stateDiagram-v2
