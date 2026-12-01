@@ -65,7 +65,8 @@ use std::path::Path;
 use bezier_curve::*;
 use circle_constraint::*;
 use command_applier::{
-    stitch_start_point_position, translated_entity, validate_stitch_start_point, CommandApplier,
+    ensure_stitch_start_points_preserve_targets, stitch_start_point_position, translated_entity,
+    validate_stitch_start_point, CommandApplier,
 };
 use constraint_apply::*;
 use constraint_semantics::*;
@@ -465,6 +466,18 @@ impl ProjectDocument {
                 &unchanged_fixed,
             )?;
         }
+        ensure_stitch_start_points_preserve_targets(previous, self)?;
+        let dimensions = self
+            .store
+            .constraints
+            .iter()
+            .filter(|constraint| constraint.value.is_some())
+            .map(|constraint| constraint.id.as_str())
+            .collect::<BTreeSet<_>>();
+        self.store
+            .view_annotations
+            .dimension_constraint_annotations
+            .retain(|annotation| dimensions.contains(annotation.constraint_id.as_str()));
         self.prune_unresolvable_measurement_annotations();
         self.reconcile_parts();
         ensure_locked_parts_unchanged(previous, self)

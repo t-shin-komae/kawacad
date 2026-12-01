@@ -170,4 +170,55 @@ theorem impossible_distance_pair_at_any_rational_scale (x y denominator : Int)
   have lower := component_le_radius x (8*denominator-y) (5*denominator) (by omega) flipped
   omega
 
+/-- 半径13の円周は、中心を弦のどちら側に置いても2つの固定点を通せる。 -/
+theorem two_fixed_points_allow_two_circle_centers (y : Int) (side : y = 12 ∨ y = -12) :
+    let sketch := context
+      [("a", .point ⟨0,0⟩), ("b", .point ⟨10,0⟩), ("c", .circle ⟨⟨5,y⟩,13⟩)]
+      [("a", ⟨0,0⟩), ("b", ⟨10,0⟩)] 13
+    allSatisfied sketch [.fixed (target "a"), .fixed (target "b"),
+      .pointOnCircle (target "a") "c", .pointOnCircle (target "b") "c",
+      .radius "c" (.parameter "size")] := by
+  rcases side with h | h <;> subst y <;>
+    simp [allSatisfied, context, target, holds, has, pointAt, circleAt, radiusAt,
+      positiveLength, Length.resolve, normSq, dot, sub]
+
+/-- 半円の両端を固定して半径を5から13に変える。新しい円弧の端点方向は
+    分母13を払ったベクトルで表し、変更後の端点が同じ座標に戻ることを確かめる。 -/
+theorem arc_radius_increase_can_preserve_both_endpoints :
+    let center : Position := ⟨0,12⟩
+    let start : Position := ⟨5,-12⟩
+    let finish : Position := ⟨-5,-12⟩
+    normSq start = 13 * 13 ∧ normSq finish = 13 * 13 ∧
+      add center start = ⟨5,0⟩ ∧ add center finish = ⟨-5,0⟩ ∧
+      dot start finish = 119 := by decide
+
+/-- 2点を固定して水平距離をすべて指定しても、第3点の高さは自由に選べる。 -/
+theorem fixed_points_and_horizontal_distances_leave_vertical_motion (y : Int) :
+    let sketch := context
+      [("a", .point ⟨0,0⟩), ("b", .point ⟨10,0⟩), ("c", .point ⟨20,y⟩)]
+      [("a", ⟨0,0⟩), ("b", ⟨10,0⟩)] 0
+    allSatisfied sketch [.fixed (target "a"), .fixed (target "b"),
+      .horizontalDistance (target "a") (target "b") (.fixedMm 10),
+      .horizontalDistance (target "b") (target "c") (.fixedMm 10),
+      .horizontalDistance (target "a") (target "c") (.fixedMm 20)] := by
+  simp [allSatisfied, context, target, holds, has, pointAt, positiveLength, Length.resolve]
+
+/-- 5点すべての組に座標差を指定しても、全点共通の並進と各点の直交方向の座標は自由に選べる。 -/
+theorem axis_distance_cycles_leave_six_free_coordinates
+    (vertical : Bool) (origin a b c d e : Int) :
+    let position := fun x y : Int => if vertical then (⟨y,x⟩ : Position) else ⟨x,y⟩
+    let points := [("a", .point (position origin a)), ("b", .point (position (origin+10) b)),
+      ("c", .point (position (origin+20) c)), ("d", .point (position (origin+30) d)),
+      ("e", .point (position (origin+40) e))]
+    let distances : List (Id × Id × Int) :=
+      [("a","b",10), ("a","c",20), ("a","d",30), ("a","e",40), ("b","c",10),
+        ("b","d",20), ("b","e",30), ("c","d",10), ("c","e",20), ("d","e",10)]
+    let rules := distances.map fun (u,v,mm) =>
+      if vertical then Constraint.verticalDistance (target u) (target v) (.fixedMm mm)
+      else Constraint.horizontalDistance (target u) (target v) (.fixedMm mm)
+    allSatisfied (context points [] 0) rules := by
+  cases vertical <;>
+    simp [allSatisfied, context, target, holds, has, pointAt, positiveLength, Length.resolve] <;>
+    omega
+
 end KawaCAD.FeasibleUpdates

@@ -3154,7 +3154,7 @@ fn closed_offset_sources_create_inward_contour_without_endpoint_extension() {
 }
 
 #[test]
-fn closed_offset_sources_use_arc_midpoints_for_inward_direction() {
+fn closed_inward_offset_trims_a_semicircle_and_its_diameter_at_their_intersections() {
     let mut document = ProjectDocument::new("Closed Arc Offset");
     document
         .apply_command(DocumentCommand::AddEntity(line_entity(
@@ -3193,7 +3193,7 @@ fn closed_offset_sources_use_arc_midpoints_for_inward_direction() {
         .iter()
         .filter(|entity| entity.id.starts_with("derived:arc-closed:resolved:"))
         .collect::<Vec<_>>();
-    assert_eq!(resolved.len(), 4);
+    assert_eq!(resolved.len(), 2);
     let resolved_line = snapshot
         .entities
         .iter()
@@ -3207,13 +3207,15 @@ fn closed_offset_sources_use_arc_midpoints_for_inward_direction() {
                 && matches!(entity.kind, EntityKind::Arc(arc) if (arc.radius_mm - 4.0).abs() <= 0.001)
         })
         .expect("resolved arc");
-    let connector_count = resolved
-        .iter()
-        .filter(|entity| matches!(entity.kind, EntityKind::Arc(arc) if (arc.radius_mm - 1.0).abs() <= 0.001))
-        .count();
-    assert_eq!(connector_count, 2);
-    assert_line(resolved_line, point(-5.0, 1.0), point(5.0, 1.0));
+    let x = 15_f64.sqrt();
+    assert_line(resolved_line, point(-x, 1.0), point(x, 1.0));
     assert_arc(resolved_arc, point(0.0, 0.0), 4.0);
+    let EntityKind::Arc(arc) = resolved_arc.kind else {
+        unreachable!();
+    };
+    let start = 1_f64.atan2(x);
+    assert_approx_eq(arc.start_angle_rad, start);
+    assert_approx_eq(arc.sweep_angle_rad, std::f64::consts::PI - 2.0 * start);
 }
 
 #[test]
