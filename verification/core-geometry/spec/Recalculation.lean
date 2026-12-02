@@ -33,7 +33,7 @@ theorem feeding_a_point_back_into_its_own_offset_creates_cycle (edge : Node → 
   .next source follows
 
 /-- 点対象どうしの直接の一致関係について、反射・対称・推移で閉じた同値関係を表す。 -/
-/-! 一致拘束で結ばれた点の同値閉包。推移的につながる対象は、
+/-- 一致拘束で結ばれた点の同値閉包。推移的につながる対象は、
 鎖の長さや辺の向きにかかわらず同じ位置を表す。 -/
 inductive Coincident : (PointTarget → PointTarget → Prop) → PointTarget → PointTarget → Prop where
   | edge : links a b → Coincident links a b
@@ -67,7 +67,7 @@ theorem paired_axis_distance_cannot_exceed_total (axis other total : Nat)
   have le := Nat.mul_le_mul_left total (Nat.le_of_lt beyond)
   omega
 
-/-! 拘束状態の観測カテゴリ。未評価、残自由度、冗長、矛盾を区別する。 -/
+/-- 拘束状態の観測カテゴリ。未評価、残自由度、冗長、矛盾を区別する。 -/
 inductive Status where
   | unknown | underConstrained | fullyConstrained | overConstrained | conflicting
   deriving DecidableEq, Repr
@@ -90,7 +90,7 @@ def Status.atLeastAsSevere : Status → Status → Prop
   | _, _ => False
 
 /-- 状態の集約結果は入力に含まれ、ほかの状態より重要度が低くならない。 -/
-/-! 集約状態は入力のいずれかであり、入力中の各状態以上の重要度を持つ。
+/-- 集約状態は入力のいずれかであり、入力中の各状態以上の重要度を持つ。
 空の入力だけは未評価とする。 -/
 def aggregateSatisfies (states : List Status) (result : Status) : Prop :=
   match states with

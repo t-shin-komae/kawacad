@@ -25,7 +25,7 @@ namespace KawaCAD.DerivedSpecification
 open Constraints
 open EditSpecification (Angles OffsetDirection)
 
-/-! オフセット・フィレットの幾何条件で扱う元図形の区間表現。
+/-- オフセット・フィレットの幾何条件で扱う元図形の区間表現。
 接続や単純性はこの表現上の点・接線から定義する。 -/
 inductive Span (S : Type) where
   | line (edge : Segment S)
@@ -89,14 +89,14 @@ def Span.signedAreaTwice (angles : Angles S) (span : Span S) : S :=
 private def adjacent (closed : Bool) (spans : List α) : List (α × α) :=
   spans.zip (spans.drop 1 ++ if closed then spans.take 1 else [])
 
-/-! 区間列の隣接端点が一致し、閉じた輪郭なら最後と最初も接続すること。 -/
+/-- 区間列の隣接端点が一致し、閉じた輪郭なら最後と最初も接続すること。 -/
 def connected (angles : Angles S) (closed : Bool) (spans : List (Span S)) : Prop :=
   spans ≠ [] ∧ ∀ pair ∈ adjacent closed spans,
     pair.1.at angles one = pair.2.at angles 0
 
 /-- 一周の始点と終点、および隣接区間が共有する端点だけを同じ位置に許す。
     非隣接区間の接触、重なり、自己交差はいずれも異なる経路位置での一致になる。 -/
-/-! 区間内部どうしが交差・重複せず、閉輪郭の隣接端点でだけ接すること。 -/
+/-- 区間内部どうしが交差・重複せず、閉輪郭の隣接端点でだけ接すること。 -/
 def simple (angles : Angles S) (closed : Bool) (spans : List (Span S)) : Prop :=
   ∀ a ∈ spans.zipIdx, ∀ b ∈ spans.zipIdx, ∀ t u : S,
     0 ≤ t → t ≤ one → 0 ≤ u → u ≤ one → a.1.at angles t = b.1.at angles u →
@@ -253,7 +253,7 @@ private def singleLineOffset (side : OffsetDirection) (distance : S) (source : S
     | .right => lineOffset (-distance) source edge
     | _ => False
 
-/-! 出力が入力の指定側・距離に沿うオフセットで、接続した単純な輪郭になる条件。 -/
+/-- 出力が入力の指定側・距離に沿うオフセットで、接続した単純な輪郭になる条件。 -/
 def offset (angles : Angles S) (side : OffsetDirection) (distance tolerance : S)
     (source result : List (Entity S)) : Prop :=
   match source with
@@ -299,7 +299,7 @@ private def strictlyConvex (angles : Angles S) (spans : List (Span S)) : Prop :=
     vertex ≠ edge.at angles 0 → vertex ≠ edge.at angles one →
       0 < area angles spans * cross (edge.tangent angles 0) (sub vertex (edge.at angles 0))
 
-/-! 入力輪郭の角を指定半径で丸めた結果に求める条件。結果の接続、
+/-- 入力輪郭の角を指定半径で丸めた結果に求める条件。結果の接続、
 単純性、接線の向き、半径、元輪郭に沿う順序を判定する。 -/
 def fillet (angles : Angles S) (closed : Bool) (radius : S)
     (source result : List (Entity S)) : Prop :=

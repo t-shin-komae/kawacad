@@ -10,7 +10,7 @@ import spec.DerivedGeometry
 namespace KawaCAD.EditSpecification
 open Constraints
 
-/-! 操作の種類ごとに、既存の派生要素を確定後も要求するかを区別する。 -/
+/-- 操作の種類ごとに、既存の派生要素を確定後も要求するかを区別する。 -/
 inductive EditKind where
   | parameter | drivingDimension | derived | source | deletion | other
   deriving DecidableEq
@@ -51,7 +51,7 @@ structure Attachment where
   owner : Node
   target : Node
 
-/-! 一つの文書状態にある形状と参照情報。派生図形の区間 ID は、
+/-- 一つの文書状態にある形状と参照情報。派生図形の区間 ID は、
 候補形状と対応する位置に保持し、部分選択の参照を安定して表せる。 -/
 structure GeometryState (S : Type) where
   entities : Id → Option (Entity S)
@@ -61,7 +61,7 @@ structure GeometryState (S : Type) where
   /-- 解決済み区間の ID を、候補図形と同じ並びで保持する。部分選択から解決する場合に使う。 -/
   derivedPieceIds : Id → Option (List Id) := fun _ => none
 
-/-! 編集前、要求反映後、編集候補を同じ形で比較するための文書状態。 -/
+/-- 編集前、要求反映後、編集候補を同じ形で比較するための文書状態。 -/
 structure Snapshot (S : Type) extends GeometryState S where
   parameters : Id → Option S
   constraints : Id → Option (Constraint S)
@@ -134,7 +134,7 @@ def dependency (d : Snapshot S) (producer consumer : Node) : Prop :=
   (∃ id item, d.derivations id = some item ∧ producer ∈ item.sources ++ fromLength item.kind.dimension ∧
     consumer = .derived id)
 
-/-! 操作が直接変更する根から、変更前または要求反映後の依存関係をたどって
+/-- 操作が直接変更する根から、変更前または要求反映後の依存関係をたどって
 候補の再評価対象となる要素を定める。 -/
 def affected (before requested : Snapshot S) (roots : Node → Prop) (node : Node) : Prop :=
   roots node ∨ ∃ root, roots root ∧
@@ -178,7 +178,7 @@ variable {S : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
   [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
 
 /-- 派生候補には参照と寸法の妥当性に加え、元図形との幾何関係を要求する。 -/
-/-! 派生要素の参照元・寸法が解決され、空でない妥当な形状があり、
+/-- 派生要素の参照元・寸法が解決され、空でない妥当な形状があり、
 オフセットまたはフィレットの幾何条件を満たすこと。 -/
 def derivationResolves (angles : Angles S) (d : Snapshot S) (id : Id)
     (item : Derivation S) : Prop :=
@@ -224,7 +224,7 @@ def fixedBaseline (angles : Angles S) (before requested : Snapshot S) (ruleId : 
 
 /-- 候補を生成した手順に依存しない編集の事後条件。
     requested は要求を反映した求解前の状態で、根は操作が直接変更した対象を指す。 -/
-/-! 編集候補を確定できるための事後条件。候補の作り方ではなく、
+/-- 編集候補を確定できるための事後条件。候補の作り方ではなく、
 編集前・要求・候補の三状態と、直接変更された根だけから判定する。 -/
 structure CanCommit (angles : Angles S) (kind : EditKind) (roots : Node → Prop)
     (before requested after : Snapshot S) : Prop where
