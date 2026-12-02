@@ -60,7 +60,9 @@ final class ComparisonScreenshotTests: XCTestCase {
             before: .init(xMM: 0, yMM: 4), after: .init(xMM: 3, yMM: -12))
         ])
       try await capture(
-        DimensionSideChangeDialog(preview: sidePreview, resolve: { _ in }),
+        DimensionSideChangeDialog(preview: sidePreview, resolve: { _ in })
+          .frame(width: 520, height: 350)
+          .background(Color(nsColor: .windowBackgroundColor)),
         size: CGSize(width: 520, height: 350), scheme: scheme, appearance: appearance,
         to: destination.appendingPathComponent("swift-dimension-side-change-\(theme).png"))
 
