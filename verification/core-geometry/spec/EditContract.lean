@@ -66,7 +66,7 @@ def preview (outcome : Outcome D) : Option D :=
 /-- 成功時だけ候補を履歴に積む。拒否や未解決では、現在の文書に加えて Undo と Redo の両方を維持する。 -/
 def applyOutcome (outcome : Outcome D) (before : History D) : History D :=
   match preview outcome with
-  | some next => commit (.ok next) before
+  | some next => commit (.ok next : Except Unit D) before
   | none => before
 
 theorem preview_and_commit_share_the_candidate (outcome : Outcome D) (before : History D)

@@ -23,17 +23,17 @@ CI では Lean の定理を検証し、Rust Core の公開 API を通して編�
 
 | ディレクトリ | 役割 | Lean行数 |
 | --- | --- | ---: |
-| [`spec/`](spec/) | 幾何・拘束・編集・再計算で期待する条件とその証明 | 2,370 |
-| [`models/`](models/) | 実行可能な数値モデル、具体例、回帰・反例 | 2,105 |
+| [`spec/`](spec/) | 幾何・拘束・編集・再計算で期待する条件とその証明 | 1,749 |
+| [`models/`](models/) | 実行可能な数値モデル、具体例、回帰・反例 | 2,988 |
 | [`conformance/`](conformance/) | Rust Coreの観測値を読み、Leanの判定条件と照合 | 493 |
 
-行数は2026-12-02時点で各`.lean`ファイルを`wc -l`相当で数えた値。仕様の規模は`spec/`に置いた全モジュールの合計で、空行・コメント・型定義・証明を含む。仕様モジュールがモデル側から利用される場合も、定義の行は仕様に一度だけ計上する。
+行数は2026-12-03時点で各`.lean`ファイルを`wc -l`相当で数えた値。仕様の規模は`spec/`に置いた全モジュールの合計で、空行・コメント・型定義・証明を含む。仕様モジュールがモデル側から利用される場合も、定義の行は仕様に一度だけ計上する。
 
-`spec/`は実行モデルを一切含まないという意味ではなく、Leanで命題を述べるための型や数学的定義も含む。候補探索・数値反復・個別シナリオは`models/`に分ける。
+`spec/`には利用者から見た結果の条件と、その条件を述べるための型・数学的定義を置く。候補順位の具体的な表現、列挙と選択、自由度の近似式、数値反復、個別シナリオは`models/`に置く。
 
 ## 編集と再計算の仕様
 
-[EditContract.lean](spec/EditContract.lean) は、入力の妥当性と解の証拠から受理・不正入力・競合・未解決を区別する。[ShapeSelection.lean](spec/ShapeSelection.lean) は許容候補のアンカー優先度、移動量、安定キーで比較する。候補を網羅し、同じ順位に異なる形状が残らない場合、選択は候補の列挙順に依存しない。形状選択が返す結果は編集全体と共通であり、優先順位の条件だけを形状選択で追加する。
+[EditContract.lean](spec/EditContract.lean) は、入力の妥当性と解の証拠から受理・不正入力・競合・未解決を区別する。[ShapeSelection.lean](spec/ShapeSelection.lean) は入力の妥当性、候補が満たす条件、候補間の優先関係を抽象的に表す。アンカー評価や移動量、安定キーによる順位付けと候補選択のアルゴリズムは[モデル](models/ShapeSelection.lean)に置き、特定の順位表現を仕様に要求しない。
 
 `Conflicting` は許容される解が存在しないことを示せる場合に使う。探索の打ち切りや未収束では未解決として扱う。プレビューと確定で同じ候補を使い、拒否・未解決では両方の履歴を保持する。成功は1回の Undo/Redo で往復できる。
 
@@ -85,7 +85,7 @@ CI では Lean の定理を検証し、Rust Core の公開 API を通して編�
 
 [Constraints.lean](spec/Constraints.lean) は Rust の `ConstraintKind` 全23種類を型に対応づけ、参照解決と成立条件を定義する。長さに固定 mm 値と名前付き参照を認め、角度は固定度数値とする。固定は変更前の座標、円弧角は符号付き掃引、接線は接続点から各図形の内側に向かうベクトルで評価する。フィレットやオフセットを経由する参照先は解決済み形状から取得する。 [機能仕様 §7](../../docs/spec/functional-spec.md#7-拘束) · [Core の拘束種別](../../crates/kawacad-core/src/constraints/mod.rs#L67)
 
-[Recalculation.lean](spec/Recalculation.lean) は拘束とパラメーターの追加・更新・削除、固定値と参照の切り替え、元図形や派生要素の編集後の再計算を記述する。派生要素は参照を再帰的にたどり、循環、参照切れ、非正の寸法を区別する。再計算は解候補を受け取り、後処理後の状態を編集前の文書と照合する。Lean では、再計算が成功を返した候補が `CanCommit` を満たすことを証明する。形状選択の文書用の入口も同じ条件を使う。投影順や反復上限を扱う実行モデルは [SolverModel.lean](models/SolverModel.lean) にあり、修正前の固定端点、拘束の対象順、派生形状の挙動は [RecalculationRegression.lean](models/RecalculationRegression.lean) に再現例として記録した。連結成分の自由度の概算と状態の優先順位、確定後の形状を使う計測表示と縫い始め点の再評価も含む。 [CAD 基盤 §6](../../docs/design/cad-foundation/overview.md#62-非破壊プレビュー) · [自由度の設計](../../docs/design/constraints/dof-algorithm.md) · [Core の再計算](../../crates/kawacad-core/src/document/solver.rs#L163)
+[Recalculation.lean](spec/Recalculation.lean) は依存関係、拘束状態、Undo/Redoで満たす性質を記述する。状態を集約するときの重要度の関係は仕様で定め、数値順位と集約処理は[DegreesOfFreedom.lean](models/DegreesOfFreedom.lean)でその性質を満たすことを証明する。拘束ごとの自由度減少量を足す近似式、探索上限付きの派生要素解決、編集データの更新順、再計算のパイプラインは[RecalculationModel.lean](models/RecalculationModel.lean)に置く。確定条件自体は[EditSpecification.lean](spec/EditSpecification.lean)の`CanCommit`で定義し、実行モデルの成功結果がその条件を満たすことを証明する。投影順や反復上限を扱うモデルは [SolverModel.lean](models/SolverModel.lean) にあり、修正前の挙動は [RecalculationRegression.lean](models/RecalculationRegression.lean) に再現例として記録した。 [CAD 基盤 §6](../../docs/design/cad-foundation/overview.md#62-非破壊プレビュー) · [自由度の設計](../../docs/design/constraints/dof-algorithm.md) · [Core の再計算](../../crates/kawacad-core/src/document/solver.rs#L163)
 
 ```mermaid
 stateDiagram-v2
@@ -123,7 +123,7 @@ Lean では、パラメーターの削除時に現在値を固定値として使
 
 ## パラメーター更新の受理と形状選択
 
-[ShapeSelection.lean](spec/ShapeSelection.lean) は更新を受理できる形状と、複数の解があるときの順序を定義する。受理候補は変更後の全拘束を満たし、変更前に固定した点、変更対象外の形状、参照される派生要素を維持する。候補の比較にはアンカーの優先度、変更前からの移動量、安定した順序を使う。点の例では座標移動の二乗和を使い、左右が同点なら正側を選ぶ。移動量の算式と左右の同点処理は検証モデルで明示した選択で、外部仕様に数式や左右の優先側は定められていない。 [機能仕様 §7.5](../../docs/spec/functional-spec.md#75-拘束状態) · [機能仕様 §8.2](../../docs/spec/functional-spec.md#82-参照と使用状況) · [自由度設計 §7](../../docs/design/constraints/dof-algorithm.md#7-伝播の考え方)
+[ShapeSelection.lean](spec/ShapeSelection.lean) は更新候補の成立条件と優先関係だけを記述する。実行モデルの[ShapeSelection.lean](models/ShapeSelection.lean)は、有限候補を列挙し、アンカー優先度・移動量・安定キーで順位付けする。点の具体例では座標移動の二乗和を使い、左右が同点なら正側を選ぶ。これはモデル内の例であり、仕様は移動量の式や左右どちらを優先するかを指定しない。 [機能仕様 §7.5](../../docs/spec/functional-spec.md#75-拘束状態) · [機能仕様 §8.2](../../docs/spec/functional-spec.md#82-参照と使用状況) · [自由度設計 §7](../../docs/design/constraints/dof-algorithm.md#7-伝播の考え方)
 
 - 候補が全解を網羅する場合、受理する形状は受理条件を満たし、優先順位が最上位になる。受理条件を満たす形状が一つもない場合に限り、解なしとして拒否する。
 - 同点を解消できる安定したキーがあれば、候補を列挙する順序を変えても結果は同じになる。更新コマンドの経路が違っても、入力の有効性、受理条件、優先順位が同じなら同じ判定になる。
@@ -173,10 +173,12 @@ Lean では、パラメーターの削除時に現在値を固定値として使
 | ファイル | 実装と検証 |
 | --- | --- |
 | [NumericalSolver.lean](models/NumericalSolver.lean) | 23種類の拘束の残差、図形と座標ベクトルの変換、中心差分のヤコビ行列、減衰付き Gauss–Newton 法。成功時は残差が許容値以内だと証明した。長さ 10 mm の線分を 20 mm に変え、固定端を保つ解を実行した |
+| [ShapeSelection.lean](models/ShapeSelection.lean) | 有限候補の列挙、アンカー・移動量・安定キーによる順位付け、具体的な複数解と承認例 |
+| [RecalculationModel.lean](models/RecalculationModel.lean) | 編集入力の適用、派生要素の参照解決、再計算と確定候補の検査をつなぐ実行モデル |
 | [DegreesOfFreedom.lean](models/DegreesOfFreedom.lean) | ヤコビ行列の数値ランクから文書と図形ごとの一次の自由度を算出する。拘束を1件外したときのランク差と残差から、冗長と競合を判定する。同じ水平拘束を2件置いても自由度が余分に減らないことと、独立した点があっても固定・水平・寸法付き線分の自由度がゼロになることを検証した |
 | [DerivedGeometry.lean](models/DerivedGeometry.lean) | 線分・円・円弧・ベジェのオフセット、混在パスの接続、線分どうしおよび線分と円弧のフィレット。閉じた凸の線分輪郭のフィレット、トリムの重なり、円弧を含む横断交差、ベジェの停止点を扱う。パラメーター付きフィレットを元にしたオフセットまで再帰的に解決する |
 
-数値モデルは Lean の `Float` で実行する。残差の上限と自由度の式には一般の定理があり、座標・形状の具体例は `native_decide` で実行して検証する。Rust Core は拘束ごとの更新と伝播を使うため、解の選択や収束はこのモデルと異なりうる。数値ランクによる自由度は解の近傍での一次近似であり、特異点や分岐を含む場合の自由度と一致するとは限らない。 [Core のソルバー](../../crates/kawacad-core/src/document/solver.rs) · [Core の自由度評価](../../crates/kawacad-core/src/document/constraint_status.rs)
+数値モデルは Lean の `Float` で実行する。残差の上限と自由度の式には一般の定理があり、座標・形状の具体例は `native_decide` で実行して検証する。Rust Core は拘束ごとの更新と伝播を使うため、解の選択や収束はこのモデルと異なりうる。数値ランクによる自由度は解の近傍での一次近似であり、特異点や分岐を含む場合の自由度と一致するとは限らない。旧式の固定減少量の単純合計は閉路で重複計上する反例を再現するためだけに残し、現行仕様や評価モデルとしては扱わない。 [Core のソルバー](../../crates/kawacad-core/src/document/solver.rs) · [Core の自由度評価](../../crates/kawacad-core/src/document/constraint_status.rs)
 
 数値モデルの派生形状の入力は接続順と進行方向が決まったパスとする。数値モデルの交差検査は区間内部の横断を扱い、ベジェの近似では離散的な位置で誤差を比較する。文書の確定条件は [派生図形の幾何条件](spec/DerivedGeometry.lean) を参照する。 [フィレット設計](../../docs/design/derived-elements/fillet.md) · [オフセット設計](../../docs/design/derived-elements/offset-curves.md)
 

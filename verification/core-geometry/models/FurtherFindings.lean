@@ -1,4 +1,5 @@
 import spec.GeometryPolicy
+import models.DegreesOfFreedom
 
 /-!
 # 派生参照と一致拘束の回帰例
@@ -9,7 +10,6 @@ import spec.GeometryPolicy
 
 namespace KawaCAD.FurtherFindings
 open KawaCAD.Constraints
-open KawaCAD.Recalculation (remainingDegrees)
 open KawaCAD.GeometryPolicy (logicalPointDegrees)
 
 def liveStitchTargets (live : List Id) (targets : List Id) : Prop :=
@@ -48,7 +48,7 @@ theorem coincident_cycle_can_translate_in_both_coordinates (x y : Int) :
   simp [allSatisfied, cycleRules, cycleContext, holds, has, pointAt]
 
 theorem summing_cycle_reductions_counts_the_same_freedom_twice :
-    remainingDegrees (cycleContext 0 0).entity
+    KawaCAD.DegreesOfFreedom.naiveRemainingDegrees (cycleContext 0 0).entity
       (List.replicate 4 (.point ⟨0,0⟩ : Entity Int)) cycleRules = 0 := by
   decide
 
