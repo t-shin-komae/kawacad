@@ -1,5 +1,6 @@
 import models.LineEdits
 import models.DrivingEdits
+import models.DerivedGeometry
 import spec.GeometryPolicy
 import Lean
 
@@ -28,6 +29,7 @@ structure Figure where
   kind : String
   points : List (List Float)
   radius : Option Float
+  start_degrees : Option Float
   sweep_degrees : Option Float
   deriving FromJson
 
@@ -80,6 +82,91 @@ def pointAt (o : Observation) (id : String) (x y : Float) : Bool :=
   ((figure o id "point").bind (·.points.head?)).any (fun p => atPoint p x y)
 
 def norm (x y : Float) : Float := (x*x + y*y).sqrt
+
+private def xy (values : List Float) : Option (Constraints.Point Float) :=
+  match values with
+  | [x,y] => if x.isFinite && y.isFinite then some ⟨x,y⟩ else none
+  | _ => none
+
+private def observedLine (f : Figure) : Option (Constraints.Segment Float) := do
+  let [a,b] := f.points | none
+  if f.kind != "line" then none else return (← xy a, ← xy b)
+
+private def resolvedFigures (o : Observation) (id : String) : List Figure :=
+  o.figures.filter (fun f => f.id.startsWith (id ++ ":resolved:"))
+
+/-- 単独線分の法線方向、符号付き距離、両端の対応を観測値から比較する。 -/
+private def lineOffsetMatches (mm : Float) (o : Observation) : Bool :=
+  open Constraints in
+  match (figure o "base" "line").bind observedLine,
+      (resolvedFigures o "offset").mapM observedLine with
+  | some (a,b), some [(u,v)] =>
+    let axis := sub b a
+    let delta := sub u a
+    let length := norm axis.x axis.y
+    let last := sub v b
+    length > 0 && near (cross axis delta / length) mm &&
+      near (dot axis delta / length) 0 && near last.x delta.x && near last.y delta.y
+  | _, _ => false
+
+private def arcOffsetMatches (o : Observation) : Bool :=
+  match figure o "base" "arc", resolvedFigures o "offset" with
+  | some base, [arc] => match base.points, arc.points, base.radius, arc.radius,
+      base.start_degrees, arc.start_degrees, base.sweep_degrees, arc.sweep_degrees with
+    | [[x,y]], [p], some before, some after, some start, some start', some sweep, some sweep' =>
+      arc.kind == "arc" && atPoint p x y && near after (before - 2) &&
+        near start' start && near sweep' sweep
+    | _, _, _, _, _, _, _, _ => false
+  | _, _ => false
+
+/-- 等間隔の制御点を持つ水平ベジェは全パラメーターで線分に一致する。
+    各近似辺の端点が期待する支持線上にあり、つながって全区間を覆うことを確認する。 -/
+private def straightBezierOffsetMatches (o : Observation) : Bool :=
+  match (resolvedFigures o "offset").mapM observedLine with
+  | some (first :: rest) =>
+    let edges := first :: rest
+    near first.1.x 0 && (edges.getLast?).any (fun last => near last.2.x 6) &&
+      edges.all (fun (a,b) => near a.y 2 && near b.y 2 && a.x < b.x) &&
+      (edges.zip rest).all (fun (a,b) => near a.2.x b.1.x)
+  | _ => false
+
+private def joinFrame (f : Figure) (finish : Bool) :
+    Option (Constraints.Point Float × Constraints.Point Float) :=
+  open Constraints in do
+  if let some (a,b) := observedLine f then
+    return (if finish then b else a, sub b a)
+  if f.kind != "arc" then none else
+    let [p] := f.points | none
+    let center ← xy p
+    let radius ← f.radius
+    let start ← f.start_degrees
+    let sweep ← f.sweep_degrees
+    let radial := DerivedGeometry.unitAt (if finish then start + sweep else start)
+    return (add center (scale radius radial), scale (if sweep < 0 then -1 else 1) (normal radial))
+
+private def tangentJoinMatches (a b : Figure) : Bool :=
+  open Constraints in
+  match joinFrame a true, joinFrame b false with
+  | some (p,u), some (q,v) =>
+    near p.x q.x && near p.y q.y && dot u v > 0 &&
+      near (cross u v / (norm u.x u.y * norm v.x v.y)) 0
+  | _, _ => false
+
+private def cutFromSource (o : Observation) (f : Figure) : Bool :=
+  open Constraints in
+  match observedLine f with
+  | none => false
+  | some (p,q) =>
+    o.figures.any fun base =>
+      base.id.startsWith "edge-" && match observedLine base with
+      | none => false
+      | some (a,b) =>
+        let d := sub b a
+        let u := sub p a
+        let v := sub q a
+        let len := norm d.x d.y
+        len > 0 && near (cross d u / len) 0 && near (cross d v / len) 0 &&
+          0 < dot d u && dot d u < dot d v && dot d v < normSq d
 
 def usesParameter (o : Observation) (mm : Float) : Bool := o.parameter.any (near · mm)
 
@@ -209,7 +296,7 @@ def drivenVerticalMatches (previous : Int) (o : Observation) : Bool :=
 def closedSquareFillet (radius : Int) : Rules := fun o =>
   let fits := Geometry.rightAngleSquareFilletFits 10 radius
   let acceptExpected := Geometry.filletCommit true true fits
-  let resolved := o.figures.filter (fun f => f.id.startsWith "fillet:resolved:")
+  let resolved := resolvedFigures o "fillet"
   let arcs := resolved.filter (·.kind == "arc")
   let lines := resolved.filter (·.kind == "line")
   let intendedGeometry := arcs.length == 4 && lines.length == 4 &&
@@ -217,7 +304,9 @@ def closedSquareFillet (radius : Int) : Rules := fun o =>
       f.sweep_degrees.any (near · 90)) &&
     lines.all (fun f => match f.points with
       | [[ax,ay],[bx,by_]] => near (norm (bx-ax) (by_-ay)) (signedFloat (10-2*radius))
-      | _ => false)
+      | _ => false) &&
+    lines.all (cutFromSource o) &&
+    (resolved.zip (resolved.drop 1 ++ resolved.take 1)).all (fun (a,b) => tangentJoinMatches a b)
   [("preflight", o.preflight == some (Geometry.filletPreflight true true)),
    ("accepts-fitting-radius", accepted o == acceptExpected),
    ("fillet-pieces", if acceptExpected then intendedGeometry else resolved.isEmpty)]
@@ -297,6 +386,10 @@ def scenarios : List Scenario :=
    ⟨"inverted-offset-update", reject⟩,
    ⟨"small-miter", succeed (miteredSquare 0.0001 0.0004)⟩,
    ⟨"scaled-miter", succeed (miteredSquare 0.001 0.004)⟩,
+   ⟨"line-offset-left", succeed (lineOffsetMatches 2)⟩,
+   ⟨"line-offset-right", succeed (lineOffsetMatches (-2))⟩,
+   ⟨"arc-offset-inward", succeed arcOffsetMatches⟩,
+   ⟨"bezier-offset-left", succeed straightBezierOffsetMatches⟩,
    ⟨"concave-fillet", fun o =>
       reject none o ++ [("preflight", o.preflight == some (Geometry.filletPreflight
         (Geometry.closedFilletConnectedPath Geometry.concaveContour)

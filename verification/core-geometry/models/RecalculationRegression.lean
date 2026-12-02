@@ -62,7 +62,7 @@ theorem reversing_symmetric_distance_can_move_the_fixed_point_in_the_core_pass :
     (pairProblem ⟨0,10⟩ 20 false).feasible (coreDistanceShape false) = true ∧
       (pairProblem ⟨0,10⟩ 20 false).feasible (coreDistanceShape true) = false := by decide
 
-private def noAngles : Angles Int := ⟨fun _ => 0, fun _ => 1⟩
+private def noAngles : Angles Int := ⟨fun _ => 0, fun _ => 1, 3⟩
 
 private def anchoredLine (finish : Int) : Snapshot Int where
   entities id := if id = "line" then some (.line (⟨0,0⟩, ⟨finish,0⟩)) else none

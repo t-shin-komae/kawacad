@@ -291,6 +291,7 @@ def Edit.kind : Edit S G → EditSpecification.EditKind
     | .pointLineDistance .. | .lineLineDistance .. | .segmentLength ..
     | .angle .. | .diameter .. | .radius .. => .drivingDimension
     | _ => .other
+  | .editDerived .. => .derived
   | .editGeometry .. => .source
   | .deleteConstraint .. => .deletion
   | _ => .other
@@ -347,14 +348,15 @@ theorem pruning_offset_removes_constraints_that_reference_it (d : Document S G)
 
 section
 variable {S G : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
-  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
+  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
 
-private noncomputable def unresolvable (d : Document S G) (view : G → GeometryState S) : List Id :=
+private noncomputable def unresolvable (angles : Angles S) (d : Document S G)
+    (view : G → GeometryState S) : List Id :=
   open Classical in Id.run do
     let snapshot := d.snapshot view
     let invalid := d.derived.filterMap fun item =>
       if ∃ definition, snapshot.derivations item.id = some definition ∧
-          EditSpecification.derivationResolves snapshot item.id definition then none
+          EditSpecification.derivationResolves angles snapshot item.id definition then none
       else some item.id
     -- 無効になった派生要素を参照する派生要素も、依存辺をたどって整理対象に含める。
     return d.derived.filterMap fun item =>
@@ -369,7 +371,7 @@ noncomputable def recalculatePrepared (engine : Recalculator S G) (edit : Edit S
     engine.validateEdit old requested edit
     let geometry ← engine.solve requested
     let solved := { requested with geometry, removedWarnings := [] }
-    let failed := unresolvable solved engine.geometryView
+    let failed := unresolvable engine.angles solved engine.geometryView
     if EditSpecification.preserveDerived edit.kind && !failed.isEmpty then throw .geometry
     let checked ← engine.finalize old (pruneDerived solved failed)
     let before := old.snapshot engine.geometryView
@@ -378,7 +380,7 @@ noncomputable def recalculatePrepared (engine : Recalculator S G) (edit : Edit S
         (checked.snapshot engine.geometryView) then throw .invalidCandidate
     return { checked with statuses := engine.statuses checked }
 
-noncomputable def recalculate [LE S] (engine : Recalculator S G) (edit : Edit S G)
+noncomputable def recalculate (engine : Recalculator S G) (edit : Edit S G)
     (old : Document S G) : Except Failure (Document S G) := do
   let candidate ← prepare edit old
   recalculatePrepared engine edit old candidate
@@ -403,7 +405,8 @@ theorem recalculated_state_satisfies_edit_specification
       · simp [throw, MonadExceptOf.throw] at success
       · cases finalization : engine.finalize old (pruneDerived
           { requested with geometry, removedWarnings := [] }
-          (unresolvable { requested with geometry, removedWarnings := [] } engine.geometryView)) with
+          (unresolvable engine.angles { requested with geometry, removedWarnings := [] }
+            engine.geometryView)) with
         | error error => simp [finalization, Except.bind, Pure.pure, Except.pure] at success
         | ok checked =>
           simp only [finalization, Except.bind, Pure.pure, Except.pure] at success
