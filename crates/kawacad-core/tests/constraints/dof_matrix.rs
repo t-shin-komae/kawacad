@@ -1087,7 +1087,7 @@ fn d3_under_constrained_representative_combinations_remain_under_constrained() {
 }
 
 #[test]
-fn d4_over_constrained_representative_combinations_are_reported() {
+fn d4_over_constrained_and_duplicate_combinations_are_distinguished() {
     // D4-01
     let mut document = two_line_document("D4-01");
     add_constraint(
@@ -1160,14 +1160,15 @@ fn d4_over_constrained_representative_combinations_are_reported() {
         vec![entity_target("entity:circle")],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    add_constraint(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:diameter",
         ConstraintKind::Diameter,
         vec![entity_target("entity:circle")],
         Some(ConstraintValue::FixedMm(20.0)),
     );
-    assert_snapshot_status(&document, ConstraintStatus::OverConstrained);
+    assert_snapshot_status(&document, ConstraintStatus::UnderConstrained);
 
     // D4-05, D4-06
     for (name, first_kind, first_value, second_kind, second_value) in [
@@ -1198,14 +1199,15 @@ fn d4_over_constrained_representative_combinations_are_reported() {
             vec![entity_target("entity:circle")],
             Some(first_value),
         );
-        add_constraint(
+        assert_add_rejected(
+            ConstraintCommandErrorCode::Duplicate,
             &mut document,
             "constraint:second",
             second_kind,
             vec![entity_target("entity:circle")],
             Some(second_value),
         );
-        assert_snapshot_status(&document, ConstraintStatus::OverConstrained);
+        assert_snapshot_status(&document, ConstraintStatus::UnderConstrained);
     }
 
     // D4-07, D4-08
@@ -1323,7 +1325,7 @@ fn d4_over_constrained_representative_combinations_are_reported() {
 }
 
 #[test]
-fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
+fn d5_conflicts_and_duplicates_are_rejected_without_mutating_state() {
     // D5-01
     let mut document = ProjectDocument::new("D5-01");
     add_entity(
@@ -1337,7 +1339,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         vec![entity_target("entity:line")],
         None,
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Conflicting,
         &mut document,
         "constraint:vertical",
         ConstraintKind::Vertical,
@@ -1347,7 +1350,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
 
     // D5-02
     let mut document = line_with_fixed_endpoints_document("D5-02");
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Conflicting,
         &mut document,
         "constraint:length",
         ConstraintKind::SegmentLength,
@@ -1368,7 +1372,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         vec![entity_target("entity:line")],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:length-b",
         ConstraintKind::SegmentLength,
@@ -1389,7 +1394,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         vec![entity_target("entity:line")],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:distance-b",
         ConstraintKind::SegmentLength,
@@ -1426,7 +1432,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
             vec![entity_target("entity:circle")],
             Some(first_value),
         );
-        assert_conflicting_add(
+        assert_add_rejected(
+            ConstraintCommandErrorCode::Duplicate,
             &mut document,
             "constraint:second",
             second_kind,
@@ -1469,7 +1476,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         ],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:distance-b",
         ConstraintKind::Distance,
@@ -1492,7 +1500,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         ],
         None,
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Conflicting,
         &mut document,
         "constraint:perpendicular",
         ConstraintKind::Perpendicular,
@@ -1515,7 +1524,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         ],
         None,
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Conflicting,
         &mut document,
         "constraint:angle",
         ConstraintKind::Angle,
@@ -1616,7 +1626,8 @@ fn d5_conflicting_representative_changes_are_rejected_without_mutating_state() {
         ],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:offset-from-edge-b",
         ConstraintKind::PointLineDistance,
@@ -1796,7 +1807,8 @@ fn d6_deleting_constraints_recomputes_entity_statuses() {
         vec![entity_target("entity:line")],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    assert_conflicting_add(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:length-b",
         ConstraintKind::SegmentLength,
@@ -1879,14 +1891,15 @@ fn d7_entity_and_aggregate_constraint_statuses_are_visible() {
         vec![entity_target("entity:circle")],
         Some(ConstraintValue::FixedMm(10.0)),
     );
-    add_constraint(
+    assert_add_rejected(
+        ConstraintCommandErrorCode::Duplicate,
         &mut document,
         "constraint:diameter",
         ConstraintKind::Diameter,
         vec![entity_target("entity:circle")],
         Some(ConstraintValue::FixedMm(20.0)),
     );
-    assert_snapshot_status(&document, ConstraintStatus::OverConstrained);
+    assert_snapshot_status(&document, ConstraintStatus::UnderConstrained);
 
     // D7-06
     let mut document = ProjectDocument::new("D7-06");
@@ -2132,7 +2145,8 @@ fn delete_constraint(document: &mut ProjectDocument, id: &str) {
         .expect("constraint should be deleted");
 }
 
-fn assert_conflicting_add(
+fn assert_add_rejected(
+    code: ConstraintCommandErrorCode,
     document: &mut ProjectDocument,
     id: &str,
     kind: ConstraintKind,
@@ -2143,11 +2157,14 @@ fn assert_conflicting_add(
     let result = document.apply_command(DocumentCommand::AddConstraint(constraint(
         id, kind, targets, value,
     )));
-    assert!(matches!(
-        result,
-        Err(CommandError::Constraint(error))
-            if error.code == ConstraintCommandErrorCode::Conflicting
-    ));
+    assert!(
+        matches!(
+            result,
+            Err(CommandError::Constraint(ref error))
+                if error.code == code
+        ),
+        "{result:?}"
+    );
     assert_eq!(document, &baseline);
 }
 

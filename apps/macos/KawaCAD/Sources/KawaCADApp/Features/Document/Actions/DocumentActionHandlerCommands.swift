@@ -34,6 +34,17 @@ extension DocumentActionHandler {
         presentAlert(message.localizedDescription)
         return false
       }
+      if message.code == "duplicateConstraint",
+        let id = message.details?.objectValue?["existingConstraintId"]?.stringValue,
+        constraints.contains(where: { $0.id == id && $0.isDimensionConstraint })
+      {
+        actions.canvas.activateTool(.select)
+        actions.canvas.selectConstraint(id)
+        presentUserCorrectableError(
+          message.localizedDescription, code: message.code, operation: "executeDocumentCommand",
+          commandKind: request.payload.kind.rawValue)
+        return false
+      }
       coreStatus = .unavailable(message.localizedDescription)
       presentCoreFailure(
         message,

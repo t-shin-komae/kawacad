@@ -1198,7 +1198,7 @@ impl ProjectDocument {
         }
 
         validate_constraint_semantics(self, &constraint)?;
-        self.ensure_no_equivalent_constraint(&constraint)?;
+        self.ensure_no_duplicate_constraint(&constraint)?;
 
         let mut accepted_constraint = constraint.clone();
         let mut updated_constraints = self.constraints.clone();
@@ -1266,9 +1266,9 @@ impl ProjectDocument {
         Ok(())
     }
 
-    fn ensure_no_equivalent_constraint(&self, candidate: &Constraint) -> CommandResult {
+    fn ensure_no_duplicate_constraint(&self, candidate: &Constraint) -> CommandResult {
         if let Some(existing) = self.constraints.iter().find(|existing| {
-            existing.id != candidate.id && constraints_are_equivalent(self, existing, candidate)
+            existing.id != candidate.id && constraints_are_duplicates(self, existing, candidate)
         }) {
             return Err(CommandError::Constraint(Box::new(ConstraintCommandError {
                 code: ConstraintCommandErrorCode::Duplicate,
@@ -1310,7 +1310,7 @@ impl ProjectDocument {
             .position(|existing| existing.id == constraint.id)
             .ok_or_else(|| CommandError::missing("constraint", constraint.id.clone()))?;
 
-        self.ensure_no_equivalent_constraint(&constraint)?;
+        self.ensure_no_duplicate_constraint(&constraint)?;
         let mut accepted_constraint = constraint.clone();
         let mut updated_constraints = self.constraints.clone();
         updated_constraints[index] = accepted_constraint.clone();

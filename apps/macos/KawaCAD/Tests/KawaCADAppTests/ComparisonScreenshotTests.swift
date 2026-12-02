@@ -49,6 +49,32 @@ final class ComparisonScreenshotTests: XCTestCase {
         size: CGSize(width: 240, height: 800), scheme: scheme, appearance: appearance,
         to: destination.appendingPathComponent("swift-tool-palette-basic-\(theme).png"))
 
+      let line = try XCTUnwrap(editor.actions.document.entities.first)
+      if case .line(let start, let end, _) = line.geometry {
+        let factory = DocumentCommandFactory()
+        let value = ["fixedMm": CanvasInteractionFeature.distance(start, end)]
+        XCTAssertTrue(
+          editor.actions.document.executeDocumentCommand(
+            factory.makeAddConstraintCommand(
+              kind: "segmentLength", displayName: CanvasTool.segmentLength.displayName,
+              targets: [line.entitySelectionTarget.constraintJSON], value: value)))
+        let endpoints = [
+          CoreConstraintTarget.controlPoint(entityID: line.id, point: .end),
+          CoreConstraintTarget.controlPoint(entityID: line.id, point: .start),
+        ]
+        _ = editor.actions.document.executeDocumentCommand(
+          factory.makeAddConstraintCommand(
+            kind: "distance", displayName: CanvasTool.distance.displayName,
+            targets: endpoints.map(\.jsonObject), value: value))
+        try await capture(
+          MainWindowView().environmentObject(editor),
+          size: CGSize(width: 1024, height: 780), scheme: scheme, appearance: appearance,
+          includeWindowFrame: true,
+          to: destination.appendingPathComponent("swift-duplicate-driving-dimension-\(theme).png"))
+      } else {
+        XCTFail("線分の作図に失敗しました")
+      }
+
       let reference = DimensionSideChangePreview.Reference(
         start: .init(xMM: -16, yMM: 0), end: .init(xMM: 16, yMM: 0))
       let sidePreview = DimensionSideChangePreview(

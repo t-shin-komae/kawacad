@@ -397,7 +397,7 @@ def scenarios : List Scenario :=
    ⟨"fillet-fits", closedSquareFillet 1⟩,
    ⟨"fillet-overlapping-trims", closedSquareFillet 5⟩,
    ⟨"distinct-sweeps", fun o =>
-      reject (some "conflict") o ++ [("stored-sweep", arcSweepKept o)]⟩,
+      reject (some "duplicateConstraint") o ++ [("stored-sweep", arcSweepKept o)]⟩,
    ⟨"duplicate-sweep", fun o =>
       reject (some "duplicateConstraint") o ++ [("stored-sweep", arcSweepKept o)]⟩,
    ⟨"stitch-within-range", arcPlacement 10 0⟩,
@@ -449,7 +449,12 @@ def scenarios : List Scenario :=
       [("marker-preserved", o.marker_count == 1 && o.marker_positions.length == 1)]⟩,
    ⟨"deleted-dimension-annotation", succeed (fun o => o.dimension_label_offsets.isEmpty)⟩,
    ⟨"reused-dimension-id", succeed (fun o => o.dimension_label_offsets == [[0,0]])⟩,
-   ⟨"duplicate-constraint-update", reject (some "duplicateConstraint")⟩]
+   ⟨"duplicate-constraint-update", reject (some "duplicateConstraint")⟩,
+   ⟨"duplicate-segment-dimension", reject (some "duplicateConstraint")⟩,
+   ⟨"duplicate-segment-dimension-from-measurement", fun o =>
+      reject (some "duplicateConstraint") o ++
+      [("measurement-kept", o.reference_nodes.any (fun node =>
+        node.id == "readout" && node.kind == "measurement"))]⟩]
 
 /-- 操作別の判定に、プレビューと確定の一致、失敗時の状態維持、履歴の往復などの共通検査を加える。 -/
 def checks (scenario : Scenario) (o : Observation) : List Check :=
