@@ -97,8 +97,45 @@ jobs:
       - name: Verify tracked files are unchanged
         run: git diff --exit-code
 
+  macos-scope:
+    name: macos-scope
+    runs-on: ubuntu-24.04
+    outputs:
+      required: ${{ steps.detect.outputs.required }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect macOS changes
+        id: detect
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          RUN_ALL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [[ "$RUN_ALL" == "true" || -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "required=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          changed_files=$(git diff --name-only "$BASE_SHA...HEAD")
+          while IFS= read -r path; do
+            case "$path" in
+              apps/macos/KawaCAD/*|crates/kawacad-core/*|crates/kawacad-core-process/*|Cargo.toml|Cargo.lock|rust-toolchain.toml|scripts/kawacad.mjs)
+                echo "required=true" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+            esac
+          done <<< "$changed_files"
+
+          echo "required=false" >> "$GITHUB_OUTPUT"
+
   macos-swift:
     name: macos-swift
+    needs: macos-scope
+    if: needs.macos-scope.outputs.required == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -152,6 +189,7 @@ jobs:
     if: always()
     needs:
       - linux-quality-core
+      - macos-scope
       - macos-swift
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -159,10 +197,22 @@ jobs:
       - name: Require all CI jobs to pass
         env:
           LINUX_QUALITY_CORE_RESULT: ${{ needs.linux-quality-core.result }}
+          MACOS_SCOPE_RESULT: ${{ needs.macos-scope.result }}
+          MACOS_REQUIRED: ${{ needs.macos-scope.outputs.required }}
           MACOS_SWIFT_RESULT: ${{ needs.macos-swift.result }}
         run: |
           if [[ "$LINUX_QUALITY_CORE_RESULT" != "success" || \
-                "$MACOS_SWIFT_RESULT" != "success" ]]; then
+                "$MACOS_SCOPE_RESULT" != "success" ]]; then
             echo "Required CI job failed or did not run."
+            exit 1
+          fi
+
+          if [[ "$MACOS_REQUIRED" == "true" && "$MACOS_SWIFT_RESULT" != "success" ]]; then
+            echo "macOS CI was required but did not pass."
+            exit 1
+          fi
+
+          if [[ "$MACOS_REQUIRED" != "true" && "$MACOS_SWIFT_RESULT" != "skipped" ]]; then
+            echo "macOS CI should have been skipped for this change."
             exit 1
           fi
