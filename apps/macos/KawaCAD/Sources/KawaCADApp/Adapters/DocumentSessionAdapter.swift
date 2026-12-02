@@ -2,6 +2,8 @@ import Foundation
 import KawaCADOutput
 
 protocol LeatherDocumentSessionManaging: OutputSession {
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
   func loadState(viewMode: CanvasViewMode) -> LeatherCoreResult<LeatherDocumentState>
   func previewCommand(_ payload: CoreDocumentCommand, viewMode: CanvasViewMode)
     -> LeatherCoreResult<LeatherDocumentState>
@@ -28,6 +30,12 @@ protocol LeatherDocumentSessionManaging: OutputSession {
 }
 
 extension LeatherDocumentSessionManaging {
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
+  {
+    .failure("dimension preview is unavailable")
+  }
+
   func layerDeletionImpact(layerID: String) -> LeatherCoreResult<LayerDeletionImpact> {
     .failure("layer deletion impact is unavailable")
   }
@@ -41,6 +49,8 @@ extension LeatherDocumentSessionManaging {
 }
 
 protocol DocumentSessionAdapting: OutputSession {
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
   var hasDocument: Bool { get }
   var canUndo: Bool { get }
   var canRedo: Bool { get }
@@ -87,6 +97,12 @@ protocol DocumentSessionAdapting: OutputSession {
 }
 
 extension DocumentSessionAdapting {
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
+  {
+    .failure("dimension preview is unavailable")
+  }
+
   func layerDeletionImpact(layerID: String) -> LeatherCoreResult<LayerDeletionImpact> {
     .failure("layer deletion impact is unavailable")
   }
@@ -249,6 +265,14 @@ final class DocumentSessionAdapter: DocumentSessionAdapting {
     }
 
     return session.previewCommand(payload, viewMode: viewMode)
+  }
+
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
+  {
+    guard let session else { return .failure(AppStrings.tr("document.error.unavailable")) }
+    let result = session.resolveDimensionPreview(token: token, accept: accept, viewMode: viewMode)
+    return accept ? updateStateResult(result) : result
   }
 
   func preflightConstraint(kind: String, targets: [CoreConstraintTarget]) -> LeatherCoreResult<

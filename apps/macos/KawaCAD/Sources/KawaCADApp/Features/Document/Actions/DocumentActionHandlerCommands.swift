@@ -26,6 +26,14 @@ extension DocumentActionHandler {
       statusMessage = successMessage
       return true
     case .failure(let message):
+      if let preview = DimensionSideChangePreview.decode(message) {
+        documentPresentation.dimensionSideChange = preview
+        return false
+      }
+      if message.code == "unresolvedDimension" {
+        presentAlert(message.localizedDescription)
+        return false
+      }
       coreStatus = .unavailable(message.localizedDescription)
       presentCoreFailure(
         message,
@@ -33,6 +41,20 @@ extension DocumentActionHandler {
         commandKind: request.payload.kind.rawValue
       )
       return false
+    }
+  }
+
+  func resolveDimensionSideChange(_ accept: Bool) {
+    guard let preview = documentPresentation.dimensionSideChange else { return }
+    documentPresentation.dimensionSideChange = nil
+    let result = cadSession.resolveDimensionPreview(
+      token: preview.token, accept: accept, viewMode: canvasPresentation.viewMode)
+    guard accept else { return }
+    switch result {
+    case .success:
+      statusMessage = AppStrings.tr("dimension_side_change.applied")
+    case .failure(let error):
+      presentCoreFailure(error, operation: "resolveDimensionPreview")
     }
   }
 
@@ -50,6 +72,7 @@ extension DocumentActionHandler {
   }
 
   func handleCadSessionStateChange(_ state: LeatherDocumentState?) {
+    documentPresentation.dimensionSideChange = nil
     syncDocumentRecoveryState()
     guard let state else {
       outputPresentation.setPreviewBuildResult(nil)

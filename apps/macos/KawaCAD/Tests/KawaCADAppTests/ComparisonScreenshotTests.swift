@@ -49,6 +49,21 @@ final class ComparisonScreenshotTests: XCTestCase {
         size: CGSize(width: 240, height: 800), scheme: scheme, appearance: appearance,
         to: destination.appendingPathComponent("swift-tool-palette-basic-\(theme).png"))
 
+      let reference = DimensionSideChangePreview.Reference(
+        start: .init(xMM: -16, yMM: 0), end: .init(xMM: 16, yMM: 0))
+      let sidePreview = DimensionSideChangePreview(
+        token: "screenshot",
+        changes: [
+          .init(
+            kind: "pointLineDistance", isRoundHoleCenter: true,
+            reference: reference, previousReference: reference,
+            before: .init(xMM: 0, yMM: 4), after: .init(xMM: 3, yMM: -12))
+        ])
+      try await capture(
+        DimensionSideChangeDialog(preview: sidePreview, resolve: { _ in }),
+        size: CGSize(width: 520, height: 300), scheme: scheme, appearance: appearance,
+        to: destination.appendingPathComponent("swift-dimension-side-change-\(theme).png"))
+
       let emptyEditor = AppCoordinator()
       let emptyCanvas = emptyEditor.actions.canvas
       try await capture(

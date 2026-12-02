@@ -764,6 +764,10 @@ pub struct ConstraintCommandError {
 /// ドキュメントコマンドを安全に適用できない場合に返すエラー。
 #[derive(Debug, Clone, PartialEq)]
 pub enum CommandError {
+    /// 駆動寸法の解を確認できなかった。
+    UnresolvedDimension,
+    /// プレビューした形状を確定するには利用者の承認が必要。
+    DimensionSideChangeRequiresConfirmation,
     /// 必須 ID フィールドが空、または空白のみだった。
     EmptyId(&'static str),
     /// 既に存在する ID のオブジェクトを作成しようとした。

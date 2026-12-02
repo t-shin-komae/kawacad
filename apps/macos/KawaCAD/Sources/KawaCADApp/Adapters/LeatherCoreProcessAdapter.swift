@@ -65,6 +65,19 @@ final class LeatherDocumentSession {
     }
   }
 
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
+  {
+    switch call(.resolveDimensionPreview(token: token, accept: accept, viewMode: viewMode)) {
+    case .success(let json):
+      do { return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json)) } catch {
+        return .failure(error.localizedDescription)
+      }
+    case .failure(let failure):
+      return .failure(failure)
+    }
+  }
+
   func layerDeletionImpact(layerID: String) -> LeatherCoreResult<LayerDeletionImpact> {
     switch call(.layerDeletionImpact(layerID: layerID)) {
     case .success(let json):
@@ -522,6 +535,9 @@ enum LeatherCoreProcessAdapter {
   }
 
   static func localizedCoreErrorMessage(_ error: CoreFailure) -> String {
+    if error.code == "unresolvedDimension" {
+      return AppStrings.tr("core.error.unresolved_dimension")
+    }
     let details = error.details?.objectValue ?? [:]
     switch error.code {
     case "constraintInsufficientTargets":

@@ -1,7 +1,7 @@
 use super::{DocumentIoError, ProjectDocument};
 use crate::command::{CommandError, CommandResult};
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(in crate::document) struct HistoryStore {
     undo_stack: Vec<HistorySnapshot>,
     redo_stack: Vec<HistorySnapshot>,
@@ -12,7 +12,7 @@ pub(in crate::document) struct PendingHistoryEntry {
     snapshot: HistorySnapshot,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 struct HistorySnapshot {
     json: String,
 }

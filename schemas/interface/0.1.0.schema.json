@@ -1211,6 +1211,24 @@
         "suppressedByFillet": { "type": "boolean" }
       }
     },
+    "resolveDimensionPreviewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "payload"],
+      "properties": {
+        "kind": { "const": "resolveDimensionPreview" },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["token", "accept"],
+          "properties": {
+            "token": { "type": "string", "minLength": 1 },
+            "accept": { "type": "boolean" },
+            "viewMode": { "enum": ["editDisplay", "outputPreview"] }
+          }
+        }
+      }
+    },
     "errorEnvelope": {
       "type": "object", "additionalProperties": false, "required": ["error"],
       "properties": {
@@ -1219,7 +1237,7 @@
           "properties": {
             "code": {
               "type": "string",
-              "enum": ["invalidJson", "emptyId", "duplicateId", "missingId", "brokenReference", "invalidValue", "constraintInsufficientTargets", "invalidConstraintTarget", "duplicateConstraint", "conflictingConstraint", "outputOutOfGridBounds", "renderEmptyPages", "renderPageCountMismatch", "renderInvalidPageSize", "renderUnsupportedRotation", "ioError", "unsupportedVersion", "unknown"]
+              "enum": ["invalidJson", "emptyId", "duplicateId", "missingId", "brokenReference", "invalidValue", "constraintInsufficientTargets", "invalidConstraintTarget", "duplicateConstraint", "conflictingConstraint", "unresolvedDimension", "dimensionSideChangeRequiresConfirmation", "outputOutOfGridBounds", "renderEmptyPages", "renderPageCountMismatch", "renderInvalidPageSize", "renderUnsupportedRotation", "ioError", "unsupportedVersion", "unknown"]
             },
             "message": { "type": "string" },
             "details": { "type": "object" }
@@ -1627,6 +1645,7 @@
     { "$ref": "#/$defs/writeKawaFileRequest" },
     { "$ref": "#/$defs/persistenceState" },
     { "$ref": "#/$defs/mutationResult" },
+    { "$ref": "#/$defs/resolveDimensionPreviewRequest" },
     { "$ref": "#/$defs/errorEnvelope" },
     { "$ref": "#/$defs/buildOutputDocumentModelRequest" },
     { "$ref": "#/$defs/buildOutputDocumentModelResponse" },

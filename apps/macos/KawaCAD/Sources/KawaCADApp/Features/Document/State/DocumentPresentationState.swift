@@ -3,6 +3,7 @@ import Combine
 /// Document-workflow UI state that is not part of the Core document.
 final class DocumentPresentationState: ObservableObject {
   @Published private(set) var alertMessage: UserAlertMessage?
+  @Published var dimensionSideChange: DimensionSideChangePreview?
   @Published private(set) var layerDeletionConfirmation: LayerDeletionConfirmation?
   @Published private(set) var saveConfirmation: DocumentSaveConfirmation?
   @Published private(set) var clipboardBundle: ClipboardBundle?

@@ -341,4 +341,88 @@ theorem empty_numerical_search_cannot_report_conflict_when_shape_exists :
     decideUpdate (circleSlice 0 4 5) [] false = .unresolved ∧
       (circleSlice 0 4 5).feasible 3 = true := by decide
 
+/-! ## 駆動寸法の候補と利用者の承認 -/
+
+/-- 元の側が決まっているときは反対側への切り替えを区別する。
+    接する位置では解が合流し、変更前が接点なら両側を選べる。 -/
+def preservesSide (before candidate : Int) : Bool :=
+  before = 0 || (0 < before && 0 ≤ candidate) || (before < 0 && candidate ≤ 0)
+
+inductive DimensionDecision (Shape : Type) where
+  | accepted (shape : Shape)
+  | needsApproval (shape : Shape)
+  | invalidInput
+  | conflict
+  | unresolved
+  deriving DecidableEq
+
+/-- 探索を終えただけでは不存在の根拠にならない。通常候補または全解の不存在を
+    報告する場合は、それぞれについて証明を要求する。 -/
+inductive DimensionEvidence (problem : UpdateProblem Shape) (preserves : Shape → Bool) where
+  | incomplete
+  | noPreserving (proof : ∀ shape, problem.feasible shape = true → preserves shape = false)
+  | impossible (proof : ∀ shape, problem.feasible shape = false)
+
+def decideDimension (problem : UpdateProblem Shape) (preserves : Shape → Bool)
+    (candidates : List Shape) (evidence : DimensionEvidence problem preserves) : DimensionDecision Shape :=
+  if !problem.validInput then .invalidInput else
+  let feasible := problem.validCandidates candidates
+  match best problem.preference.rank (feasible.filter preserves) with
+  | some shape => .accepted shape
+  | none =>
+    match evidence with
+    | .incomplete => .unresolved
+    | .impossible _ => .conflict
+    | .noPreserving _ =>
+      match best problem.preference.rank feasible with
+      | some shape => .needsApproval shape
+      | none => .unresolved
+
+theorem incomplete_evidence_cannot_confirm_a_flip (problem : UpdateProblem Shape)
+    (preserves : Shape → Bool) (candidates : List Shape) (shape : Shape) :
+    decideDimension problem preserves candidates .incomplete ≠ .needsApproval shape := by
+  cases input : problem.validInput
+  · simp [decideDimension, input]
+  · cases chosen : best problem.preference.rank ((problem.validCandidates candidates).filter preserves)
+    <;> simp [decideDimension, input, chosen]
+
+/-- 承認時は表示した候補を使う。拒否またはキャンセルは両方の履歴を維持する。 -/
+def finishDimension (result : DimensionDecision Shape) (confirmed : Bool) (previous : History Shape) :
+    History Shape :=
+  match result with
+  | .accepted shape => EditContract.applyOutcome (.accepted shape) previous
+  | .needsApproval shape =>
+    if confirmed then EditContract.applyOutcome (.accepted shape) previous else previous
+  | _ => previous
+
+theorem cancel_side_change_preserves_history (candidate : Shape) (previous : History Shape) :
+    finishDimension (.needsApproval candidate) false previous = previous := rfl
+
+private def signedChoice (before : Int) : UpdateProblem Int :=
+  { circleSlice before 5 13 with
+    feasible := fun x => x == 12 || x == -12 }
+
+theorem partial_search_accepts_on_the_current_side :
+    decideDimension (signedChoice 1) (preservesSide 1) [12] .incomplete = .accepted 12 := by decide
+
+theorem opposite_candidate_without_a_proof_is_unresolved :
+    decideDimension (signedChoice 1) (preservesSide 1) [-12] .incomplete = .unresolved := by decide
+
+theorem symmetric_tie_uses_same_side_for_both_enumerations :
+    decideDimension (signedChoice 0) (preservesSide 0) [-12, 12] .incomplete = .accepted 12 ∧
+    decideDimension (signedChoice 0) (preservesSide 0) [12, -12] .incomplete = .accepted 12 := by decide
+
+private def forcedOpposite : UpdateProblem Int :=
+  { signedChoice 1 with feasible := fun x => x == -5 }
+
+private theorem forced_opposite_has_no_same_side (x : Int)
+    (valid : forcedOpposite.feasible x = true) : preservesSide 1 x = false := by
+  simp [forcedOpposite] at valid
+  subst x
+  decide
+
+theorem proved_side_change_requires_approval :
+    decideDimension forcedOpposite (preservesSide 1) [-5]
+      (.noPreserving forced_opposite_has_no_same_side) = .needsApproval (-5) := by decide
+
 end KawaCAD.ShapeSelection

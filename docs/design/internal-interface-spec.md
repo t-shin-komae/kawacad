@@ -144,6 +144,7 @@ request は次の envelope を持つ。現行 request はすべて object の `p
 | `exportSelection` | `SelectionClipboardExport` | 選択対象を依存関係込みの不透明な転送データへする |
 | `exportPartLibraryItem` | `PartLibraryExport` | パーツと依存内容をローカルライブラリ用の不透明な転送データへする |
 | `applyCommand` | `DocumentStateResponse` | コマンドを原子的に適用する |
+| `resolveDimensionPreview` | `DocumentStateResponse` | 寸法変更プレビューを確定または取り消す |
 | `undo` | `DocumentStateResponse` | 直前の成功した変更を取り消す |
 | `redo` | `DocumentStateResponse` | 取り消した変更を再適用する |
 | `writeKawaFile` | `{ "written": true }` | 現在ドキュメントを指定パスへ書き出す |
@@ -151,7 +152,9 @@ request は次の envelope を持つ。現行 request はすべて object の `p
 | `renderPdf` | `RenderPdfResponse` | 出力用中間表現を PDF byte 列へ変換する |
 | `renderPrint` | `PrintRenderData` | 出力用中間表現を Swift/macOS の印刷用描画データへ変換する |
 
-`loadDocument`、`previewCommand`、`applyCommand`、`undo`、`redo` の `viewMode` は省略時 `editDisplay` とする。`documentState` の `viewMode` は必須である。
+`loadDocument`、`previewCommand`、`applyCommand`、`resolveDimensionPreview`、`undo`、`redo` の `viewMode` は省略時 `editDisplay` とする。`documentState` の `viewMode` は必須である。
+
+寸法変更で承認が必要な場合、`applyCommand` と `previewCommand` は `dimensionSideChangeRequiresConfirmation` を返す。`details` の `token` はセッション内で使い切りとし、`changes` は位置関係の種類、変更前後の基準線と対象座標を含む。`resolveDimensionPreview` に同じ `token` と `accept` を渡す。承認時は文書と履歴が変化していないことを検証して、表示した候補を一度の編集として確定する。
 
 `writeKawaFile` の `markClean` は省略時 `true` とする。通常保存は `true` を指定し、成功した内容をセッションの保存済み基準にする。クラッシュ復旧の一時スナップショットは `false` を指定し、dirty 状態を変えない。
 
@@ -343,6 +346,8 @@ PDF と直接印刷は同じ `OutputDocumentModel` 型を入力にする。PDF�
 | `invalidConstraintTarget` | target の種類または組み合わせが不正 |
 | `duplicateConstraint` | 同じ意味の拘束が既に存在する |
 | `conflictingConstraint` | 既存拘束または形状と両立しない |
+| `unresolvedDimension` | 寸法の再計算で結論が得られない |
+| `dimensionSideChangeRequiresConfirmation` | 元の位置関係を保てないため、成立した別の候補の承認を待っている |
 | `outputOutOfGridBounds` | 出力対象が A4 5x5 範囲外 |
 | `renderEmptyPages` | 描画対象ページがない |
 | `renderPageCountMismatch` | 中間表現と描画対象のページ数が一致しない |

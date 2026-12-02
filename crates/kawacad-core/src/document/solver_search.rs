@@ -4,6 +4,7 @@ pub(super) enum Search {
     Unsupported,
     Unresolved,
     Contradiction,
+    ImpossibleSide(String),
     Solved(Vec<Entity>),
 }
 
@@ -33,11 +34,15 @@ pub(super) fn search(
     before: &[Entity],
     constraints: &[Constraint],
     candidate: Option<&[Entity]>,
+    side: Option<&shape_selection::SideSelection>,
 ) -> Search {
     let mut working = document.clone();
     working.parameters = parameters.to_vec();
     working.entities = candidate.unwrap_or(before).to_vec();
     let mut affected = BTreeSet::new();
+    if side.is_some() {
+        working.entities = before.to_vec();
+    }
     for rule in constraints {
         if !constraint_is_satisfied(&working, rule)
             || fixed_target_moved(rule, before, &working.entities)
@@ -45,6 +50,7 @@ pub(super) fn search(
             affected.extend(rule.targets.iter().map(constraint_target_entity_id));
         }
     }
+    working.entities = candidate.unwrap_or(before).to_vec();
     loop {
         let count = affected.len();
         for rule in constraints {
@@ -196,7 +202,88 @@ pub(super) fn search(
     if evaluate(&start).is_none() {
         return Search::Unsupported;
     }
-    let mut best: Option<(f64, Vec<f64>, Vec<Entity>)> = None;
+    let mut best: Option<(bool, f64, Vec<f64>, Vec<Entity>)> = None;
+    let mut baseline = document.clone();
+    baseline.parameters = parameters.to_vec();
+    if let Some(id) = side.and_then(|side| side.impossible_rule(&baseline, constraints)) {
+        return Search::ImpossibleSide(id);
+    }
+    let mut consider = |values: Vec<f64>, entities: Vec<Entity>| {
+        let mut proposal = working.clone();
+        proposal.entities = entities;
+        if !constraints.iter().all(|rule| {
+            constraint_is_satisfied(&proposal, rule)
+                && !fixed_target_moved(rule, before, &proposal.entities)
+        }) {
+            return;
+        }
+        let switched = side.is_some_and(|side| !side.preserves(before, &proposal.entities));
+        if switched
+            && !side
+                .is_some_and(|side| side.proven_change(&baseline, constraints, &proposal.entities))
+        {
+            return;
+        }
+        let movement = values
+            .iter()
+            .zip(&start)
+            .map(|(a, b)| (a - b).powi(2))
+            .sum::<f64>();
+        let score = (movement / 1e-8).round();
+        if best
+            .as_ref()
+            .is_none_or(|(best_switched, best_score, best_values, _)| {
+                switched
+                    .cmp(best_switched)
+                    .then_with(|| score.total_cmp(best_score))
+                    .then_with(|| {
+                        coordinate_order(coordinate_count, side.is_some(), &values, best_values)
+                    })
+                    .is_lt()
+            })
+        {
+            best = Some((switched, score, values, proposal.entities.to_vec()));
+        }
+    };
+    if let Some(candidate) = candidate.filter(|_| side.is_some()) {
+        let points = targets
+            .iter()
+            .map(|target| point_for_target(candidate, target))
+            .collect::<Result<Vec<_>, _>>();
+        if let Ok(points) = points {
+            let mut values = points
+                .iter()
+                .flat_map(|p| [p.x_mm, p.y_mm])
+                .collect::<Vec<_>>();
+            for &(index, sweep_driven) in &arcs {
+                if let EntityKind::Arc(arc) = candidate[index].kind {
+                    values.push(arc.start_angle_rad);
+                    if !sweep_driven {
+                        values.push(arc.sweep_angle_rad);
+                    }
+                }
+            }
+            consider(values, candidate.to_vec());
+        }
+    }
+    if let Some(side) = side {
+        for (target, point) in side.intersection_seeds(&baseline, constraints) {
+            let Some(index) = targets.iter().position(|item| item == target) else {
+                continue;
+            };
+            let mut seed = start.clone();
+            seed[2 * index..2 * index + 2].copy_from_slice(&[point.x_mm, point.y_mm]);
+            if let Some(entities) = materialize(&seed) {
+                consider(seed.clone(), entities);
+            }
+            let Some(values) = minimize(seed, &evaluate) else {
+                continue;
+            };
+            if let Some(entities) = materialize(&values) {
+                consider(values, entities);
+            }
+        }
+    }
     // Perturb positions and arc orientations to escape stationary residuals.
     let perturbations = [
         (0., 0., 0.),
@@ -230,45 +317,27 @@ pub(super) fn search(
         let Some(entities) = materialize(&values) else {
             continue;
         };
-        let mut proposal = working.clone();
-        proposal.entities = entities;
-        if !constraints.iter().all(|rule| {
-            constraint_is_satisfied(&proposal, rule)
-                && !fixed_target_moved(rule, before, &proposal.entities)
-        }) {
-            continue;
-        }
-        let movement = values
-            .iter()
-            .zip(&start)
-            .map(|(a, b)| (a - b).powi(2))
-            .sum::<f64>();
-        // Quantize the score before comparing ties to keep candidate ordering
-        // transitive. Variables already follow sorted entity IDs.
-        let score = (movement / 1e-8).round();
-        if best.as_ref().is_none_or(|(best_score, best_values, _)| {
-            score
-                .total_cmp(best_score)
-                .then_with(|| {
-                    best_values
-                        .iter()
-                        .zip(&values)
-                        .map(|(a, b)| {
-                            (a / GEOMETRY_EPSILON_MM)
-                                .round()
-                                .total_cmp(&(b / GEOMETRY_EPSILON_MM).round())
-                        })
-                        .find(|ordering| !ordering.is_eq())
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-                .is_lt()
-        }) {
-            best = Some((score, values, proposal.entities.to_vec()));
-        }
+        consider(values, entities);
     }
-    best.map_or(Search::Unresolved, |(_, _, entities)| {
+    best.map_or(Search::Unresolved, |(_, _, _, entities)| {
         Search::Solved(entities)
     })
+}
+
+fn coordinate_order(count: usize, driving: bool, a: &[f64], b: &[f64]) -> std::cmp::Ordering {
+    let quantize = |x: f64| (x / GEOMETRY_EPSILON_MM).round();
+    (0..a.len())
+        .map(|index| {
+            if driving && index < count {
+                // Equal movement prefers the higher Y, then the higher X.
+                let index = index ^ 1;
+                quantize(b[index]).total_cmp(&quantize(a[index]))
+            } else {
+                quantize(b[index]).total_cmp(&quantize(a[index]))
+            }
+        })
+        .find(|order| !order.is_eq())
+        .unwrap_or(std::cmp::Ordering::Equal)
 }
 
 fn has_incompatible_equations(

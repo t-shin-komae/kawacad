@@ -546,7 +546,8 @@ fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {
             Some(ConstraintValue::Parameter("parameter:length".to_owned())),
         )))
         .unwrap();
-    assert_approx_eq(position(&document).0.hypot(position(&document).1), 20.0);
+    let old_midpoint = position(&document);
+    assert_approx_eq(old_midpoint.0.hypot(old_midpoint.1), 20.0);
     document
         .apply_command(DocumentCommand::SetParameterValue {
             parameter_id: "parameter:length".to_owned(),
@@ -554,7 +555,12 @@ fn midpoint_constraint_follows_edits_and_preserves_reference_after_reload() {
         })
         .unwrap();
     let marker = position(&document);
-    assert_approx_eq(marker.0.hypot(marker.1), 25.0);
+    assert_approx_eq(marker.0, old_midpoint.0);
+    assert_approx_eq(marker.1, old_midpoint.1);
+    let EntityKind::LineSegment(edge) = document.entity("entity:line").unwrap().kind else {
+        panic!("expected line segment");
+    };
+    assert_approx_eq(edge.length_mm(), 50.0);
 
     document
         .apply_command(DocumentCommand::DeleteEntity("entity:line".to_owned()))

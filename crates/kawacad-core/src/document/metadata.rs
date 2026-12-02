@@ -110,6 +110,11 @@ impl From<CommandError> for DocumentValidationError {
                 field: "constraint",
                 reason: "invalid constraint",
             },
+            CommandError::UnresolvedDimension
+            | CommandError::DimensionSideChangeRequiresConfirmation => Self::InvalidValue {
+                field: "constraint",
+                reason: "dimension edit could not be committed",
+            },
         }
     }
 }

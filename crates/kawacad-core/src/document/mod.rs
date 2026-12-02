@@ -21,6 +21,7 @@ mod planar_geometry;
 mod preflight;
 mod regular_polygon;
 mod semantic_operations;
+mod shape_selection;
 mod solver;
 mod solver_search;
 mod store;
@@ -88,6 +89,7 @@ use planar_geometry::*;
 pub use preflight::ConstraintPreflightResult;
 use regular_polygon::*;
 pub use semantic_operations::{SelectionBounds, SelectionClipboardExport};
+pub use shape_selection::{SideChange, SideChangeKind};
 use solver::ConstraintSolver;
 use store::DocumentStore;
 use target_resolution::*;
@@ -108,6 +110,26 @@ pub struct ProjectDocument {
     /// Undo/Redo 用の一時履歴。
     #[serde(skip, default)]
     history: HistoryStore,
+}
+
+/// 現在の文書に対して検証済みの編集候補。
+#[derive(Debug)]
+pub struct CommandPreview {
+    source: DocumentStore,
+    result: ProjectDocument,
+    side_changes: Vec<SideChange>,
+}
+
+impl CommandPreview {
+    /// 確定したときに適用される文書。
+    pub fn document(&self) -> &ProjectDocument {
+        &self.result
+    }
+
+    /// 確定前に利用者へ示す位置関係の変更。
+    pub fn side_changes(&self) -> &[SideChange] {
+        &self.side_changes
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -408,26 +430,58 @@ impl ProjectDocument {
 
     /// ID と参照を検証した上で粗い粒度のコマンドを適用する。
     pub fn apply_command(&mut self, command: DocumentCommand) -> CommandResult {
+        let preview = self.prepare_command(command)?;
+        if !preview.side_changes.is_empty() {
+            return Err(CommandError::DimensionSideChangeRequiresConfirmation);
+        }
+        self.commit_preview(preview)
+    }
+
+    /// 利用者に表示した候補を、文書と履歴がプレビュー時のままであれば確定する。
+    pub fn commit_preview(&mut self, preview: CommandPreview) -> CommandResult {
+        if self.store != preview.source || self.history != preview.result.history {
+            return Err(CommandError::InvalidValue {
+                field: "preview",
+                reason: "document changed after preview",
+            });
+        }
         let undo_entry = HistoryStore::capture_pending_entry(self)?;
-        let mut candidate = self.clone();
-        candidate.document_warnings.clear();
-        CommandApplier::apply_command_without_history(&mut candidate, command)?;
-        candidate.finalize_candidate(self)?;
-        *self = candidate;
+        *self = preview.result;
         self.history.record_applied_command(undo_entry);
-        self.refresh_constraint_statuses();
         Ok(())
     }
 
     /// コマンド適用後の候補状態を、現在状態と履歴を変更せずに返す。
     pub fn preview_command(&self, command: DocumentCommand) -> Result<Self, CommandError> {
+        Ok(self.prepare_command(command)?.result)
+    }
+
+    /// 通常候補と、位置関係の変更に承認が必要な候補を区別して返す。
+    pub fn prepare_command(&self, command: DocumentCommand) -> CommandResult<CommandPreview> {
+        let driving = shape_selection::driving_edit(&command);
         let mut candidate = self.clone();
         candidate.document_warnings.clear();
         CommandApplier::apply_command_without_history(&mut candidate, command)?;
         candidate.finalize_candidate(self)?;
         candidate.history = self.history.clone();
         candidate.refresh_constraint_statuses();
-        Ok(candidate)
+        let mut side_changes = Vec::new();
+        if driving {
+            let side = shape_selection::SideSelection::new(self, &candidate.constraints);
+            side_changes = side.changes(self, &candidate.entities);
+            if !side_changes.is_empty() {
+                let mut baseline = self.clone();
+                baseline.parameters = candidate.parameters.clone();
+                if !side.proven_change(&baseline, &candidate.constraints, &candidate.entities) {
+                    return Err(CommandError::UnresolvedDimension);
+                }
+            }
+        }
+        Ok(CommandPreview {
+            source: self.store.clone(),
+            result: candidate,
+            side_changes,
+        })
     }
 
     fn finalize_candidate(&mut self, previous: &Self) -> CommandResult {

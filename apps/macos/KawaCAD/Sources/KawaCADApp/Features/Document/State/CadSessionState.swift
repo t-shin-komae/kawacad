@@ -122,6 +122,15 @@ final class CadSessionState: ObservableObject {
   }
 
   @discardableResult
+  func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
+    -> LeatherCoreResult<LeatherDocumentState>
+  {
+    let result = documentAdapter.resolveDimensionPreview(
+      token: token, accept: accept, viewMode: viewMode)
+    return accept ? applyDocumentResult(result) : result
+  }
+
+  @discardableResult
   func refresh(viewMode: CanvasViewMode) -> LeatherCoreResult<LeatherDocumentState> {
     let result = documentAdapter.loadState(viewMode: viewMode)
     switch result {
