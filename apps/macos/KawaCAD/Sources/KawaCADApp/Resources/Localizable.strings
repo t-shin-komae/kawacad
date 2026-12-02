@@ -912,3 +912,18 @@
 "control_point.end_handle" = "終点側ハンドル";
 "tool.smooth_join" = "滑らかな接続";
 "status.smooth_join_requires_endpoints" = "ベジェ曲線と別の曲線または線分の端点を選択してください";
+
+"core.error.unresolved_dimension" = "今の図形の配置を保ったまま更新できる形を見つけられませんでした。寸法は変更していません。";
+"dimension_side_change.title" = "図形の移動を確認";
+"dimension_side_change.message" = "今の配置のままでは、この寸法に変更できません。プレビューの形で更新しますか？";
+"dimension_side_change.point_line" = "点が基準線の反対側に移ります。";
+"dimension_side_change.hole" = "穴の中心が基準線の反対側に移ります。";
+"dimension_side_change.hole_message" = "現在の側に置いたままでは、この寸法に変更できません。プレビューの形で更新しますか？";
+"dimension_side_change.horizontal" = "2点の左右の並びが入れ替わります。";
+"dimension_side_change.vertical" = "2点の上下の並びが入れ替わります。";
+"dimension_side_change.circle" = "円の中心が、固定した2点を結ぶ線の反対側に移ります。";
+"dimension_side_change.generic" = "図形の位置関係が変わります。";
+"dimension_side_change.before" = "変更前";
+"dimension_side_change.after" = "変更後";
+"dimension_side_change.accept" = "この形で更新";
+"dimension_side_change.applied" = "プレビューの形で寸法を更新しました。";

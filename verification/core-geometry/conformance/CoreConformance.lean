@@ -315,12 +315,12 @@ structure Scenario where
   id : String
   rules : Rules
 
-/-- 固定した2点を保ち、更新後の円周が両方を通る。中心は二つの枝のどちらでもよい。 -/
+/-- 固定した2点を保ち、更新後の円周が両方を通る。対称な中心候補は上側を選ぶ。 -/
 def movableCircleSolution (o : Observation) : Bool :=
   usesParameter o 13 && pointAt o "left" 0 0 && pointAt o "right" 10 0 &&
   match figure o "circle" "circle" with
   | some c => match c.points with
-    | [[x,y]] => c.radius.any (near · 13) && near (norm x y) 13 && near (norm (x-10) y) 13
+    | [[x,y]] => c.radius.any (near · 13) && near y 12 && near (norm x y) 13 && near (norm (x-10) y) 13
     | _ => false
   | none => false
 

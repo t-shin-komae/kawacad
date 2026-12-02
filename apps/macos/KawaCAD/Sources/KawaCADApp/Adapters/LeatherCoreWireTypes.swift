@@ -59,6 +59,7 @@ enum LeatherRPCRequest {
   case loadDocument(json: String, viewMode: CanvasViewMode)
   case documentState(viewMode: CanvasViewMode)
   case previewCommand(command: CoreDocumentCommand, viewMode: CanvasViewMode)
+  case resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
   case preflightConstraint(kind: String, targets: [CoreConstraintTarget])
   case layerDeletionImpact(layerID: String)
   case preflightDerivedElement(
@@ -94,6 +95,7 @@ enum LeatherRPCRequest {
     case .loadDocument: return "loadDocument"
     case .documentState: return "documentState"
     case .previewCommand: return "previewCommand"
+    case .resolveDimensionPreview: return "resolveDimensionPreview"
     case .preflightConstraint: return "preflightConstraint"
     case .layerDeletionImpact: return "layerDeletionImpact"
     case .preflightDerivedElement: return "preflightDerivedElement"
@@ -120,6 +122,10 @@ enum LeatherRPCRequest {
       return .object([
         "command": command.jsonValue,
         "viewMode": .string(viewMode.rawValue),
+      ])
+    case .resolveDimensionPreview(let token, let accept, let viewMode):
+      return .object([
+        "token": .string(token), "accept": .bool(accept), "viewMode": .string(viewMode.rawValue),
       ])
     case .preflightConstraint(let kind, let targets):
       return .object([

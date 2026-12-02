@@ -1314,12 +1314,18 @@ impl ProjectDocument {
         let mut accepted_constraint = constraint.clone();
         let mut updated_constraints = self.constraints.clone();
         updated_constraints[index] = accepted_constraint.clone();
-        let mut updated_entities = ConstraintSolver::solve_constraints_from_entities(
-            self,
-            &self.parameters,
-            &self.entities,
-            &updated_constraints,
-        )?;
+        let mut updated_entities = if constraint.value.is_some()
+            && self.constraints[index].value.is_some()
+        {
+            ConstraintSolver::solve_driving_dimension(self, &self.parameters, &updated_constraints)?
+        } else {
+            ConstraintSolver::solve_constraints_from_entities(
+                self,
+                &self.parameters,
+                &self.entities,
+                &updated_constraints,
+            )?
+        };
         if let Err(error) = self.ensure_constraints_not_conflicting(
             updated_entities.clone(),
             updated_constraints.clone(),

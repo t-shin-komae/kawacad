@@ -80,6 +80,7 @@ struct WorkspaceViewPropsFactory {
       outputRequestSheetState: outputRequestSheetState,
       recoveryChooserState: recoveryChooserState,
       alertMessage: documentPresentation.alertMessage,
+      dimensionSideChange: documentPresentation.dimensionSideChange,
       outputRequestDraft: outputPresentation.requestDraft,
       documentSaveConfirmation: documentPresentation.saveConfirmation,
       recoveryChooser: recoverySnapshotState.chooser,
@@ -104,6 +105,7 @@ struct WorkspaceViewPropsFactory {
       setInspectorPanelWidth: { [self] in setInspectorPanelWidth($0) },
       updateWindowLayoutMode: { [self] in updateWindowLayoutMode($0) },
       dismissAlert: { [self] in documentPresentation.setAlertMessage(nil) },
+      resolveDimensionSideChange: { [self] in actions.document.resolveDimensionSideChange($0) },
       dismissOutputRequest: { [self] in outputPresentation.setRequestDraft(nil) },
       dismissDocumentSaveConfirmation: { [self] in
         documentPresentation.setSaveConfirmation(nil)

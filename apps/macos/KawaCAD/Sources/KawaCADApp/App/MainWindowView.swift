@@ -121,6 +121,15 @@ struct WorkspaceView: View {
         dismissButton: .default(Text(AppStrings.tr("common.ok")))
       )
     }
+    .sheet(
+      item: dismissibleBinding(
+        state.dimensionSideChange,
+        onDismiss: {
+          actions.resolveDimensionSideChange(false)
+        })
+    ) { preview in
+      DimensionSideChangeDialog(preview: preview, resolve: actions.resolveDimensionSideChange)
+    }
     .sheet(item: outputRequestDraftBinding) { _ in
       OutputDialog(
         state: state.outputRequestSheetState,

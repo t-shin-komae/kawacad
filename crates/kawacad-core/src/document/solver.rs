@@ -160,6 +160,61 @@ impl ConstraintConflictReport {
 }
 
 impl ConstraintSolver {
+    pub(super) fn solve_driving_dimension(
+        document: &ProjectDocument,
+        parameters: &[Parameter],
+        constraints: &[Constraint],
+    ) -> CommandResult<Vec<Entity>> {
+        use super::solver_search::Search;
+        let before = &document.entities;
+        let valid = |entities: &[Entity]| {
+            SatisfactionCheck::evaluate(document, parameters, entities, constraints)
+                .results
+                .iter()
+                .all(|result| result.satisfied)
+                && Self::ensure_fixed_targets_preserved(document, entities, constraints).is_ok()
+        };
+        if valid(before) {
+            return Ok(before.to_vec());
+        }
+        let projected = Self::propagate(document, parameters, before, constraints);
+        let side = shape_selection::SideSelection::new(document, constraints);
+        let normal_projection = projected
+            .as_deref()
+            .ok()
+            .filter(|entities| valid(entities) && side.preserves(before, entities));
+        match super::solver_search::search(
+            document,
+            parameters,
+            before,
+            constraints,
+            projected.as_deref().ok(),
+            Some(&side),
+        ) {
+            Search::Solved(entities) => Ok(entities),
+            Search::ImpossibleSide(id) => {
+                let rule = constraints
+                    .iter()
+                    .find(|rule| rule.id == id)
+                    .expect("certified rule belongs to the candidate constraints");
+                Err(Self::conflicting_constraint(rule, vec![id]))
+            }
+            Search::Contradiction => {
+                let mut driving_document = document.clone();
+                driving_document.parameters = parameters.to_vec();
+                Self::ensure_constraints_not_conflicting(
+                    &driving_document,
+                    projected.unwrap_or_else(|_| before.to_vec()),
+                    constraints.to_vec(),
+                )
+                .and(Err(CommandError::UnresolvedDimension))
+            }
+            Search::Unsupported | Search::Unresolved => normal_projection
+                .map(<[Entity]>::to_vec)
+                .ok_or(CommandError::UnresolvedDimension),
+        }
+    }
+
     pub(in crate::document) fn solve_constraints_from_entities(
         document: &ProjectDocument,
         parameters: &[Parameter],
@@ -181,6 +236,7 @@ impl ConstraintSolver {
             base_entities,
             constraints,
             projected.as_deref().ok(),
+            None,
         ) {
             super::solver_search::Search::Solved(entities) => Ok(entities),
             super::solver_search::Search::Unresolved => Err(CommandError::InvalidValue {
@@ -188,6 +244,7 @@ impl ConstraintSolver {
                 reason: "constraint solving did not converge",
             }),
             super::solver_search::Search::Unsupported
+            | super::solver_search::Search::ImpossibleSide(_)
             | super::solver_search::Search::Contradiction => projected,
         }
     }
@@ -313,24 +370,10 @@ impl ConstraintSolver {
         if conflict_report.has_conflicts() {
             let representative = conflict_report.representative_constraint(&candidate.constraints);
             return Err(match representative {
-                Some(constraint) => CommandError::Constraint(Box::new(ConstraintCommandError {
-                    code: ConstraintCommandErrorCode::Conflicting,
-                    constraint_kind: constraint.kind,
-                    constraint_id: constraint.id.clone(),
-                    target_ids: constraint
-                        .targets
-                        .iter()
-                        .map(constraint_target_id)
-                        .collect(),
-                    actual_target_count: Some(constraint.targets.len()),
-                    required_target_count: None,
-                    expected_target_kinds: Vec::new(),
-                    invalid_target_ids: Vec::new(),
-                    existing_constraint_id: None,
-                    conflicting_constraint_ids: conflict_report
-                        .conflicting_constraint_ids()
-                        .to_vec(),
-                })),
+                Some(constraint) => Self::conflicting_constraint(
+                    constraint,
+                    conflict_report.conflicting_constraint_ids().to_vec(),
+                ),
                 None => CommandError::InvalidValue {
                     field: "constraint",
                     reason: "would conflict with existing constraints",
@@ -340,14 +383,28 @@ impl ConstraintSolver {
         Ok(())
     }
 
+    fn conflicting_constraint(rule: &Constraint, conflicting_ids: Vec<String>) -> CommandError {
+        CommandError::Constraint(Box::new(ConstraintCommandError {
+            code: ConstraintCommandErrorCode::Conflicting,
+            constraint_kind: rule.kind,
+            constraint_id: rule.id.clone(),
+            target_ids: rule.targets.iter().map(constraint_target_id).collect(),
+            actual_target_count: Some(rule.targets.len()),
+            required_target_count: None,
+            expected_target_kinds: Vec::new(),
+            invalid_target_ids: Vec::new(),
+            existing_constraint_id: None,
+            conflicting_constraint_ids: conflicting_ids,
+        }))
+    }
+
     pub(in crate::document) fn resolve_current_constraints_or_restore(
         document: &mut ProjectDocument,
         rollback: DocumentRollback,
     ) -> CommandResult {
-        let solved_entities = match Self::solve_constraints_from_entities(
+        let solved_entities = match Self::solve_driving_dimension(
             document,
             &document.parameters,
-            &rollback.entities,
             &document.constraints,
         ) {
             Ok(entities) => entities,

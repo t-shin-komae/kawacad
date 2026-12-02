@@ -43,6 +43,11 @@ enum CoreRequest {
         command: DocumentCommand,
         view_mode: Option<CanvasViewMode>,
     },
+    ResolveDimensionPreview {
+        token: String,
+        accept: bool,
+        view_mode: Option<CanvasViewMode>,
+    },
     PreflightConstraint {
         kind: ConstraintKind,
         targets: Vec<ConstraintTarget>,
@@ -128,6 +133,8 @@ enum ErrorCode {
     InvalidConstraintTarget,
     DuplicateConstraint,
     ConflictingConstraint,
+    UnresolvedDimension,
+    DimensionSideChangeRequiresConfirmation,
     OutputOutOfGridBounds,
     RenderEmptyPages,
     RenderPageCountMismatch,
@@ -225,10 +232,12 @@ struct CoreMutationIds {
     dimension_constraint_annotation_ids: Vec<String>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 struct CoreSession {
     document: ProjectDocument,
     clean_document: ProjectDocument,
+    pending_dimension: Option<(String, kawacad_core::document::CommandPreview)>,
+    preview_sequence: u64,
 }
 
 impl CoreSession {
@@ -236,11 +245,37 @@ impl CoreSession {
         Self {
             clean_document: document.clone(),
             document,
+            pending_dimension: None,
+            preview_sequence: 0,
         }
     }
 
     fn is_dirty(&self) -> bool {
         self.document != self.clean_document
+    }
+
+    fn prepare(
+        &mut self,
+        command: DocumentCommand,
+    ) -> Result<kawacad_core::document::CommandPreview, CoreError> {
+        self.pending_dimension = None;
+        let command_kind = command.kind_name();
+        let preview = self
+            .document
+            .prepare_command(command)
+            .map_err(|error| core_error_from_command(error, command_kind))?;
+        if preview.side_changes().is_empty() {
+            return Ok(preview);
+        }
+        self.preview_sequence += 1;
+        let token = self.preview_sequence.to_string();
+        let details = serde_json::json!({ "token": token, "changes": preview.side_changes() });
+        self.pending_dimension = Some((token, preview));
+        Err(CoreError {
+            code: ErrorCode::DimensionSideChangeRequiresConfirmation,
+            message: "the dimension change requires confirmation".to_owned(),
+            details: Some(details),
+        })
     }
 }
 
@@ -396,6 +431,7 @@ fn handle_request(session: &mut CoreSession, request: CoreRequest) -> Result<Str
     match request {
         CoreRequest::LoadDocument { json, view_mode } => ProjectDocument::from_json_str(&json)
             .map(|loaded_document| {
+                session.pending_dimension = None;
                 session.document = loaded_document.clone();
                 session.clean_document = loaded_document;
                 session_document_state_json(
@@ -411,9 +447,10 @@ fn handle_request(session: &mut CoreSession, request: CoreRequest) -> Result<Str
         CoreRequest::ApplyCommand { command, view_mode } => {
             let command_kind = command.kind_name();
             let before = session.document.clone();
+            let preview = session.prepare(command)?;
             session
                 .document
-                .apply_command(command)
+                .commit_preview(preview)
                 .map(|()| {
                     let mutation = mutation_between(&before, &session.document);
                     session_document_state_json(
@@ -425,19 +462,45 @@ fn handle_request(session: &mut CoreSession, request: CoreRequest) -> Result<Str
                 .map_err(|error| core_error_from_command(error, command_kind))
         }
         CoreRequest::PreviewCommand { command, view_mode } => {
-            let command_kind = command.kind_name();
+            let preview = session.prepare(command)?;
+            Ok(document_state_json_with_context(
+                preview.document(),
+                view_mode.unwrap_or(CanvasViewMode::EditDisplay),
+                preview.document() != &session.clean_document,
+                None,
+            ))
+        }
+        CoreRequest::ResolveDimensionPreview {
+            token,
+            accept,
+            view_mode,
+        } => {
+            let mode = view_mode.unwrap_or(CanvasViewMode::EditDisplay);
+            if !session
+                .pending_dimension
+                .as_ref()
+                .is_some_and(|(key, _)| key == &token)
+            {
+                return Err(CoreError {
+                    code: ErrorCode::InvalidValue,
+                    message: "dimension preview is no longer available".to_owned(),
+                    details: None,
+                });
+            }
+            let (_, preview) = session
+                .pending_dimension
+                .take()
+                .expect("preview token was checked");
+            if !accept {
+                return Ok(session_document_state_json(session, mode, None));
+            }
+            let before = session.document.clone();
             session
                 .document
-                .preview_command(command)
-                .map(|preview| {
-                    document_state_json_with_context(
-                        &preview,
-                        view_mode.unwrap_or(CanvasViewMode::EditDisplay),
-                        preview != session.clean_document,
-                        None,
-                    )
-                })
-                .map_err(|error| core_error_from_command(error, command_kind))
+                .commit_preview(preview)
+                .map_err(|error| core_error_from_command(error, "resolveDimensionPreview"))?;
+            let mutation = mutation_between(&before, &session.document);
+            Ok(session_document_state_json(session, mode, Some(mutation)))
         }
         CoreRequest::PreflightConstraint { kind, targets } => session
             .document
@@ -1012,6 +1075,10 @@ fn core_error_from_command(error: CommandError, command_kind: &'static str) -> C
             ErrorCode::InvalidValue
         }
         CommandError::BrokenReference { .. } => ErrorCode::BrokenReference,
+        CommandError::UnresolvedDimension => ErrorCode::UnresolvedDimension,
+        CommandError::DimensionSideChangeRequiresConfirmation => {
+            ErrorCode::DimensionSideChangeRequiresConfirmation
+        }
         CommandError::Constraint(_) => unreachable!("constraint error handled above"),
     };
     CoreError {
@@ -1181,6 +1248,12 @@ fn format_command_error(error: &CommandError) -> String {
         CommandError::MissingId { kind, id } => format!("missing {kind} id: {id}"),
         CommandError::InvalidEntity(error) => format!("invalid entity: {error:?}"),
         CommandError::InvalidValue { field, reason } => format!("invalid {field}: {reason}"),
+        CommandError::UnresolvedDimension => {
+            "could not find a solution that preserves the current geometry".to_owned()
+        }
+        CommandError::DimensionSideChangeRequiresConfirmation => {
+            "the dimension change requires confirmation".to_owned()
+        }
         CommandError::BrokenReference {
             source,
             target_kind,
@@ -1665,6 +1738,105 @@ mod tests {
         ))
         .expect("redo response should be json");
         assert_eq!(redo_response["snapshot"]["statistics"]["entityCount"], 1);
+    }
+
+    #[test]
+    fn dimension_preview_token_is_consumed_by_cancel_or_approval() {
+        use kawacad_core::constraints::{Constraint, ControlPointKind};
+
+        let mut document = ProjectDocument::new("Dimension preview");
+        let target = |id: &str| ConstraintTarget::Entity(id.to_owned());
+        let rule = |id: &str, kind, targets, value: Option<f64>| {
+            DocumentCommand::AddConstraint(Constraint {
+                id: id.to_owned(),
+                kind,
+                targets,
+                value: value.map(ConstraintValue::FixedMm),
+                status: ConstraintStatus::Unknown,
+            })
+        };
+        for command in [
+            DocumentCommand::AddEntity(line_entity("edge", point(0., -10.), point(0., 10.))),
+            DocumentCommand::AddEntity(Entity::new("point", EntityKind::Point(point(1., 0.)))),
+            DocumentCommand::AddEntity(Entity::new("anchor", EntityKind::Point(point(-2., 0.)))),
+            rule(
+                "fixed-anchor",
+                ConstraintKind::Fixed,
+                vec![target("anchor")],
+                None,
+            ),
+            rule(
+                "fixed-start",
+                ConstraintKind::Fixed,
+                vec![ConstraintTarget::ControlPoint {
+                    entity_id: "edge".to_owned(),
+                    point: ControlPointKind::Start,
+                }],
+                None,
+            ),
+            rule(
+                "fixed-end",
+                ConstraintKind::Fixed,
+                vec![ConstraintTarget::ControlPoint {
+                    entity_id: "edge".to_owned(),
+                    point: ControlPointKind::End,
+                }],
+                None,
+            ),
+            rule(
+                "reach",
+                ConstraintKind::Distance,
+                vec![target("point"), target("anchor")],
+                Some(3.),
+            ),
+            rule(
+                "offset",
+                ConstraintKind::PointLineDistance,
+                vec![target("point"), target("edge")],
+                Some(1.),
+            ),
+        ] {
+            document.apply_command(command).unwrap();
+        }
+        let mut session = CoreSession::new(document.clone());
+        let apply = serde_json::json!({
+            "kind": "applyCommand",
+            "payload": { "command": DocumentCommand::SetConstraintValue {
+                constraint_id: "offset".to_owned(),
+                value: ConstraintValue::FixedMm(5.),
+            } }
+        });
+        let request =
+            |session: &mut CoreSession, payload: serde_json::Value| -> serde_json::Value {
+                serde_json::from_str(&handle_session_request_json(session, &payload.to_string()))
+                    .unwrap()
+            };
+        for accept in [false, true] {
+            let pending = request(&mut session, apply.clone());
+            assert_eq!(
+                pending["error"]["code"],
+                "dimensionSideChangeRequiresConfirmation"
+            );
+            assert_eq!(session.document, document);
+            let token = &pending["error"]["details"]["token"];
+            assert!(token.is_string());
+            let resolve = serde_json::json!({
+                "kind": "resolveDimensionPreview",
+                "payload": { "token": token, "accept": accept }
+            });
+            let response = request(&mut session, resolve.clone());
+            assert_eq!(response["persistence"]["isDirty"], accept);
+            assert_eq!(session.document == document, !accept);
+            assert_eq!(
+                request(&mut session, resolve)["error"]["code"],
+                "invalidValue"
+            );
+        }
+        let x = match session.document.entity("point").unwrap().kind {
+            EntityKind::Point(position) => position.x_mm,
+            _ => panic!("expected point"),
+        };
+        assert!((x + 5.).abs() < 1e-6);
     }
 
     #[test]

@@ -160,6 +160,7 @@ struct WorkspaceViewState {
   let outputRequestSheetState: OutputRequestSheetState
   let recoveryChooserState: RecoveryChooserState
   let alertMessage: UserAlertMessage?
+  let dimensionSideChange: DimensionSideChangePreview?
   let outputRequestDraft: OutputRequestDraft?
   let documentSaveConfirmation: DocumentSaveConfirmation?
   let recoveryChooser: DocumentRecoveryChooserState?
@@ -187,6 +188,7 @@ struct WorkspaceViewActions {
   let setInspectorPanelWidth: (CGFloat) -> Void
   let updateWindowLayoutMode: (WindowLayoutMode) -> Void
   let dismissAlert: () -> Void
+  let resolveDimensionSideChange: (Bool) -> Void
   let dismissOutputRequest: () -> Void
   let dismissDocumentSaveConfirmation: () -> Void
   let dismissRecoveryChooser: () -> Void
