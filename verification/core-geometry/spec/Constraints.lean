@@ -9,6 +9,9 @@ import Std
 
 namespace KawaCAD.Constraints
 
+/-! `Constraint` の評価に使う図形、参照先、寸法式を定義する。各拘束は、
+参照先が解決でき、かつ対応する幾何関係が成り立つときに満たされる。 -/
+
 abbrev Id := String
 
 structure Point (S : Type) where
@@ -94,6 +97,7 @@ theorem freeze_preserves_resolved_length (parameters : Id → Option S) (id : Id
     · simp [Length.freeze, Length.resolve, withoutParameter, matching]
 
 -- 対象の個数と指定できる値の種類を型で表す。角度は度で指定し、長さのパラメーターとは区別する。
+/-! 対応する対象の種類や参照形式も含めた、文書で表現できる拘束の種類。 -/
 inductive Constraint (S : Type) where
   | coincident (first second : PointTarget)
   | horizontal (target : OrientationTarget)
@@ -160,6 +164,8 @@ inductive Entity (S : Type) where
 
 /-- 座標の演算と度単位の三角関数を外部から与える。
     固定拘束の基準座標は、候補図形から計算せず、編集前の状態から渡す。 -/
+/-! ある候補文書における参照解決と数学的演算の解釈。
+固定点の基準 `fixedBefore` は編集前の位置を受け取り、候補自身の位置で基準を上書きしない。 -/
 structure Context (S : Type) where
   entity : Id → Option (Entity S)
   offsetLine : Id → Id → Option (Segment S)
@@ -283,6 +289,8 @@ def smoothConnection (p q u v : Point S) : Prop :=
 
 /-- 求解後の候補が拘束を満たす条件を定義する。対象が見つからない場合や対象の種類が合わない場合は不成立とする。
     図形自体の妥当性と固定点の編集前座標は呼び出し元が用意する。 -/
+/-! 候補図形が各拘束を満たすための条件。距離は二乗長で表し、
+図形や参照先が存在しない場合・種類が合わない場合は成立しない。 -/
 def holds (c : Context S) : Constraint S → Prop
   | .coincident a b =>
       has (pointAt c a) fun p => pointAt c b = some p
@@ -365,6 +373,7 @@ def tangentAdmissible (c : Context S) (linked : PointTarget → PointTarget → 
       (p = q ∨ linked (.control line.id (.endpoint line.side))
                       (.control arc.id (.endpoint arc.side)))
 
+/-! 文書内の拘束をすべて満たすこと。リスト内の順序は条件に影響しない。 -/
 def allSatisfied (c : Context S) (constraints : List (Constraint S)) : Prop :=
   ∀ rule ∈ constraints, holds c rule
 

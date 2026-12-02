@@ -10,6 +10,7 @@ import spec.DerivedGeometry
 namespace KawaCAD.EditSpecification
 open Constraints
 
+/-! 操作の種類ごとに、既存の派生要素を確定後も要求するかを区別する。 -/
 inductive EditKind where
   | parameter | drivingDimension | derived | source | deletion | other
   deriving DecidableEq
@@ -50,6 +51,8 @@ structure Attachment where
   owner : Node
   target : Node
 
+/-! 一つの文書状態にある形状と参照情報。派生図形の区間 ID は、
+候補形状と対応する位置に保持し、部分選択の参照を安定して表せる。 -/
 structure GeometryState (S : Type) where
   entities : Id → Option (Entity S)
   derivedShapes : Id → Option (List (Entity S))
@@ -58,6 +61,7 @@ structure GeometryState (S : Type) where
   /-- 解決済み区間の ID を、候補図形と同じ並びで保持する。部分選択から解決する場合に使う。 -/
   derivedPieceIds : Id → Option (List Id) := fun _ => none
 
+/-! 編集前、要求反映後、編集候補を同じ形で比較するための文書状態。 -/
 structure Snapshot (S : Type) extends GeometryState S where
   parameters : Id → Option S
   constraints : Id → Option (Constraint S)
@@ -130,6 +134,8 @@ def dependency (d : Snapshot S) (producer consumer : Node) : Prop :=
   (∃ id item, d.derivations id = some item ∧ producer ∈ item.sources ++ fromLength item.kind.dimension ∧
     consumer = .derived id)
 
+/-! 操作が直接変更する根から、変更前または要求反映後の依存関係をたどって
+候補の再評価対象となる要素を定める。 -/
 def affected (before requested : Snapshot S) (roots : Node → Prop) (node : Node) : Prop :=
   roots node ∨ ∃ root, roots root ∧
     Affects (fun a b => dependency before a b ∨ dependency requested a b) root node
@@ -172,6 +178,8 @@ variable {S : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
   [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
 
 /-- 派生候補には参照と寸法の妥当性に加え、元図形との幾何関係を要求する。 -/
+/-! 派生要素の参照元・寸法が解決され、空でない妥当な形状があり、
+オフセットまたはフィレットの幾何条件を満たすこと。 -/
 def derivationResolves (angles : Angles S) (d : Snapshot S) (id : Id)
     (item : Derivation S) : Prop :=
     (∀ source ∈ item.sources, nodeExists d source) ∧
@@ -216,31 +224,49 @@ def fixedBaseline (angles : Angles S) (before requested : Snapshot S) (ruleId : 
 
 /-- 候補を生成した手順に依存しない編集の事後条件。
     requested は要求を反映した求解前の状態で、根は操作が直接変更した対象を指す。 -/
+/-! 編集候補を確定できるための事後条件。候補の作り方ではなく、
+編集前・要求・候補の三状態と、直接変更された根だけから判定する。 -/
 structure CanCommit (angles : Angles S) (kind : EditKind) (roots : Node → Prop)
     (before requested after : Snapshot S) : Prop where
+  /-- 候補に含まれる各通常図形が許容される形状である。 -/
   validShapes : ∀ id shape, after.entities id = some shape → geometryValid shape
+  /-- 編集前からある固定拘束の点を候補でも同じ位置に保つ。 -/
   fixedPositions : fixedPositionsPreserved angles before after
+  /-- 影響範囲外の通常図形の値を変更しない。 -/
   unaffected : ∀ id, ¬ affected before requested roots (.entity id) →
     after.entities id = before.entities id
+  /-- 影響範囲外の派生定義と生成形状を変更しない。 -/
   unaffectedDerivations : ∀ id, ¬ affected before requested roots (.derived id) →
     after.derivations id = before.derivations id ∧ after.derivedShapes id = before.derivedShapes id
+  /-- パラメーター値は要求反映後の値を維持する。 -/
   dimensions : after.parameters = requested.parameters
+  /-- 要求に含まれる拘束を残す。ただし削除された参照を持つ拘束は、派生維持を求めない編集では除ける。 -/
   rulesPreserved : ∀ id rule, requested.constraints id = some rule →
     (preserveDerived kind = true ∨ ∀ input ∈ constraintInputs requested rule, nodeExists after input) →
     after.constraints id = some rule
+  /-- 要求になかった拘束を候補へ追加しない。 -/
   noNewRules : ∀ id rule, after.constraints id = some rule → requested.constraints id = some rule
+  /-- 候補に残る拘束はすべて候補図形上で成立する。 -/
   satisfies : ∀ id rule, after.constraints id = some rule →
     holds (after.context angles (fixedBaseline angles before requested id)) rule
+  /-- 添付情報の参照先が候補状態に存在する。 -/
   references : ∀ attachment ∈ after.attachments, nodeExists after attachment.target
+  /-- 要求にあった添付情報は、その参照先が残る限り候補にも残す。 -/
   preservesAttachments : ∀ attachment ∈ requested.attachments, nodeExists after attachment.target →
     attachment ∈ after.attachments
+  /-- 要求になかった添付情報を候補へ追加しない。 -/
   noNewAttachments : ∀ attachment ∈ after.attachments, attachment ∈ requested.attachments
+  /-- すべての派生定義が参照・寸法・幾何条件を満たす。 -/
   derivationsResolve : derivationsResolve angles after
+  /-- 派生形状には対応する派生定義がある。 -/
   derivedShapeOwnership : ∀ id, (after.derivedShapes id).isSome → (after.derivations id).isSome
+  /-- 派生要素どうしの参照が循環しない。 -/
   noDerivedCycles : ∀ id, ¬ Affects (derivationDependency after) (.derived id) (.derived id)
+  /-- 編集種別が維持を要求する派生定義を候補にも残す。 -/
   keepsDerivations : ∀ id item,
     (preserveDerived kind = true ∨ (kind = .derived ∧ roots (.derived id))) →
     requested.derivations id = some item → after.derivations id = some item
+  /-- 要求になかった派生定義を候補へ追加しない。 -/
   noNewDerivations : ∀ id item, after.derivations id = some item →
     requested.derivations id = some item
 
