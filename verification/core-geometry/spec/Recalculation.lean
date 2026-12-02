@@ -32,9 +32,8 @@ theorem feeding_a_point_back_into_its_own_offset_creates_cycle (edge : Node → 
     Affects edge (.entity pointOwner) (.entity pointOwner) :=
   .next source follows
 
-/-- 点対象どうしの直接の一致関係について、反射・対称・推移で閉じた同値関係を表す。 -/
 /-- 一致拘束で結ばれた点の同値閉包。推移的につながる対象は、
-鎖の長さや辺の向きにかかわらず同じ位置を表す。 -/
+    鎖の長さや辺の向きにかかわらず同じ位置を表す。 -/
 inductive Coincident : (PointTarget → PointTarget → Prop) → PointTarget → PointTarget → Prop where
   | edge : links a b → Coincident links a b
   | refl : Coincident links a a
@@ -89,9 +88,8 @@ def Status.atLeastAsSevere : Status → Status → Prop
   | .conflicting, _ => True
   | _, _ => False
 
-/-- 状態の集約結果は入力に含まれ、ほかの状態より重要度が低くならない。 -/
 /-- 集約状態は入力のいずれかであり、入力中の各状態以上の重要度を持つ。
-空の入力だけは未評価とする。 -/
+    空の入力だけは未評価とする。 -/
 def aggregateSatisfies (states : List Status) (result : Status) : Prop :=
   match states with
   | [] => result = .unknown

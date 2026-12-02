@@ -177,9 +177,8 @@ section
 variable {S : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
   [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
 
-/-- 派生候補には参照と寸法の妥当性に加え、元図形との幾何関係を要求する。 -/
-/-- 派生要素の参照元・寸法が解決され、空でない妥当な形状があり、
-オフセットまたはフィレットの幾何条件を満たすこと。 -/
+/-- 派生候補では参照元と寸法が解決され、空でない妥当な形状があり、
+    元図形とのオフセットまたはフィレットの幾何条件を満たすことを要求する。 -/
 def derivationResolves (angles : Angles S) (d : Snapshot S) (id : Id)
     (item : Derivation S) : Prop :=
     (∀ source ∈ item.sources, nodeExists d source) ∧
@@ -222,10 +221,9 @@ def fixedBaseline (angles : Angles S) (before requested : Snapshot S) (ruleId : 
     else pointAt (requested.context angles) target
   | _ => pointAt (requested.context angles) target
 
-/-- 候補を生成した手順に依存しない編集の事後条件。
-    requested は要求を反映した求解前の状態で、根は操作が直接変更した対象を指す。 -/
-/-- 編集候補を確定できるための事後条件。候補の作り方ではなく、
-編集前・要求・候補の三状態と、直接変更された根だけから判定する。 -/
+/-- 編集候補を確定できるための事後条件。`requested` は要求反映後の求解前状態、
+    `roots` は操作が直接変更した対象を表す。候補の作り方に依存せず、
+    編集前・要求・候補の三状態から確定可否を判定する。 -/
 structure CanCommit (angles : Angles S) (kind : EditKind) (roots : Node → Prop)
     (before requested after : Snapshot S) : Prop where
   /-- 候補に含まれる各通常図形が許容される形状である。 -/

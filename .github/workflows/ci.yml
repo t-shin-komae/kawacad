@@ -72,14 +72,24 @@ jobs:
       - name: Test Rust Core
         run: node scripts/kawacad.mjs test --scope core
 
+      - name: Cache Lean 4.19.0
+        uses: actions/cache@v4
+        id: lean-cache
+        with:
+          path: ${{ runner.temp }}/lean-4.19.0-linux
+          key: lean-${{ runner.os }}-${{ runner.arch }}-4.19.0
+
       - name: Install Lean 4.19.0
+        if: steps.lean-cache.outputs.cache-hit != 'true'
         run: |
           archive="$RUNNER_TEMP/lean-4.19.0-linux.tar.zst"
           curl --fail --location --retry 3 --max-time 180 \
             https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst \
             --output "$archive"
           tar --zstd -xf "$archive" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/lean-4.19.0-linux/bin" >> "$GITHUB_PATH"
+
+      - name: Add Lean to PATH
+        run: echo "$RUNNER_TEMP/lean-4.19.0-linux/bin" >> "$GITHUB_PATH"
 
       - name: Validate Lean specifications against Rust Core
         run: bash verification/core-geometry/check.sh

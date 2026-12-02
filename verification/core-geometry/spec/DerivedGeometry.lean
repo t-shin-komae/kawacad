@@ -94,9 +94,8 @@ def connected (angles : Angles S) (closed : Bool) (spans : List (Span S)) : Prop
   spans ≠ [] ∧ ∀ pair ∈ adjacent closed spans,
     pair.1.at angles one = pair.2.at angles 0
 
-/-- 一周の始点と終点、および隣接区間が共有する端点だけを同じ位置に許す。
-    非隣接区間の接触、重なり、自己交差はいずれも異なる経路位置での一致になる。 -/
-/-- 区間内部どうしが交差・重複せず、閉輪郭の隣接端点でだけ接すること。 -/
+/-- 区間内部どうしが交差・重複せず、閉輪郭の始終点と隣接端点でだけ接すること。
+    非隣接区間の接触や自己交差は異なる経路位置での一致として除外する。 -/
 def simple (angles : Angles S) (closed : Bool) (spans : List (Span S)) : Prop :=
   ∀ a ∈ spans.zipIdx, ∀ b ∈ spans.zipIdx, ∀ t u : S,
     0 ≤ t → t ≤ one → 0 ≤ u → u ≤ one → a.1.at angles t = b.1.at angles u →

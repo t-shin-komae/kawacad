@@ -162,10 +162,9 @@ inductive Entity (S : Type) where
   | arc (circle : Circle S) (startDegrees sweepDegrees : S)
   | bezier (start startHandle endHandle finish : Point S)
 
-/-- 座標の演算と度単位の三角関数を外部から与える。
-    固定拘束の基準座標は、候補図形から計算せず、編集前の状態から渡す。 -/
 /-- ある候補文書における参照解決と数学的演算の解釈。
-固定点の基準 `fixedBefore` は編集前の位置を受け取り、候補自身の位置で基準を上書きしない。 -/
+    座標演算と度単位の三角関数を与え、固定点の基準 `fixedBefore` は編集前の位置から取る。
+    候補自身の座標で固定点の基準を上書きしない。 -/
 structure Context (S : Type) where
   entity : Id → Option (Entity S)
   offsetLine : Id → Id → Option (Segment S)
@@ -287,10 +286,9 @@ def perpendicularDistance (p : Point S) (line : Segment S) (mm : S) : Prop :=
 def smoothConnection (p q u v : Point S) : Prop :=
   p = q ∧ cross u v = 0 ∧ dot u v < 0
 
-/-- 求解後の候補が拘束を満たす条件を定義する。対象が見つからない場合や対象の種類が合わない場合は不成立とする。
-    図形自体の妥当性と固定点の編集前座標は呼び出し元が用意する。 -/
-/-- 候補図形が各拘束を満たすための条件。距離は二乗長で表し、
-図形や参照先が存在しない場合・種類が合わない場合は成立しない。 -/
+/-- 候補図形が各拘束を満たすための条件。距離は二乗長で表す。
+    図形自体の妥当性と固定点の編集前座標は呼び出し元が用意し、
+    図形・参照先が存在しない場合や対象の種類が合わない場合は不成立とする。 -/
 def holds (c : Context S) : Constraint S → Prop
   | .coincident a b =>
       has (pointAt c a) fun p => pointAt c b = some p
