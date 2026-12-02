@@ -1,4 +1,4 @@
-import spec.ShapeSelection
+import models.ShapeSelection
 
 /-!
 # 固定中心を持つ2円の駆動編集
@@ -12,7 +12,7 @@ open ShapeSelection
 
 -- 水平軸上の左右対称な位置に中心を固定した2円の断面を考える。
 -- 2つの円周条件から横座標を消去すると、同じ整数格子上の縦座標は y² = rise² を満たす。
-def problem (previous rise : Int) : UpdateProblem Int :=
+def problem (previous rise : Int) : FiniteProblem Int :=
   ⟨decide (0 ≤ rise), fun y => decide (y*y = rise*rise), {
     anchorLoss := fun _ _ => 0
     movement := fun y => ((y-previous)*(y-previous)).natAbs
@@ -40,7 +40,7 @@ theorem cross_section_selection_is_independent_of_candidate_order (previous rise
   have eqA : a*a = rise*rise := of_decide_eq_true aOk
   have eqB : b*b = rise*rise := of_decide_eq_true bOk
   have last := congrArg List.getLast? equal
-  simp [Preference.rank, problem] at last
+  simp [FinitePreference.rank, problem] at last
   have sameSign : a < 0 ↔ b < 0 := by
     by_cases aNegative : a < 0 <;> by_cases bNegative : b < 0 <;>
       simp_all <;> omega
