@@ -45,6 +45,7 @@ struct Figure {
     kind: &'static str,
     points: Vec<[f64; 2]>,
     radius: Option<f64>,
+    start_degrees: Option<f64>,
     sweep_degrees: Option<f64>,
 }
 
@@ -122,6 +123,10 @@ fn coordinates(p: Point2) -> [f64; 2] {
 }
 
 fn figure(entity: Entity) -> Figure {
+    let start_degrees = match entity.kind {
+        EntityKind::Arc(arc) => Some(arc.start_angle_rad.to_degrees()),
+        _ => None,
+    };
     let (kind, points, radius, sweep_degrees) = match entity.kind {
         EntityKind::Point(p) => ("point", vec![coordinates(p)], None, None),
         EntityKind::LineSegment(l) | EntityKind::CenterLine(l) => (
@@ -158,6 +163,7 @@ fn figure(entity: Entity) -> Figure {
         kind,
         points,
         radius,
+        start_degrees,
         sweep_degrees,
     }
 }
@@ -1201,6 +1207,27 @@ fn duplicate_constraint_update() -> Observation {
     )
 }
 
+fn single_offset(id: &'static str, source: Entity, direction: OffsetDirection) -> Observation {
+    let mut doc = document(id);
+    let source_entity_ids = vec![source.id.clone()];
+    add(&mut doc, Cmd::AddEntity(source));
+    observe(
+        id,
+        doc,
+        Cmd::AddDerivedElement(DerivedElement::offset_curve(
+            "offset",
+            None,
+            OffsetCurve {
+                source_entity_ids,
+                source_resolved_entity_ids: Vec::new(),
+                distance: V::FixedMm(2.),
+                direction,
+            },
+        )),
+        None,
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
@@ -1249,6 +1276,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         square_offset("inverted-offset-update", 10., 6., true),
         square_offset("small-miter", 0.0005, 0.0001, false),
         square_offset("scaled-miter", 0.005, 0.001, false),
+        single_offset(
+            "line-offset-left",
+            line_entity("base", point(0., 0.), point(10., 0.)),
+            OffsetDirection::Left,
+        ),
+        single_offset(
+            "line-offset-right",
+            line_entity("base", point(0., 0.), point(10., 0.)),
+            OffsetDirection::Right,
+        ),
+        single_offset(
+            "arc-offset-inward",
+            arc_entity("base", point(3., 4.), 5., 0., std::f64::consts::FRAC_PI_2),
+            OffsetDirection::Inward,
+        ),
+        single_offset(
+            "bezier-offset-left",
+            Entity::new(
+                "base",
+                EntityKind::CubicBezier(kawacad_core::geometry::CubicBezier {
+                    start: point(0., 0.),
+                    start_handle: point(2., 0.),
+                    end_handle: point(4., 0.),
+                    end: point(6., 0.),
+                }),
+            ),
+            OffsetDirection::Left,
+        ),
         closed_fillet(
             "concave-fillet",
             &[(0., 0.), (10., 0.), (10., 10.), (5., 5.), (0., 10.)],

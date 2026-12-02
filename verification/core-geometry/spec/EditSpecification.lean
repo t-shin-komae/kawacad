@@ -1,4 +1,4 @@
-import spec.Constraints
+import spec.DerivedGeometry
 
 /-!
 # 編集前後の文書で定義する確定条件
@@ -11,7 +11,7 @@ namespace KawaCAD.EditSpecification
 open Constraints
 
 inductive EditKind where
-  | parameter | drivingDimension | source | deletion | other
+  | parameter | drivingDimension | derived | source | deletion | other
   deriving DecidableEq
 
 /-- 駆動寸法とパラメーターの編集では、既存の派生要素を維持する。 -/
@@ -32,10 +32,6 @@ inductive Node where
 inductive Affects (edge : Node → Node → Prop) : Node → Node → Prop where
   | direct : edge input output → Affects edge input output
   | next : Affects edge input intermediate → edge intermediate output → Affects edge input output
-
-inductive OffsetDirection where
-  | left | right | inward | outward
-  deriving DecidableEq
 
 inductive DerivedKind (S : Type) where
   | offset (distance : Length S) (direction : OffsetDirection) (selectedResolvedIds : List Id)
@@ -59,15 +55,13 @@ structure GeometryState (S : Type) where
   derivedShapes : Id → Option (List (Entity S))
   offsetEdgeIndex : Id → Id → Option Nat
   attachments : List Attachment
+  /-- 解決済み区間の ID を、候補図形と同じ並びで保持する。部分選択から解決する場合に使う。 -/
+  derivedPieceIds : Id → Option (List Id) := fun _ => none
 
 structure Snapshot (S : Type) extends GeometryState S where
   parameters : Id → Option S
   constraints : Id → Option (Constraint S)
   derivations : Id → Option (Derivation S)
-
-structure Angles (S : Type) where
-  sinDegrees : S → S
-  cosDegrees : S → S
 
 def Snapshot.resolveOffsetLine (d : Snapshot S) (offset source : Id) : Option (Segment S) := do
   let definition ← d.derivations offset
@@ -158,14 +152,43 @@ def geometryValid [OfNat S 0] [LT S] : Entity S → Prop
   | .arc circle _ sweep => 0 < circle.radius ∧ sweep ≠ 0
   | .bezier a b c d => a ≠ b ∧ c ≠ d
 
-def derivationResolves [OfNat S 0] [LT S] (d : Snapshot S) (id : Id) (item : Derivation S) : Prop :=
-    (∀ source ∈ item.sources, nodeExists d source) ∧
-    (∃ mm, item.kind.dimension.resolve d.parameters = some mm ∧ 0 < mm) ∧
-    (∃ shapes, d.derivedShapes id = some shapes ∧ shapes ≠ [] ∧
-      ∀ shape ∈ shapes, geometryValid shape)
+private def sourceShapes (d : Snapshot S) : Node → Option (List (Entity S))
+  | .entity id => (d.entities id).map (fun shape => [shape])
+  | .derived id => d.derivedShapes id
+  | _ => none
 
-def derivationsResolve [OfNat S 0] [LT S] (d : Snapshot S) : Prop :=
-  ∀ id item, d.derivations id = some item → derivationResolves d id item
+/-- 選択された解決済み区間を ID で対応付ける。区間番号から生成順を推測しない。 -/
+private def selectedSources (d : Snapshot S) (sources : List Node) (selected : List Id)
+    (resolved : List (Entity S)) : Prop :=
+  if selected.isEmpty then (sources.mapM (sourceShapes d)).map List.flatten = some resolved
+  else
+    ∃ base ids shapes, sources = [.derived base] ∧
+      d.derivedPieceIds base = some ids ∧ d.derivedShapes base = some shapes ∧
+      ids.length = shapes.length ∧ ids.Nodup ∧ selected.Nodup ∧
+      selected.mapM (fun key => ((ids.zip shapes).find? (·.1 == key)).map Prod.snd) = some resolved
+
+section
+variable {S : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
+  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
+
+/-- 派生候補には参照と寸法の妥当性に加え、元図形との幾何関係を要求する。 -/
+def derivationResolves (angles : Angles S) (d : Snapshot S) (id : Id)
+    (item : Derivation S) : Prop :=
+    (∀ source ∈ item.sources, nodeExists d source) ∧
+    ∃ mm source shapes,
+      item.kind.dimension.resolve d.parameters = some mm ∧ 0 < mm ∧
+      d.derivedShapes id = some shapes ∧ shapes ≠ [] ∧
+      (∀ shape ∈ shapes, geometryValid shape) ∧
+      match item.kind with
+      | .offset _ side selected => selectedSources d item.sources selected source ∧
+          DerivedSpecification.offset angles side mm (2 / ((100 : Nat) : S)) source shapes
+      | .fillet _ closed => selectedSources d item.sources [] source ∧
+          DerivedSpecification.fillet angles closed mm source shapes
+
+def derivationsResolve (angles : Angles S) (d : Snapshot S) : Prop :=
+  ∀ id item, d.derivations id = some item → derivationResolves angles d id item
+
+end
 
 /-- 派生要素の生成順に必要な依存だけを取り出す。拘束による移動の波及とは区別する。 -/
 def derivationDependency (d : Snapshot S) (producer consumer : Node) : Prop :=
@@ -174,7 +197,7 @@ def derivationDependency (d : Snapshot S) (producer consumer : Node) : Prop :=
 
 section
 variable {S : Type} [Add S] [Sub S] [Mul S] [Neg S] [Div S]
-  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
+  [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
 
 /-- 変更前から同じ対象に付いている固定拘束では、変更前の点と候補の点が実際に存在し、座標が一致する。 -/
 def fixedPositionsPreserved (angles : Angles S) (before after : Snapshot S) : Prop :=
@@ -212,10 +235,11 @@ structure CanCommit (angles : Angles S) (kind : EditKind) (roots : Node → Prop
   preservesAttachments : ∀ attachment ∈ requested.attachments, nodeExists after attachment.target →
     attachment ∈ after.attachments
   noNewAttachments : ∀ attachment ∈ after.attachments, attachment ∈ requested.attachments
-  derivationsResolve : derivationsResolve after
+  derivationsResolve : derivationsResolve angles after
   derivedShapeOwnership : ∀ id, (after.derivedShapes id).isSome → (after.derivations id).isSome
   noDerivedCycles : ∀ id, ¬ Affects (derivationDependency after) (.derived id) (.derived id)
-  keepsDerivations : preserveDerived kind = true → ∀ id item,
+  keepsDerivations : ∀ id item,
+    (preserveDerived kind = true ∨ (kind = .derived ∧ roots (.derived id))) →
     requested.derivations id = some item → after.derivations id = some item
   noNewDerivations : ∀ id item, after.derivations id = some item →
     requested.derivations id = some item
@@ -235,7 +259,18 @@ theorem driving_edit_cannot_lose_a_derivation (angles : Angles S) (kind : EditKi
     (driven : preserveDerived kind = true) (existing : requested.derivations id = some item)
     (missing : after.derivations id = none) : ¬ CanCommit angles kind roots before requested after := by
   intro accepted
-  have retained := accepted.keepsDerivations driven id item existing
+  have retained := accepted.keepsDerivations id item (Or.inl driven) existing
+  rw [missing] at retained
+  contradiction
+
+/-- 直接作成・更新した派生要素が候補から消えたときは、編集を成功として確定できない。 -/
+theorem derived_edit_cannot_drop_its_result (angles : Angles S)
+    (roots : Node → Prop) (before requested after : Snapshot S) (id : Id) (item : Derivation S)
+    (root : roots (.derived id)) (existing : requested.derivations id = some item)
+    (missing : after.derivations id = none) :
+    ¬ CanCommit angles .derived roots before requested after := by
+  intro accepted
+  have retained := accepted.keepsDerivations id item (Or.inr ⟨rfl, root⟩) existing
   rw [missing] at retained
   contradiction
 

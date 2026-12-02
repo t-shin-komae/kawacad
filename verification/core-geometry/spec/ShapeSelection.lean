@@ -49,7 +49,7 @@ theorem feasible_iff_proposed_shape_meets_requirements (input : Bool) (ok : Shap
 
 /-- 文書編集の候補は、編集前の文書と要求に対して確定可能な状態に限る。優先順位はこの条件を満たした候補に適用する。 -/
 noncomputable def forEdit [Add S] [Sub S] [Mul S] [Neg S] [Div S]
-    [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S]
+    [OfNat S 0] [OfNat S 2] [OfNat S 360] [NatCast S] [LT S] [LE S]
     (validInput : Prop) (angles : EditSpecification.Angles S) (kind : EditSpecification.EditKind)
     (roots : EditSpecification.Node → Prop) (before requested : EditSpecification.Snapshot S)
     (preference : Preference (EditSpecification.Snapshot S)) :
