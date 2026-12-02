@@ -516,28 +516,6 @@ fn uc3_conflicting_constraint_is_rejected_and_keeps_state_unchanged() {
     let doc = TestDocument::new("uc3-conflict-reject");
 
     doc.apply(DocumentCommand::AddEntity(Entity::new(
-        "entity:point-a",
-        EntityKind::Point(Point2::new(0.0, 0.0)),
-    )));
-    doc.apply(DocumentCommand::AddEntity(Entity::new(
-        "entity:point-b",
-        EntityKind::Point(Point2::new(10.0, 0.0)),
-    )));
-    doc.apply(DocumentCommand::AddConstraint(Constraint {
-        id: "constraint:point-a-fixed".to_owned(),
-        kind: ConstraintKind::Fixed,
-        targets: vec![ConstraintTarget::Entity("entity:point-a".to_owned())],
-        value: None,
-        status: ConstraintStatus::Unknown,
-    }));
-    doc.apply(DocumentCommand::AddConstraint(Constraint {
-        id: "constraint:point-b-fixed".to_owned(),
-        kind: ConstraintKind::Fixed,
-        targets: vec![ConstraintTarget::Entity("entity:point-b".to_owned())],
-        value: None,
-        status: ConstraintStatus::Unknown,
-    }));
-    doc.apply(DocumentCommand::AddEntity(Entity::new(
         "entity:line-a",
         EntityKind::LineSegment(LineSegment::new(
             Point2::new(0.0, 0.0),
@@ -545,45 +523,29 @@ fn uc3_conflicting_constraint_is_rejected_and_keeps_state_unchanged() {
         )),
     )));
     doc.apply(DocumentCommand::AddConstraint(Constraint {
-        id: "constraint:line-a-length-100".to_owned(),
-        kind: ConstraintKind::SegmentLength,
+        id: "constraint:horizontal".to_owned(),
+        kind: ConstraintKind::Horizontal,
         targets: vec![ConstraintTarget::Entity("entity:line-a".to_owned())],
-        value: Some(ConstraintValue::FixedMm(100.0)),
+        value: None,
         status: ConstraintStatus::Unknown,
     }));
 
     let before = doc.state();
-    assert_eq!(before.constraints.len(), 3);
-    assert_eq!(before.constraints[0].kind, ConstraintKind::Fixed);
-    assert_eq!(before.constraints[1].kind, ConstraintKind::Fixed);
-    assert_eq!(before.constraints[2].kind, ConstraintKind::SegmentLength);
-    assert_eq!(
-        before.snapshot.edit_display_summary.constraint_status,
-        LeatherConstraintStatus::UnderConstrained
-    );
-
-    let conflict = doc.rpc_error(json!({
+    let error = doc.rpc_error_envelope(json!({
         "kind": "applyCommand",
         "payload": {
-            "command": serde_json::to_value(DocumentCommand::AddConstraint(Constraint {
-                id: "constraint:line-a-length-50".to_owned(),
-                kind: ConstraintKind::SegmentLength,
+            "command": DocumentCommand::AddConstraint(Constraint {
+                id: "constraint:vertical".to_owned(),
+                kind: ConstraintKind::Vertical,
                 targets: vec![ConstraintTarget::Entity("entity:line-a".to_owned())],
-                value: Some(ConstraintValue::FixedMm(50.0)),
+                value: None,
                 status: ConstraintStatus::Unknown,
-            }))
-            .expect("command should serialize"),
+            }),
             "viewMode": "editDisplay"
         }
     }));
-    assert!(conflict.contains("would conflict with existing constraints"));
-
-    let after = doc.state();
-    assert_eq!(after, before);
-    assert_eq!(
-        after.snapshot.edit_display_summary.constraint_status,
-        LeatherConstraintStatus::UnderConstrained
-    );
+    assert_eq!(error.error.code, "conflictingConstraint");
+    assert_eq!(doc.state(), before);
 }
 
 #[test]

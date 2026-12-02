@@ -192,14 +192,53 @@ pub(in crate::document) fn validate_constraint_semantics(
     }
 }
 
-pub(in crate::document) fn constraints_are_equivalent(
+/// 拘束の値やパラメータ参照によらず、同じ量または幾何関係を指定しているか。
+pub(in crate::document) fn constraints_are_duplicates(
     document: &ProjectDocument,
     existing: &Constraint,
     candidate: &Constraint,
 ) -> bool {
-    existing.kind == candidate.kind
-        && constraint_targets_are_equivalent(document, existing, candidate)
-        && constraint_values_are_equivalent(document, existing, candidate)
+    match (existing.kind, candidate.kind) {
+        (ConstraintKind::SegmentLength, ConstraintKind::Distance) => {
+            distance_targets_segment_endpoints(&existing.targets, &candidate.targets)
+        }
+        (ConstraintKind::Distance, ConstraintKind::SegmentLength) => {
+            distance_targets_segment_endpoints(&candidate.targets, &existing.targets)
+        }
+        (ConstraintKind::Radius, ConstraintKind::Diameter)
+        | (ConstraintKind::Diameter, ConstraintKind::Radius) => {
+            existing.targets == candidate.targets
+        }
+        (first, second) => {
+            first == second && constraint_targets_are_equivalent(document, existing, candidate)
+        }
+    }
+}
+
+fn distance_targets_segment_endpoints(
+    segment: &[ConstraintTarget],
+    points: &[ConstraintTarget],
+) -> bool {
+    let [ConstraintTarget::Entity(line)] = segment else {
+        return false;
+    };
+    let [ConstraintTarget::ControlPoint {
+        entity_id: first,
+        point: first_kind,
+    }, ConstraintTarget::ControlPoint {
+        entity_id: second,
+        point: second_kind,
+    }] = points
+    else {
+        return false;
+    };
+    first == line
+        && second == line
+        && matches!(
+            (first_kind, second_kind),
+            (ControlPointKind::Start, ControlPointKind::End)
+                | (ControlPointKind::End, ControlPointKind::Start)
+        )
 }
 
 fn constraint_targets_are_equivalent(
@@ -243,65 +282,6 @@ fn constraint_targets_are_equivalent(
         ConstraintKind::Tangent => tangent_targets_match(document, &first.targets, &second.targets),
         ConstraintKind::Angle => angle_targets_match(document, &first.targets, &second.targets),
         ConstraintKind::Symmetric => symmetric_targets_match(&first.targets, &second.targets),
-    }
-}
-
-fn constraint_values_are_equivalent(
-    document: &ProjectDocument,
-    first: &Constraint,
-    second: &Constraint,
-) -> bool {
-    match first.kind {
-        ConstraintKind::Horizontal
-        | ConstraintKind::Vertical
-        | ConstraintKind::Fixed
-        | ConstraintKind::Coincident
-        | ConstraintKind::Parallel
-        | ConstraintKind::Perpendicular
-        | ConstraintKind::Tangent
-        | ConstraintKind::SmoothJoin
-        | ConstraintKind::EqualSegmentLength
-        | ConstraintKind::Symmetric
-        | ConstraintKind::PointOnLine
-        | ConstraintKind::Midpoint
-        | ConstraintKind::PointOnCircle
-        | ConstraintKind::RegularPolygon => true,
-        ConstraintKind::SegmentLength
-        | ConstraintKind::Distance
-        | ConstraintKind::HorizontalDistance
-        | ConstraintKind::VerticalDistance
-        | ConstraintKind::PointLineDistance
-        | ConstraintKind::LineLineDistance
-        | ConstraintKind::Diameter
-        | ConstraintKind::Radius => resolve_length_value_mm(
-            &document.parameters,
-            first.value.as_ref(),
-            "constraint value",
-        )
-        .ok()
-        .zip(
-            resolve_length_value_mm(
-                &document.parameters,
-                second.value.as_ref(),
-                "constraint value",
-            )
-            .ok(),
-        )
-        .map(|(lhs, rhs)| approx_eq(lhs, rhs))
-        .unwrap_or(false),
-        ConstraintKind::Angle => {
-            resolve_degrees_value(first.value.as_ref(), "angle constraint value")
-                .ok()
-                .zip(resolve_degrees_value(second.value.as_ref(), "angle constraint value").ok())
-                .map(|(lhs, rhs)| {
-                    if arc_from_single_target(document, first).is_some() {
-                        approx_eq(lhs.to_radians(), rhs.to_radians())
-                    } else {
-                        approx_eq(normalize_angle((lhs - rhs).to_radians()), 0.0)
-                    }
-                })
-                .unwrap_or(false)
-        }
     }
 }
 
@@ -354,7 +334,7 @@ fn angle_targets_match(
                 && arc_for_entity_target(&document.entities, second_target).is_ok()
                 && first_target == second_target
         }
-        ([_, _], [_, _]) => first == second,
+        ([_, _], [_, _]) => unordered_pair_targets_match(first, second),
         _ => false,
     }
 }

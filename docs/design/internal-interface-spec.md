@@ -344,7 +344,7 @@ PDF と直接印刷は同じ `OutputDocumentModel` 型を入力にする。PDF�
 | `invalidValue` | 数値、名称、線幅などの値が不正 |
 | `constraintInsufficientTargets` | 拘束に必要な target 数が不足している |
 | `invalidConstraintTarget` | target の種類または組み合わせが不正 |
-| `duplicateConstraint` | 同じ意味の拘束が既に存在する |
+| `duplicateConstraint` | 同じ幾何関係の拘束、または同じ量を指定する駆動寸法が既に存在する。 `details.existingConstraintId` はその拘束の ID |
 | `conflictingConstraint` | 既存拘束または形状と両立しない |
 | `unresolvedDimension` | 寸法の再計算で結論が得られない |
 | `dimensionSideChangeRequiresConfirmation` | 元の位置関係を保てないため、成立した別の候補の承認を待っている |

@@ -455,6 +455,8 @@
 "core.error.invalid_constraint_target" = "%@拘束の対象が不正です。";
 "core.error.constraint_expected_targets" = "%@拘束では %@ を対象にしてください。";
 "core.error.duplicate_constraint" = "%@拘束は既に追加されています。";
+"core.error.duplicate_length_dimension" = "この長さはすでに別の寸法で指定されています。長さを変えるには、既存の寸法を編集してください。値だけを表示するには、計測表示を使えます。";
+"core.error.duplicate_driving_dimension" = "この値はすでに別の寸法で指定されています。値を変えるには、既存の寸法を編集してください。値だけを表示するには、計測表示を使えます。";
 "core.error.conflicting_constraint" = "%@拘束は既存の拘束と矛盾するため%@。";
 "core.error.broken_reference" = "参照先が見つかりません。対象が削除されていないか確認してください。";
 "core.error.invalid_value" = "入力値が不正です。値の範囲や形式を確認してください。";

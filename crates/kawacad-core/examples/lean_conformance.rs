@@ -1207,6 +1207,45 @@ fn duplicate_constraint_update() -> Observation {
     )
 }
 
+fn duplicate_segment_dimension(from_measurement: bool) -> Observation {
+    let id = if from_measurement {
+        "duplicate-segment-dimension-from-measurement"
+    } else {
+        "duplicate-segment-dimension"
+    };
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("edge", point(0., 0.), point(6., 8.))),
+    );
+    add(
+        &mut doc,
+        rule("length", K::SegmentLength, &["edge"], Some(V::FixedMm(10.))),
+    );
+    let endpoints = vec![
+        point_target("edge", ControlPointKind::End),
+        point_target("edge", ControlPointKind::Start),
+    ];
+    let command = if from_measurement {
+        add(
+            &mut doc,
+            Cmd::AddMeasurementAnnotation(measurement_annotation(
+                "readout",
+                MeasurementAnnotationKind::Distance,
+                endpoints,
+            )),
+        );
+        Cmd::ConvertMeasurementToConstraint {
+            annotation_id: "readout".to_owned(),
+            constraint_id: "distance".to_owned(),
+        }
+    } else {
+        add_param(&mut doc, 12.);
+        Cmd::AddConstraint(constraint("distance", K::Distance, endpoints, param()))
+    };
+    observe(id, doc, command, None)
+}
+
 fn single_offset(id: &'static str, source: Entity, direction: OffsetDirection) -> Observation {
     let mut doc = document(id);
     let source_entity_ids = vec![source.id.clone()];
@@ -1369,6 +1408,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         deleted_dimension("deleted-dimension-annotation", false),
         deleted_dimension("reused-dimension-id", true),
         duplicate_constraint_update(),
+        duplicate_segment_dimension(false),
+        duplicate_segment_dimension(true),
     ];
     serde_json::to_writer(std::io::stdout().lock(), observations.as_slice())?;
     Ok(())

@@ -561,6 +561,15 @@ enum LeatherCoreProcessAdapter {
       }
       return AppStrings.tr("core.error.constraint_expected_targets", constraintKind, expectedKinds)
     case "duplicateConstraint":
+      switch details["constraintKind"]?.stringValue {
+      case "distance", "segmentLength":
+        return AppStrings.tr("core.error.duplicate_length_dimension")
+      case "horizontalDistance", "verticalDistance", "pointLineDistance", "lineLineDistance",
+        "angle", "radius", "diameter":
+        return AppStrings.tr("core.error.duplicate_driving_dimension")
+      default:
+        break
+      }
       let constraintKind = localizedConstraintKind(details["constraintKind"]?.stringValue)
       return AppStrings.tr("core.error.duplicate_constraint", constraintKind)
     case "conflictingConstraint":

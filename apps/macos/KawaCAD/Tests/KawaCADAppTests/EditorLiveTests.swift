@@ -8,6 +8,45 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct EditorLiveTests {
+  @Test("重複した駆動寸法への変換を拒否し、既存の寸法へ案内する")
+  func duplicateDrivingDimensionSelectsExisting() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    menu.activateTool(.line)
+    try click(.init(xMM: 0, yMM: 0), in: editor)
+    try click(.init(xMM: 40, yMM: 0), in: editor)
+    menu.activateTool(.select)
+    let document = editor.actions.document
+    let line = try #require(document.entities.first)
+    let factory = DocumentCommandFactory()
+    #expect(
+      document.executeDocumentCommand(
+        factory.makeAddConstraintCommand(
+          kind: "segmentLength", displayName: CanvasTool.segmentLength.displayName,
+          targets: [line.entitySelectionTarget.constraintJSON], value: ["fixedMm": 40.0])))
+    let constraints = document.constraints
+    let length = try #require(constraints.first { $0.isDimensionConstraint })
+    let endpoints = [
+      CoreConstraintTarget.controlPoint(entityID: line.id, point: .start),
+      CoreConstraintTarget.controlPoint(entityID: line.id, point: .end),
+    ]
+    #expect(
+      document.executeDocumentCommand(
+        factory.makeAddMeasurementAnnotationCommand(
+          kind: "distance", displayName: CanvasTool.measureDistance.displayName,
+          targets: endpoints.map(\.jsonObject))))
+    let measurement = try #require(document.measurementAnnotations.first)
+    editor.actions.canvas.convertMeasurementAnnotationToConstraint(id: measurement.id)
+
+    #expect(document.constraints.map(\.id) == constraints.map(\.id))
+    #expect(document.measurementAnnotations.map(\.id) == [measurement.id])
+    #expect(editor.canvasPresentation.selectedConstraintID == length.id)
+    let banner = try #require(editor.errorPresentationState.presentation)
+    #expect(banner.identity.category == .userCorrectable)
+    #expect(banner.message == AppStrings.tr("core.error.duplicate_length_dimension"))
+  }
+
   @Test("キャンバスで線分を作図・選択して寸法を設定し、Undo・Redoできる")
   func drawAndConstrainALine() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

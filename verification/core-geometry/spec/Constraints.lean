@@ -403,4 +403,39 @@ theorem unresolved_offset_edge_is_unsatisfied (c : Context S) (target : PointTar
   simp [holds, has, supportedLine, missing]
 
 end Geometry
+
+/-! ## 線分長を駆動する対象 -/
+
+/-- 線分長と、その線分の両端を指定した2点距離は、同じ線分の長さを指定する。
+    寸法の値やパラメーターの参照先は、対象の同一性に影響しない。 -/
+def drivenSegmentLength (isLine : Id → Bool) : Constraint S → Option Id
+  | .segmentLength id _ => if isLine id then some id else none
+  | .distance (.control a (.endpoint .start)) (.control b (.endpoint .finish)) _
+  | .distance (.control a (.endpoint .finish)) (.control b (.endpoint .start)) _ =>
+      if a = b ∧ isLine a then some a else none
+  | _ => none
+
+theorem segment_length_and_endpoints_drive_same_quantity (isLine : Id → Bool)
+    (id : Id) (lineExists : isLine id = true) (length distance : Length S) :
+    drivenSegmentLength isLine (.segmentLength id length) = some id ∧
+    drivenSegmentLength isLine (.distance (.control id (.endpoint .start))
+      (.control id (.endpoint .finish)) distance) = some id ∧
+    drivenSegmentLength isLine (.distance (.control id (.endpoint .finish))
+      (.control id (.endpoint .start)) distance) = some id := by
+  simp [drivenSegmentLength, lineExists]
+
+theorem different_segments_drive_different_quantities (isLine : Id → Bool) (a b : Id)
+    (lineA : isLine a = true) (lineB : isLine b = true) (different : a ≠ b) (value : Length S) :
+    drivenSegmentLength isLine (.segmentLength a value) ≠
+      drivenSegmentLength isLine (.segmentLength b value) := by
+  simpa [drivenSegmentLength, lineA, lineB] using different
+
+/-- 線分長の二乗は両端の直線距離の二乗に等しく、端点を逆順にしても等しい。 -/
+theorem length_squared_eq_distance_of_endpoints (a b : Point Int) :
+    normSq (direction (a, b)) = normSq (sub a b) ∧
+    normSq (direction (a, b)) = normSq (sub b a) := by
+  have dx : a.x - b.x = -(b.x - a.x) := by omega
+  have dy : a.y - b.y = -(b.y - a.y) := by omega
+  simp [normSq, dot, direction, sub, dx, dy, Int.neg_mul_neg]
+
 end KawaCAD.Constraints
