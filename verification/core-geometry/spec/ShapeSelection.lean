@@ -348,6 +348,35 @@ theorem empty_numerical_search_cannot_report_conflict_when_shape_exists :
 def preservesSide (before candidate : Int) : Bool :=
   before = 0 || (0 < before && 0 ≤ candidate) || (before < 0 && candidate ≤ 0)
 
+/-- 基準線の端点順を両方の状態で逆にしても、維持と反転の区別は変わらない。 -/
+theorem reversing_both_reference_directions (before candidate : Int) :
+    preservesSide (-before) (-candidate) = preservesSide before candidate := by
+  by_cases zero : before = 0
+  · simp [preservesSide, zero]
+  · by_cases positive : 0 < before
+    · have negated : -before < 0 := by omega
+      have notNegative : ¬ before < 0 := by omega
+      have notPositive : ¬ 0 < -before := by omega
+      have notZero : -before ≠ 0 := by omega
+      have comparison : -candidate ≤ 0 ↔ 0 ≤ candidate := by omega
+      simp [preservesSide, zero, positive, negated, notNegative, notPositive, notZero, comparison]
+    · have negative : before < 0 := by omega
+      have negated : 0 < -before := by omega
+      have notNegative : ¬ -before < 0 := by omega
+      have notZero : -before ≠ 0 := by omega
+      have comparison : 0 ≤ -candidate ↔ candidate ≤ 0 := by omega
+      simp [preservesSide, zero, positive, negative, negated, notNegative, notZero, comparison]
+
+/-- 各状態の基準線に対する外積の符号で側を測る。 -/
+def sideOfReference (a b point : Geometry.Point) : Int :=
+  Geometry.cross ⟨b.x - a.x, b.y - a.y⟩ ⟨point.x - a.x, point.y - a.y⟩
+
+theorem a_stationary_point_uses_the_moving_reference :
+    preservesSide (sideOfReference ⟨1,-5⟩ ⟨1,5⟩ ⟨0,0⟩)
+      (sideOfReference ⟨5,-5⟩ ⟨5,5⟩ ⟨0,0⟩) = true ∧
+    preservesSide (sideOfReference ⟨1,-5⟩ ⟨1,5⟩ ⟨0,0⟩)
+      (sideOfReference ⟨-5,-5⟩ ⟨-5,5⟩ ⟨0,0⟩) = false := by decide
+
 inductive DimensionDecision (Shape : Type) where
   | accepted (shape : Shape)
   | needsApproval (shape : Shape)
@@ -424,5 +453,10 @@ private theorem forced_opposite_has_no_same_side (x : Int)
 theorem proved_side_change_requires_approval :
     decideDimension forcedOpposite (preservesSide 1) [-5]
       (.noPreserving forced_opposite_has_no_same_side) = .needsApproval (-5) := by decide
+
+theorem proof_of_no_solution_reports_conflict :
+    let problem : UpdateProblem Int := { signedChoice 1 with feasible := fun _ => false }
+    decideDimension problem (preservesSide 1) [] (.impossible (fun _ => rfl)) = .conflict :=
+  by decide
 
 end KawaCAD.ShapeSelection

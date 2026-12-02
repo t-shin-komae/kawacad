@@ -61,7 +61,7 @@ final class ComparisonScreenshotTests: XCTestCase {
         ])
       try await capture(
         DimensionSideChangeDialog(preview: sidePreview, resolve: { _ in }),
-        size: CGSize(width: 520, height: 300), scheme: scheme, appearance: appearance,
+        size: CGSize(width: 520, height: 350), scheme: scheme, appearance: appearance,
         to: destination.appendingPathComponent("swift-dimension-side-change-\(theme).png"))
 
       let emptyEditor = AppCoordinator()

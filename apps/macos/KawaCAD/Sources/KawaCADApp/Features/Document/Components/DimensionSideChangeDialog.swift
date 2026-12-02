@@ -50,14 +50,23 @@ struct DimensionSideChangeDialog: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 16) {
       Text(AppStrings.tr("dimension_side_change.title")).font(.headline)
-      Text(AppStrings.tr("dimension_side_change.message"))
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+      if preview.changes.count == 1, let change = preview.changes.first {
+        Text(change.message).fontWeight(.medium)
+      }
+      Text(
+        AppStrings.tr(
+          preview.changes.count == 1 && preview.changes.first?.isRoundHoleCenter == true
+            ? "dimension_side_change.hole_message" : "dimension_side_change.message")
+      )
+      .foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
 
       ScrollView {
         VStack(alignment: .leading, spacing: 12) {
           ForEach(Array(preview.changes.enumerated()), id: \.offset) { _, change in
-            Text(change.message).fontWeight(.medium)
+            if preview.changes.count > 1 {
+              Text(change.message).fontWeight(.medium)
+            }
             HStack(spacing: 12) {
               panel(
                 AppStrings.tr("dimension_side_change.before"),

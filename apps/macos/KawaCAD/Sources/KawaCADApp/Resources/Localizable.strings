@@ -918,6 +918,7 @@
 "dimension_side_change.message" = "今の配置のままでは、この寸法に変更できません。プレビューの形で更新しますか？";
 "dimension_side_change.point_line" = "点が基準線の反対側に移ります。";
 "dimension_side_change.hole" = "穴の中心が基準線の反対側に移ります。";
+"dimension_side_change.hole_message" = "現在の側に置いたままでは、この寸法に変更できません。プレビューの形で更新しますか？";
 "dimension_side_change.horizontal" = "2点の左右の並びが入れ替わります。";
 "dimension_side_change.vertical" = "2点の上下の並びが入れ替わります。";
 "dimension_side_change.circle" = "円の中心が、固定した2点を結ぶ線の反対側に移ります。";
