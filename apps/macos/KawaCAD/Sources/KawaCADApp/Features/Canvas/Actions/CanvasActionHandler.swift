@@ -329,7 +329,7 @@ extension CanvasActionHandler {
       guard targets.count == 1 else { return nil }
     case _ where tool.isDimensionTool && tool.requiredTargetCount == 1:
       guard targets.count == 1 else { return nil }
-    case .parallel, .perpendicular, .equalLength, .concentric, .measureAngle:
+    case .parallel, .perpendicular, .equalLength, .concentric, .lineLineDistance, .measureAngle:
       guard targets.count == 2 else { return nil }
     case .fillet:
       guard targets.count >= 2,

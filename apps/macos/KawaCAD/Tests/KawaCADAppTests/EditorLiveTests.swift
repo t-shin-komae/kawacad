@@ -34,6 +34,7 @@ struct EditorLiveTests {
     canvas.selectEntity(lines[0].id)
     #expect(inspector().availableTools.contains(.segmentLength))
     #expect(!inspector().availableTools.contains(.parallel))
+    #expect(!inspector().availableTools.contains(.lineLineDistance))
     #expect(!inspector().availableTools.contains(.tangent))
     inspector().actions.applySelectionTool(.segmentLength)
     #expect(editor.canvasPresentation.pendingConstraintValueDraft?.kind == "segmentLength")
@@ -55,6 +56,19 @@ struct EditorLiveTests {
     let targets = try #require(CoreConstraintTarget.decodeList(from: parallel.targetsJSON))
     #expect(Set(targets.map(\.entityID)) == selectedIDs)
     #expect(editor.canvasPresentation.pendingConstraintTargets.isEmpty)
+
+    canvas.activateTool(.select)
+    canvas.selectEntities(selectedIDs)
+    #expect(inspector().availableTools.contains(.lineLineDistance))
+    inspector().actions.applySelectionTool(.lineLineDistance)
+
+    let distance = try #require(editor.canvasPresentation.pendingConstraintValueDraft)
+    #expect(distance.kind == "lineLineDistance")
+    let distanceTargets = try #require(
+      CoreConstraintTarget.decodeList(
+        from: JSONSerialization.data(withJSONObject: distance.targets))
+    )
+    #expect(Set(distanceTargets.map(\.entityID)) == selectedIDs)
   }
 
   @Test("重複した駆動寸法への変換を拒否し、既存の寸法へ案内する")
