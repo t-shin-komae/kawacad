@@ -89,6 +89,22 @@ extension CanvasDrawing {
       path.lineWidth = 2
       path.setLineDash([6, 4], count: 2, phase: 0)
       path.stroke()
+    case .ellipse:
+      let path: NSBezierPath
+      if let first = renderInput.draft.draftEllipseAxisPoint {
+        guard
+          let ellipse = CanvasEllipse(
+            center: draftStartPoint, first: first, second: draftCurrentPoint)
+        else { return }
+        path = NSBezierPath(cgPath: ellipse.path { canvasPoint(for: $0, in: pageRect) })
+      } else {
+        path = NSBezierPath()
+        path.move(to: start)
+        path.line(to: end)
+      }
+      path.lineWidth = 2
+      path.setLineDash([6, 4], count: 2, phase: 0)
+      path.stroke()
     case .circle:
       let radius = hypot(
         draftCurrentPoint.xMM - draftStartPoint.xMM,
@@ -154,7 +170,8 @@ extension CanvasDrawing {
       .concentric,
       .horizontal, .vertical, .parallel, .perpendicular, .tangent,
       .symmetric, .pointOnLine, .midpoint, .equalLength, .angle, .distance, .horizontalDistance,
-      .verticalDistance, .lineLineDistance, .segmentLength, .diameter, .radius, .fixed,
+      .verticalDistance, .lineLineDistance, .segmentLength, .diameter, .radius, .ellipseFirstAxis,
+      .ellipseSecondAxis, .ellipseAngle, .fixed,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
       break
@@ -563,6 +580,11 @@ extension CanvasDrawing {
         in: pageRect
       )
 
+    case .ellipse(let ellipse):
+      let path = NSBezierPath(cgPath: ellipse.path { canvasPoint(for: $0, in: pageRect) })
+      apply(style: style, to: path)
+      stroke.setStroke()
+      path.stroke()
     case .cubicBezier(let curve):
       let path = NSBezierPath(cgPath: curve.path { canvasPoint(for: $0, in: pageRect) })
       apply(style: style, to: path)
@@ -642,6 +664,8 @@ extension CanvasDrawing {
             yMM: center.yMM + radiusMM * sin(startAngleRad + sweepAngleRad)), "end"
         ),
       ]
+    case .ellipse(let ellipse):
+      controls = [(ellipse.center, "center")]
     case .cubicBezier(let curve):
       if isEntitySelected(entity) {
         drawBezierHandleGuides(curve, in: pageRect)

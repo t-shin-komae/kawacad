@@ -201,7 +201,7 @@ extension CanvasGeometrySource {
         ) {
           return hit
         }
-      case "angle":
+      case "angle", "ellipseAngle":
         guard let overlay = angleConstraintOverlay(for: constraint),
           let hit = angleDimensionConstraintHit(
             constraint: constraint,

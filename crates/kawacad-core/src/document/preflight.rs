@@ -34,6 +34,12 @@ impl ProjectDocument {
             ConstraintKind::SegmentLength => self.preflight_segment_length_constraint(targets),
             ConstraintKind::Diameter => self.preflight_diameter_constraint(targets),
             ConstraintKind::Radius => self.preflight_radius_constraint(targets),
+            ConstraintKind::EllipseFirstAxis
+            | ConstraintKind::EllipseSecondAxis
+            | ConstraintKind::EllipseAngle => {
+                let value = ellipse_dimension(&self.entities, kind, &targets)?;
+                Ok(self.preflight_result(kind, targets, Some(value)))
+            }
             ConstraintKind::Angle => self.preflight_angle_constraint(targets),
             ConstraintKind::Tangent => self.preflight_tangent_constraint(targets),
             ConstraintKind::SmoothJoin => {

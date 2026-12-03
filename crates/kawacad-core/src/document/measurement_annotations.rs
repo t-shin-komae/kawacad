@@ -312,6 +312,33 @@ impl ProjectDocument {
                     Some(project_point_to_line(midpoint, second)),
                 )
             }
+            ConstraintKind::EllipseFirstAxis
+            | ConstraintKind::EllipseSecondAxis
+            | ConstraintKind::EllipseAngle => {
+                let EntityKind::Ellipse(ellipse) =
+                    ellipse_entity(&self.entities, &constraint.targets)?.kind
+                else {
+                    unreachable!()
+                };
+                let phase = if constraint.kind == ConstraintKind::EllipseSecondAxis {
+                    std::f64::consts::FRAC_PI_2
+                } else {
+                    0.0
+                };
+                if constraint.kind == ConstraintKind::EllipseAngle {
+                    let start = Point2::new(
+                        ellipse.center.x_mm + ellipse.first_radius_mm,
+                        ellipse.center.y_mm,
+                    );
+                    (Some(ellipse.center), Some(start), Some(ellipse.point(0.0)))
+                } else {
+                    (
+                        None,
+                        Some(ellipse.point(phase + std::f64::consts::PI)),
+                        Some(ellipse.point(phase)),
+                    )
+                }
+            }
             ConstraintKind::Diameter | ConstraintKind::Radius => {
                 let entity = self
                     .entity(constraint_target_entity_id(&constraint.targets[0]))

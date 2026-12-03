@@ -109,6 +109,12 @@ pub enum ConstraintKind {
     Diameter,
     /// 円または円弧の半径を拘束する。
     Radius,
+    /// 楕円の第1軸の全長を拘束する。
+    EllipseFirstAxis,
+    /// 楕円の第2軸の全長を拘束する。
+    EllipseSecondAxis,
+    /// 楕円の第1軸の無向角度を拘束する。
+    EllipseAngle,
     /// 2つの線分長を一致させる。
     EqualSegmentLength,
 }

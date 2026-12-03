@@ -44,6 +44,7 @@ final class CanvasPresentationState: ObservableObject {
   private(set) var lineChainOrigin: ModelPoint?
   private(set) var lineChainPoints: [ModelPoint] = []
   @Published private(set) var draftCurrentPoint: ModelPoint?
+  @Published var draftEllipseAxisPoint: ModelPoint?
   @Published private(set) var draftArcStartPoint: ModelPoint?
   @Published private(set) var draftArcSweepAngleRad: Double?
   @Published private(set) var zoomScale = 1.0
@@ -300,6 +301,7 @@ final class CanvasPresentationState: ObservableObject {
     lineChainOrigin = nil
     lineChainPoints = []
     draftCurrentPoint = nil
+    draftEllipseAxisPoint = nil
     draftArcStartPoint = nil
     draftArcSweepAngleRad = nil
   }

@@ -23,6 +23,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case stitchStartPoint
   case arc
   case bezier
+  case ellipse
   case freeText
   case centerLine
   case horizontalCenterLine
@@ -53,6 +54,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case segmentLength
   case diameter
   case radius
+  case ellipseFirstAxis
+  case ellipseSecondAxis
+  case ellipseAngle
   case fixed
   case measureDistance
   case measureSegmentLength
@@ -74,6 +78,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .roundHole: return .system("smallcircle.filled.circle")
     case .stitchStartPoint: return .system("mappin.and.ellipse")
     case .arc: return .arc
+    case .ellipse: return .system("oval")
     case .bezier: return .system("point.topleft.down.to.point.bottomright.curvepath")
     case .freeText: return .system("textformat")
     case .centerLine: return .system("line.diagonal.arrow")
@@ -103,6 +108,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .lineLineDistance: return .system("arrow.up.and.down.and.arrow.left.and.right")
     case .segmentLength: return .dimension(.segmentLength)
     case .diameter: return .dimension(.diameter)
+    case .ellipseFirstAxis, .ellipseSecondAxis: return .dimension(.segmentLength)
+    case .ellipseAngle: return .angle
     case .radius: return .dimension(.radius)
     case .fixed: return .system("pin")
     case .measureDistance: return .dimension(.distance)
@@ -130,6 +137,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .roundHole: return AppStrings.tr("tool.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.stitch_start_point")
     case .arc: return AppStrings.tr("tool.arc")
+    case .ellipse: return AppStrings.tr("tool.ellipse")
     case .bezier: return AppStrings.tr("tool.bezier")
     case .freeText: return AppStrings.tr("tool.free_text")
     case .centerLine: return AppStrings.tr("tool.center_line")
@@ -160,6 +168,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .lineLineDistance: return AppStrings.tr("tool.line_line_distance")
     case .segmentLength: return AppStrings.tr("tool.segment_length")
     case .diameter: return AppStrings.tr("tool.diameter")
+    case .ellipseFirstAxis: return AppStrings.tr("tool.ellipse_first_axis")
+    case .ellipseSecondAxis: return AppStrings.tr("tool.ellipse_second_axis")
+    case .ellipseAngle: return AppStrings.tr("tool.ellipse_angle")
     case .radius: return AppStrings.tr("tool.radius")
     case .fixed: return AppStrings.tr("tool.fixed")
     case .measureDistance: return AppStrings.tr("tool.measure_distance")
@@ -175,13 +186,13 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .select, .point, .pointOnCirclePlacement, .line, .rectangle, .regularPentagon,
       .regularHexagon, .regularOctagon, .circle, .roundHole,
-      .stitchStartPoint, .arc, .bezier,
+      .stitchStartPoint, .arc, .bezier, .ellipse,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine, .extendLine,
       .offset, .fillet:
       return AppStrings.tr("tool.group.drawing")
     case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
-      .diameter, .radius:
+      .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle:
       return AppStrings.tr("sidebar.group.dimension")
     case .coincident, .concentric, .horizontal, .vertical, .parallel, .perpendicular, .tangent,
       .equalLength,
@@ -198,9 +209,10 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .pointOnCircle, .pointOnCirclePlacement: return false
     case .select, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .circle,
-      .arc, .bezier, .roundHole, .freeText, .stitchStartPoint,
+      .arc, .bezier, .ellipse, .roundHole, .freeText, .stitchStartPoint,
       .offset, .fillet,
-      .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius:
+      .distance, .horizontalDistance, .verticalDistance, .segmentLength, .diameter, .radius,
+      .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle:
       return true
     case .point, .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine,
       .extendLine, .coincident,
@@ -225,7 +237,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .symmetric:
       return 3
-    case .fixed, .segmentLength, .diameter, .radius, .measureSegmentLength,
+    case .fixed, .segmentLength, .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis,
+      .ellipseAngle, .measureSegmentLength,
       .measureRadius, .measureDiameter, .measureArcSweepAngle:
       return 1
     default:
@@ -245,6 +258,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .roundHole: return AppStrings.tr("tool.idle.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.idle.stitch_start_point")
     case .arc: return AppStrings.tr("tool.idle.arc")
+    case .ellipse: return AppStrings.tr("tool.idle.ellipse")
     case .bezier: return AppStrings.tr("tool.idle.bezier")
     case .freeText: return AppStrings.tr("tool.idle.free_text")
     case .centerLine: return AppStrings.tr("tool.idle.center_line")
@@ -274,6 +288,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .lineLineDistance: return AppStrings.tr("tool.idle.line_line_distance")
     case .segmentLength: return AppStrings.tr("tool.idle.segment_length")
     case .diameter: return AppStrings.tr("tool.idle.diameter")
+    case .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle:
+      return AppStrings.tr("tool.ellipse.select")
     case .radius: return AppStrings.tr("tool.idle.radius")
     case .fixed: return AppStrings.tr("tool.idle.fixed")
     case .measureDistance: return AppStrings.tr("tool.idle.measure_distance")
@@ -308,10 +324,11 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
       .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
-      .segmentLength, .diameter, .radius, .fixed:
+      .segmentLength, .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle,
+      .fixed:
       return true
     case .select, .point, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon,
-      .circle, .roundHole, .stitchStartPoint, .arc, .bezier,
+      .circle, .roundHole, .stitchStartPoint, .arc, .bezier, .ellipse,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
@@ -333,7 +350,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   var isDimensionTool: Bool {
     switch self {
     case .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
-      .diameter, .radius:
+      .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle:
       return true
     default:
       return false
@@ -360,6 +377,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .lineLineDistance: return "lineLineDistance"
     case .segmentLength: return "segmentLength"
     case .diameter: return "diameter"
+    case .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle: return rawValue
     case .radius: return "radius"
     case .fixed: return "fixed"
     case .measureDistance: return "distance"
@@ -372,7 +390,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .fillet: return "fillet"
     case .mirrorCopy, .trimLine, .extendLine, .select, .point, .line, .rectangle, .regularPentagon,
       .regularHexagon, .regularOctagon, .circle,
-      .roundHole, .stitchStartPoint, .arc, .bezier,
+      .roundHole, .stitchStartPoint, .arc, .bezier, .ellipse,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine:
       return rawValue

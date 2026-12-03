@@ -496,6 +496,79 @@ struct EditorLiveTests {
     #expect(abs(media.height - 297 * 72 / 25.4) < 1)
   }
 
+  @Test("楕円を3クリックで作図し、軸長と角度を寸法入力してPDFへ出力できる")
+  func drawConstrainAndExportEllipse() throws {
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("KawaCAD-Ellipse-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let pdf = directory.appendingPathComponent("ellipse.pdf")
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop(pdfURL: pdf))
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let menu = editor.actions.uiBindings.menu
+    let document = editor.actions.document
+    let center = ModelPoint(xMM: 0, yMM: 0)
+
+    menu.activateTool(.ellipse)
+    try click(center, in: editor)
+    try click(.init(xMM: 30, yMM: 0), in: editor)
+    try click(.init(xMM: 10, yMM: 0), in: editor)
+    #expect(document.entities.isEmpty)
+    try click(.init(xMM: 10, yMM: 15), in: editor)
+    let entity = try #require(document.entities.first)
+    guard case .ellipse(let drawn) = entity.geometry else {
+      Issue.record("楕円が作図されていません")
+      return
+    }
+    #expect(abs(drawn.firstRadiusMM - 30) < 0.001)
+    #expect(abs(drawn.secondRadiusMM - 15) < 0.001)
+    menu.undo()
+    #expect(document.entities.isEmpty)
+    menu.redo()
+
+    menu.activateTool(.select)
+    let outlinePoint = ModelPoint(xMM: 0, yMM: 15)
+    try click(outlinePoint, in: editor)
+    #expect(editor.canvasPresentation.selectedEntityID == entity.id)
+    let hud = WorkspaceViewPropsFactory(
+      actions: editor.actions, inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation
+    ).workspaceViewActions.constraintEntryHUDActions
+
+    for (tool, value) in [(CanvasTool.ellipseSecondAxis, "70"), (.ellipseAngle, "-45")] {
+      menu.activateTool(.select)
+      editor.actions.canvas.selectEntity(entity.id)
+      menu.activateTool(tool)
+      if editor.canvasPresentation.pendingConstraintValueDraft == nil {
+        try click(
+          tool == .ellipseSecondAxis ? outlinePoint : ModelPoint(xMM: 0, yMM: 35), in: editor)
+      }
+      let draft = try #require(editor.canvasPresentation.pendingConstraintValueDraft)
+      #expect(draft.allowsParameterReference == (tool == .ellipseSecondAxis))
+      hud.updateValueText(value)
+      hud.commit()
+      #expect(editor.canvasPresentation.pendingConstraintValueDraft == nil)
+    }
+
+    let updated = try #require(document.entities.first)
+    guard case .ellipse(let ellipse) = updated.geometry else {
+      Issue.record("寸法変更後に楕円が見つかりません")
+      return
+    }
+    #expect(abs(ellipse.firstRadiusMM - 30) < 0.001)
+    #expect(ellipse.secondRadiusMM == 35)
+    #expect(abs(ellipse.angleRad - 3 * .pi / 4) < 0.001)
+
+    menu.activateTool(.select)
+    menu.exportPDFPanel()
+    editor.actions.output.confirmOutputRequest(saveURL: pdf)
+    let output = try #require(PDFDocument(url: pdf))
+    #expect(output.pageCount == 1)
+    let pdfData = try Data(contentsOf: pdf)
+    #expect(String(decoding: pdfData, as: UTF8.self).contains("h S"))
+  }
+
   private func click(_ target: ModelPoint, in editor: AppCoordinator) throws {
     let props = WorkspaceViewPropsFactory(
       actions: editor.actions, inspectorPresentation: editor.inspectorPresentation,

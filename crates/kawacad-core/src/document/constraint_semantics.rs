@@ -106,6 +106,20 @@ pub(in crate::document) fn validate_constraint_semantics(
             )?;
             require_single_radius_target(document, constraint)
         }
+        ConstraintKind::EllipseFirstAxis
+        | ConstraintKind::EllipseSecondAxis
+        | ConstraintKind::EllipseAngle => {
+            let value_kind = if constraint.kind == ConstraintKind::EllipseAngle {
+                AllowedConstraintValue::Degrees
+            } else {
+                AllowedConstraintValue::Length
+            };
+            ensure_value_kind(&constraint.value, value_kind, "ellipse dimension value")?;
+            match ellipse_entity(&document.entities, &constraint.targets) {
+                Ok(_) => Ok(()),
+                Err(_) => invalid_constraint_targets(constraint, 1, &["ellipse"]),
+            }
+        }
         ConstraintKind::EqualSegmentLength => {
             ensure_value_kind(
                 &constraint.value,
@@ -252,7 +266,10 @@ fn constraint_targets_are_equivalent(
         | ConstraintKind::PointOnCircle
         | ConstraintKind::SegmentLength
         | ConstraintKind::Diameter
-        | ConstraintKind::Radius => first.targets == second.targets,
+        | ConstraintKind::Radius
+        | ConstraintKind::EllipseFirstAxis
+        | ConstraintKind::EllipseSecondAxis
+        | ConstraintKind::EllipseAngle => first.targets == second.targets,
         ConstraintKind::Coincident
         | ConstraintKind::SmoothJoin
         | ConstraintKind::Distance

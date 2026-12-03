@@ -87,6 +87,12 @@ enum ConstraintMarkerLayout {
       return ("MID", AppStrings.tr("tool.midpoint"), .midpoint)
     case "segmentLength":
       return ("LEN", AppStrings.tr("tool.segment_length"), .segmentLength)
+    case "ellipseFirstAxis":
+      return ("1", AppStrings.tr("tool.ellipse_first_axis"), .segmentLength)
+    case "ellipseSecondAxis":
+      return ("2", AppStrings.tr("tool.ellipse_second_axis"), .segmentLength)
+    case "ellipseAngle":
+      return ("∠", AppStrings.tr("tool.ellipse_angle"), .angle)
     case "angle":
       return ("DEG", AppStrings.tr("tool.angle"), .angle)
     case "diameter":

@@ -221,7 +221,7 @@ extension CanvasActionHandler {
 
   @discardableResult
   func setConstraintValue(_ constraint: ProjectConstraint, valueMM: Double) -> Bool {
-    if constraint.rawKind == "angle" {
+    if constraint.isAngleDimension {
       guard valueMM.isFinite else {
         statusMessage = AppStrings.tr("status.constraint_angle_requires_finite_degrees")
         return false

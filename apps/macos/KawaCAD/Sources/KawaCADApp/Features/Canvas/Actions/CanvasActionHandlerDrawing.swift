@@ -230,6 +230,39 @@ extension CanvasActionHandler {
     return executeDocumentCommand(compound)
   }
 
+  func placeEllipsePoint(_ point: ModelPoint) {
+    guard let center = canvasPresentation.draftStartPoint else {
+      canvasPresentation.setDraftStartPoint(point)
+      canvasPresentation.setDraftCurrentPoint(point)
+      statusMessage = AppStrings.tr("tool.ellipse.first_axis")
+      return
+    }
+    guard let first = canvasPresentation.draftEllipseAxisPoint else {
+      guard CanvasInteractionFeature.distance(center, point) > 0.000001 else {
+        statusMessage = AppStrings.tr("status.ellipse_requires_axes")
+        return
+      }
+      canvasPresentation.draftEllipseAxisPoint = point
+      canvasPresentation.setDraftCurrentPoint(point)
+      statusMessage = AppStrings.tr("tool.ellipse.second_axis")
+      return
+    }
+    guard let ellipse = CanvasEllipse(center: center, first: first, second: point) else {
+      statusMessage = AppStrings.tr("status.ellipse_requires_axes")
+      return
+    }
+    let entity = CanvasEntity(
+      id: "entity:ellipse-\(commandFactory.uuidProvider())", label: CanvasTool.ellipse.displayName,
+      kind: .ellipse, layerID: activeDrawingLayerID(for: .ellipse),
+      styleID: drawingSharedStyleID(for: .ellipse), geometry: .ellipse(ellipse))
+    if let request = commandFactory.makeAddEntityCommand(
+      entity, successMessage: AppStrings.tr("command.entity_added", entity.label)),
+      executeDocumentCommand(request)
+    {
+      clearPlacementDraft()
+    }
+  }
+
   func placeBezierPoint(_ point: ModelPoint) {
     let points = canvasPresentation.draftBezierPoints
     if points.isEmpty {

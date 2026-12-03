@@ -342,6 +342,9 @@ struct ProjectDerivedElement: Identifiable, Hashable {
 struct ProjectConstraint: Identifiable, Hashable {
   let id: String
   let rawKind: String
+
+  var isAngleDimension: Bool { rawKind == "angle" || rawKind == "ellipseAngle" }
+
   let kind: String
   let targets: [String]
   let targetsJSON: String

@@ -180,6 +180,9 @@ pub(in crate::document) fn set_point_for_target(
                 ) => {
                     line.end = point;
                 }
+                (EntityKind::Ellipse(ellipse), ControlPointKind::Center) => {
+                    ellipse.center = point;
+                }
                 (EntityKind::Circle(circle), ControlPointKind::Center) => {
                     circle.center = point;
                 }
@@ -432,7 +435,7 @@ pub(in crate::document) fn point_targets_for_entity(entity: &Entity) -> Vec<Cons
                 point: ControlPointKind::End,
             },
         ],
-        EntityKind::Circle(_) => vec![ConstraintTarget::ControlPoint {
+        EntityKind::Circle(_) | EntityKind::Ellipse(_) => vec![ConstraintTarget::ControlPoint {
             entity_id: entity.id.clone(),
             point: ControlPointKind::Center,
         }],

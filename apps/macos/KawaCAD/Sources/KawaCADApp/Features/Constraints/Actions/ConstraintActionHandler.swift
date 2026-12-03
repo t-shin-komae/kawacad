@@ -283,6 +283,29 @@ extension ConstraintActionHandler {
         initialValueMM: value
       )
 
+    case .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle:
+      let tool = canvasPresentation.selectedTool
+      let targets = [entity.entitySelectionTarget.constraintJSON]
+      guard let result = coreConstraintPreflightResult(kind: tool.constraintKind, targets: targets)
+      else { return }
+      let value: Double
+      let unit: String
+      switch result.value {
+      case .fixedMm(let mm):
+        value = mm
+        unit = "mm"
+      case .fixedDegrees(let degrees):
+        value = degrees
+        unit = "°"
+      default:
+        return
+      }
+      beginConstraintValueEntry(
+        kind: tool.constraintKind, title: tool.displayName,
+        prompt: AppStrings.tr("status.specify_constraint", tool.displayName),
+        targets: CanvasInteractionFeature.constraintTargetPayloads(from: result, fallback: targets),
+        initialValue: value, unit: unit)
+
     case .diameter:
       guard entity.supportsDiameterConstraint,
         let result = coreConstraintPreflightResult(

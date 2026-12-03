@@ -194,6 +194,10 @@ struct WorkspaceView: View {
     let tool = state.toolPaletteState.selectedTool
     guard tool != .select else { return nil }
     let draft = state.canvasRenderInput.draft
+    if tool == .ellipse, draft.draftStartPoint != nil {
+      return draft.draftEllipseAxisPoint == nil
+        ? AppStrings.tr("tool.ellipse.first_axis") : AppStrings.tr("tool.ellipse.second_axis")
+    }
     if tool == .arc, draft.draftArcStartPoint != nil {
       return AppStrings.tr("status.arc_click_end_point")
     }

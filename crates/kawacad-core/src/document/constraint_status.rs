@@ -303,7 +303,10 @@ fn constraint_dof_reduction(document: &ProjectDocument, constraint: &Constraint)
         | ConstraintKind::Angle
         | ConstraintKind::EqualSegmentLength
         | ConstraintKind::Diameter
-        | ConstraintKind::Radius => 1,
+        | ConstraintKind::Radius
+        | ConstraintKind::EllipseFirstAxis
+        | ConstraintKind::EllipseSecondAxis
+        | ConstraintKind::EllipseAngle => 1,
         ConstraintKind::Symmetric | ConstraintKind::Midpoint => 2,
         ConstraintKind::RegularPolygon => 4 * constraint.targets.len().saturating_sub(1),
         ConstraintKind::SmoothJoin => 3,
@@ -444,7 +447,7 @@ fn initial_entity_dof(entity: &Entity) -> usize {
         EntityKind::Point(_) => 2,
         EntityKind::LineSegment(_) | EntityKind::CenterLine(_) => 4,
         EntityKind::Circle(_) => 3,
-        EntityKind::Arc(_) => 5,
+        EntityKind::Arc(_) | EntityKind::Ellipse(_) => 5,
         EntityKind::CubicBezier(_) => 8,
     }
 }
@@ -487,7 +490,7 @@ fn remaining_entity_dof(document: &ProjectDocument, entity: &Entity) -> usize {
             reduction += scalar_constraints_for_entity(document, &entity.id);
             initial_entity_dof(entity).saturating_sub(reduction)
         }
-        EntityKind::Circle(_) => {
+        EntityKind::Circle(_) | EntityKind::Ellipse(_) => {
             let center = ConstraintTarget::ControlPoint {
                 entity_id: entity.id.clone(),
                 point: ControlPointKind::Center,
@@ -496,7 +499,11 @@ fn remaining_entity_dof(document: &ProjectDocument, entity: &Entity) -> usize {
             if point_target_is_fixed_or_coincident_to_fixed(document, &center) {
                 reduction += 2;
             }
-            reduction += radius_constraints_for_entity(document, &entity.id);
+            reduction += if matches!(entity.kind, EntityKind::Ellipse(_)) {
+                scalar_constraints_for_entity(document, &entity.id)
+            } else {
+                radius_constraints_for_entity(document, &entity.id)
+            };
             initial_entity_dof(entity).saturating_sub(reduction)
         }
         EntityKind::Arc(_) => {
@@ -553,7 +560,10 @@ fn scalar_constraints_for_entity(document: &ProjectDocument, entity_id: &str) ->
             | ConstraintKind::Perpendicular
             | ConstraintKind::Tangent
             | ConstraintKind::Angle
-            | ConstraintKind::EqualSegmentLength => 1,
+            | ConstraintKind::EqualSegmentLength
+            | ConstraintKind::EllipseFirstAxis
+            | ConstraintKind::EllipseSecondAxis
+            | ConstraintKind::EllipseAngle => 1,
             ConstraintKind::Symmetric | ConstraintKind::Midpoint => 2,
             _ => 0,
         })
@@ -768,6 +778,9 @@ pub(in crate::document) fn constraint_is_satisfied(
             .unwrap_or(false),
             None => false,
         },
+        ConstraintKind::EllipseFirstAxis
+        | ConstraintKind::EllipseSecondAxis
+        | ConstraintKind::EllipseAngle => ellipse_dimension_is_satisfied(document, constraint),
         ConstraintKind::Diameter => match circle_from_single_target(document, constraint) {
             Some(circle) => resolve_length_value_mm(
                 &document.parameters,
@@ -880,6 +893,9 @@ fn constraint_can_be_redundant_by_dof(constraint: &Constraint) -> bool {
             | ConstraintKind::Angle
             | ConstraintKind::Diameter
             | ConstraintKind::Radius
+            | ConstraintKind::EllipseFirstAxis
+            | ConstraintKind::EllipseSecondAxis
+            | ConstraintKind::EllipseAngle
             | ConstraintKind::EqualSegmentLength
     )
 }

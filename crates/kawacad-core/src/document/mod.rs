@@ -9,7 +9,9 @@ mod constraint_semantics;
 mod constraint_status;
 mod derived_elements;
 mod derived_preflight;
+mod ellipse_constraint;
 mod entity_update;
+use ellipse_constraint::*;
 mod history;
 mod io;
 mod measurement_annotations;
@@ -40,7 +42,7 @@ use crate::constraints::{
 use crate::derived::{DerivedElement, DerivedElementKind};
 use crate::free_text::FreeText;
 use crate::geometry::{
-    Arc, Circle, CubicBezier, Entity, EntityKind, LineSegment, Point2, GEOMETRY_EPSILON_MM,
+    Arc, Circle, CubicBezier, Ellipse, Entity, EntityKind, LineSegment, Point2, GEOMETRY_EPSILON_MM,
 };
 use crate::layers::{Layer, LayerKind, LayerStyle};
 use crate::measurement::{

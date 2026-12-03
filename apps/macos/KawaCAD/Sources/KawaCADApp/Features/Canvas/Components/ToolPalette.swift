@@ -10,7 +10,7 @@ struct ToolPalette: View {
 
   static let railWidth: CGFloat = 180
   private static let primaryDrawingTools: [CanvasTool] = [
-    .point, .line, .rectangle, .circle, .roundHole, .arc, .bezier,
+    .point, .line, .rectangle, .circle, .roundHole, .arc, .bezier, .ellipse,
   ]
 
   let state: ToolPaletteState
@@ -43,7 +43,7 @@ struct ToolPalette: View {
       title: AppStrings.tr("sidebar.group.dimension"),
       tools: [
         .distance, .horizontalDistance, .verticalDistance, .lineLineDistance, .segmentLength,
-        .diameter, .radius,
+        .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle,
       ]
     ),
     ToolGroup(

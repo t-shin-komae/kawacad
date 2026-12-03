@@ -4364,6 +4364,9 @@ fn kawa_schema_constraint_kinds_match_public_constraint_kind_json() {
         ConstraintKind::Fixed,
         ConstraintKind::Diameter,
         ConstraintKind::Radius,
+        ConstraintKind::EllipseFirstAxis,
+        ConstraintKind::EllipseSecondAxis,
+        ConstraintKind::EllipseAngle,
         ConstraintKind::EqualSegmentLength,
         ConstraintKind::RegularPolygon,
     ]
@@ -9621,4 +9624,185 @@ fn point_x(entity: &kawacad_core::geometry::Entity) -> f64 {
         EntityKind::Point(point) => point.x_mm,
         other => panic!("expected point entity, got {other:?}"),
     }
+}
+
+#[test]
+fn ellipse_dimensions_keep_axis_identity_through_parameter_edits_and_reload() {
+    use kawacad_core::geometry::Ellipse;
+    let mut document = ProjectDocument::new("Ellipse");
+    let id = "entity:ellipse";
+    let center = point(10.0, 20.0);
+    let ellipse = |document: &ProjectDocument| {
+        let EntityKind::Ellipse(ellipse) = document.entity(id).unwrap().kind else {
+            panic!("expected ellipse");
+        };
+        ellipse
+    };
+    let apply = |document: &mut ProjectDocument, command| {
+        document.apply_command(command).unwrap();
+    };
+    let axis_target = vec![entity_target(id)];
+    apply(
+        &mut document,
+        DocumentCommand::AddEntity(Entity::new(
+            id,
+            EntityKind::Ellipse(Ellipse {
+                center,
+                first_radius_mm: 30.0,
+                second_radius_mm: 15.0,
+                angle_rad: 0.0,
+            }),
+        )),
+    );
+    document.undo().unwrap();
+    assert!(document.entity(id).is_none());
+    document.redo().unwrap();
+    assert_eq!(document.entity_constraint_statuses()[0].remaining_dof, 5);
+    apply(
+        &mut document,
+        DocumentCommand::AddParameter(parameter("param:axis", "axis", 30.0)),
+    );
+    let value = document
+        .preflight_constraint(ConstraintKind::EllipseFirstAxis, axis_target.clone())
+        .unwrap();
+    assert_eq!(value.value, Some(ConstraintValue::FixedMm(60.0)));
+    for constraint in [
+        constraint(
+            "constraint:ellipse-center",
+            ConstraintKind::Fixed,
+            vec![ConstraintTarget::ControlPoint {
+                entity_id: id.to_owned(),
+                point: ControlPointKind::Center,
+            }],
+            None,
+        ),
+        constraint(
+            "constraint:axis-1",
+            ConstraintKind::EllipseFirstAxis,
+            axis_target.clone(),
+            Some(ConstraintValue::FixedMm(60.0)),
+        ),
+        constraint(
+            "constraint:axis-2",
+            ConstraintKind::EllipseSecondAxis,
+            axis_target.clone(),
+            Some(ConstraintValue::Parameter("param:axis".to_owned())),
+        ),
+        constraint(
+            "constraint:ellipse-angle",
+            ConstraintKind::EllipseAngle,
+            axis_target.clone(),
+            Some(ConstraintValue::FixedDegrees(210.0)),
+        ),
+    ] {
+        apply(&mut document, DocumentCommand::AddConstraint(constraint));
+    }
+    assert_eq!(
+        document.entity_constraint_statuses()[0].status,
+        ConstraintStatus::FullyConstrained
+    );
+    let expected = ellipse(&document);
+    assert!((expected.angle_rad - std::f64::consts::FRAC_PI_6).abs() < 1e-10);
+
+    let set_second = |value_mm| DocumentCommand::SetParameterValue {
+        parameter_id: "param:axis".to_owned(),
+        value_mm,
+    };
+    apply(&mut document, set_second(60.0));
+    assert_eq!(ellipse(&document).second_radius_mm, 30.0);
+    apply(&mut document, set_second(70.0));
+    let crossed = Ellipse {
+        second_radius_mm: 35.0,
+        ..expected
+    };
+    assert_eq!(ellipse(&document), crossed);
+    let invalid = document.apply_command(set_second(0.000001));
+    assert!(invalid.is_err());
+    assert_eq!(ellipse(&document), crossed);
+    document.undo().unwrap();
+    assert_eq!(ellipse(&document).second_radius_mm, 30.0);
+    document.redo().unwrap();
+    assert_eq!(ellipse(&document), crossed);
+
+    let duplicate = document.apply_command(DocumentCommand::AddConstraint(constraint(
+        "constraint:duplicate-axis",
+        ConstraintKind::EllipseSecondAxis,
+        axis_target,
+        Some(ConstraintValue::FixedMm(20.0)),
+    )));
+    assert!(
+        matches!(duplicate, Err(CommandError::Constraint(error)) if error.code == ConstraintCommandErrorCode::Duplicate)
+    );
+
+    let mut restored =
+        ProjectDocument::from_json_str(&document.to_json_pretty_string().unwrap()).unwrap();
+    assert_eq!(ellipse(&restored), crossed);
+    apply(
+        &mut restored,
+        DocumentCommand::SetConstraintValue {
+            constraint_id: "constraint:ellipse-angle".to_owned(),
+            value: ConstraintValue::FixedDegrees(-45.0),
+        },
+    );
+    assert!((ellipse(&restored).angle_rad - 3.0 * std::f64::consts::FRAC_PI_4).abs() < 1e-10);
+}
+
+#[test]
+fn ellipses_form_part_outline_and_hole_with_rotated_output() {
+    use kawacad_core::geometry::Ellipse;
+    let mut document = ProjectDocument::new("Ellipse part");
+    let outer = Ellipse {
+        center: point(0.0, 0.0),
+        first_radius_mm: 30.0,
+        second_radius_mm: 15.0,
+        angle_rad: std::f64::consts::FRAC_PI_4,
+    };
+    let hole = Ellipse {
+        first_radius_mm: 6.0,
+        second_radius_mm: 3.0,
+        ..outer
+    };
+    for (id, ellipse) in [("entity:outer", outer), ("entity:hole", hole)] {
+        document
+            .apply_command(DocumentCommand::AddEntity(
+                Entity::new(id, EntityKind::Ellipse(ellipse)).on_layer("layer:cut-line"),
+            ))
+            .unwrap();
+    }
+    document
+        .apply_command(DocumentCommand::CreatePart {
+            id: "part:ellipse".to_owned(),
+            name: "Ellipse".to_owned(),
+            origin_mm: Some(outer.center),
+            entity_ids: vec!["entity:outer".to_owned(), "entity:hole".to_owned()],
+        })
+        .unwrap();
+    let restored =
+        ProjectDocument::from_json_str(&document.to_json_pretty_string().unwrap()).unwrap();
+    assert_eq!(restored.parts()[0].outline_entity_ids, ["entity:outer"]);
+    assert_eq!(
+        restored.parts()[0].hole_entity_id_groups,
+        [vec!["entity:hole"]]
+    );
+    let model = restored
+        .build_output_document_model(BuildOutputDocumentModelOptions {
+            orientation: PrintOrientation::Portrait,
+            include_dimension_labels: false,
+            include_scale_guide: false,
+            rotation_deg: 0,
+            printable_area_mm: PrintableAreaMm {
+                left_mm: 5.0,
+                right_mm: 5.0,
+                top_mm: 5.0,
+                bottom_mm: 5.0,
+            },
+        })
+        .unwrap()
+        .output_document_model;
+    assert!(model
+        .pages
+        .iter()
+        .flat_map(|page| &page.graphics)
+        .any(|graphic| graphic.kind == OutputGraphicKind::Ellipse
+            && graphic.geometry == OutputGraphicGeometry::Ellipse(outer)));
 }

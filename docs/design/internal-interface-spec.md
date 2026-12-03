@@ -206,6 +206,7 @@ payload の機械可読な形状は、対象が保存オブジェクトなら ka
 | `moveControlPoint` | control point、移動先 | 制御点移動の意図から正規図形を更新する |
 | `createEntityFromGesture` | 図形 ID、クリック点、補正意図、任意のスナップ対象 | 正規図形と付随拘束を原子的に作成する |
 | `setEntityMetric` | entity ID、metric | 線分長、円半径、円弧半径・角度の意図から正規図形を更新する |
+| `addEntity`（楕円） | `kind.ellipse` | 中心、作図順の半軸長、角度を受け取り、閉じた図形として追加する |
 | `setEntityLayer` | entity ID、layer ID | 図形全体を再送せずレイヤー参照だけを変更する |
 | `setDerivedDistance` / `setDerivedRadius` / `setDerivedRadiusFromPoint` / `setDerivedDirection` | derived element ID、値、ポインタ位置または方向 | 派生要素全体を置換せず意味値を変更する |
 | `setDerivedLayer` / `setDerivedSharedStyle` / `setFilletSources` | derived element ID、変更値 | 派生要素の表示属性またはフィレット元参照だけを変更する |
@@ -380,3 +381,8 @@ pipe envelope に破壊的変更が必要な場合は、file format version へ�
 - `docs/design/parts/overview.md`
 - `schemas/interface/0.1.0.schema.json`
 - `schemas/kawa/0.2.0.schema.json`
+
+
+### 楕円の拘束と出力
+
+軸長・角度の拘束は `ellipseFirstAxis`、`ellipseSecondAxis`、`ellipseAngle` を使う。いずれも楕円本体の図形 ID を対象とし、中心の拘束には既存の `center` 制御点を使う。出力モデルはページ座標へ平行移動した楕円を `ellipse`、直接印刷の描画命令では `strokeEllipse` として渡す。

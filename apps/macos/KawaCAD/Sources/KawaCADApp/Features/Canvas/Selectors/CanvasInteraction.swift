@@ -228,7 +228,7 @@ struct CanvasInteraction {
     switch input.selectedTool {
     case .select:
       return CanvasInteractionResult(command: nil, shouldRedraw: false)
-    case .line, .rectangle, .bezier, .regularPentagon, .regularHexagon, .regularOctagon:
+    case .line, .rectangle, .bezier, .ellipse, .regularPentagon, .regularHexagon, .regularOctagon:
       return CanvasInteractionResult(
         command: .placePoint(input.linePoint, input.modifiers),
         shouldRedraw: false
@@ -249,7 +249,8 @@ struct CanvasInteraction {
       .vertical, .distance,
       .horizontalDistance,
       .verticalDistance, .lineLineDistance, .segmentLength,
-      .coincident, .concentric, .symmetric, .diameter, .radius, .fixed,
+      .coincident, .concentric, .symmetric, .diameter, .radius, .ellipseFirstAxis,
+      .ellipseSecondAxis, .ellipseAngle, .fixed,
       .parallel, .perpendicular, .tangent, .equalLength, .angle, .pointOnLine, .midpoint,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:

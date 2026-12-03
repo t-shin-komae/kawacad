@@ -371,12 +371,31 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["ellipse"],
+          "properties": {
+            "ellipse": { "$ref": "#/$defs/ellipse" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": ["cubicBezier"],
           "properties": {
             "cubicBezier": { "$ref": "#/$defs/cubicBezier" }
           }
         }
       ]
+    },
+    "ellipse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["center", "firstRadiusMm", "secondRadiusMm", "angleRad"],
+      "properties": {
+        "center": { "$ref": "#/$defs/point2" },
+        "firstRadiusMm": { "type": "number", "exclusiveMinimum": 0.000001 },
+        "secondRadiusMm": { "type": "number", "exclusiveMinimum": 0.000001 },
+        "angleRad": { "type": "number" }
+      }
     },
     "cubicBezier": {
       "type": "object",
@@ -755,6 +774,9 @@
         "fixed",
         "diameter",
         "radius",
+        "ellipseFirstAxis",
+        "ellipseSecondAxis",
+        "ellipseAngle",
         "equalSegmentLength",
         "regularPolygon"
       ]

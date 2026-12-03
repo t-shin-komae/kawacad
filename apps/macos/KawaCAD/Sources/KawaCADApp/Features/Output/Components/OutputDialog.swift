@@ -512,6 +512,9 @@ private struct OutputRequestPreviewCanvas: View {
         with: .color(color),
         style: strokeStyle
       )
+    case .ellipse(let ellipse):
+      let path = Path(ellipse.path { point(for: $0, in: pageRect, page: nil) })
+      context.stroke(path, with: .color(color), style: strokeStyle)
     case .cubicBezier(let start, let first, let second, let end):
       var path = Path()
       path.move(to: point(for: start, in: pageRect, page: nil))

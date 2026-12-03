@@ -653,7 +653,7 @@ struct ConstraintValueEditor: View {
       SyncedNumericFieldRow(
         label: AppStrings.tr("inspector.value"),
         sourceValue: sourceValueText,
-        unit: constraint.rawKind == "angle" ? "°" : "mm",
+        unit: constraint.isAngleDimension ? "°" : "mm",
         onCommit: commit
       )
       if constraint.rawKind != "angle", !appState.parameters.isEmpty {
@@ -686,7 +686,7 @@ struct ConstraintValueEditor: View {
     guard let value = Double(valueText) else {
       return false
     }
-    if constraint.rawKind == "angle" {
+    if constraint.isAngleDimension {
       return appState.setDegrees(constraint, value)
     }
     return appState.setValue(constraint, value)

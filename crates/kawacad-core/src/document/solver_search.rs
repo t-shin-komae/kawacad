@@ -26,6 +26,9 @@ const SUPPORTED: &[ConstraintKind] = &[
     ConstraintKind::Angle,
     ConstraintKind::Radius,
     ConstraintKind::Diameter,
+    ConstraintKind::EllipseFirstAxis,
+    ConstraintKind::EllipseSecondAxis,
+    ConstraintKind::EllipseAngle,
 ];
 
 pub(super) fn search(
@@ -145,8 +148,14 @@ pub(super) fn search(
         }
     }
     for rule in &rules {
-        let drives_shape = matches!(rule.kind, ConstraintKind::Radius | ConstraintKind::Diameter)
-            || (rule.kind == ConstraintKind::Angle && rule.targets.len() == 1);
+        let drives_shape = matches!(
+            rule.kind,
+            ConstraintKind::Radius
+                | ConstraintKind::Diameter
+                | ConstraintKind::EllipseFirstAxis
+                | ConstraintKind::EllipseSecondAxis
+                | ConstraintKind::EllipseAngle
+        ) || (rule.kind == ConstraintKind::Angle && rule.targets.len() == 1);
         if drives_shape
             && apply_constraint_effect_to_entities(parameters, &mut working.entities, rule).is_err()
         {
@@ -575,9 +584,15 @@ fn residual(
             }
             return Some(());
         }
-        (ConstraintKind::Angle | ConstraintKind::Radius | ConstraintKind::Diameter, [_]) => {
-            return Some(())
-        }
+        (
+            ConstraintKind::Angle
+            | ConstraintKind::Radius
+            | ConstraintKind::Diameter
+            | ConstraintKind::EllipseFirstAxis
+            | ConstraintKind::EllipseSecondAxis
+            | ConstraintKind::EllipseAngle,
+            [_],
+        ) => return Some(()),
         (ConstraintKind::Coincident, [a, b]) => {
             let (a, b) = (point(a)?, point(b)?);
             errors.extend([b.x_mm - a.x_mm, b.y_mm - a.y_mm]);

@@ -35,14 +35,14 @@ extension ConstraintActionHandler {
         targets: targets,
         valueText: InspectorValueFormatting.format(initialValue),
         unit: unit,
-        allowsParameterReference: kind != "angle",
+        allowsParameterReference: unit != "°",
         entryMode: .fixedValue,
         selectedParameterID: parameters.first?.id,
         anchorCanvasPoint: canvasPresentation.cursorCanvasPoint
       ))
     statusMessage = CanvasInteractionFeature.constraintValueEntryStatusMessage(
       title: title,
-      allowsParameterReference: kind != "angle",
+      allowsParameterReference: unit != "°",
       hasParameters: !parameters.isEmpty
     )
   }
@@ -108,16 +108,16 @@ extension ConstraintActionHandler {
       valuePayload = ["parameter": parameterID]
     } else {
       guard let value = Double(draft.valueText),
-        draft.kind == "angle" ? value.isFinite : value > 0
+        draft.unit == "°" ? value.isFinite : value > 0
       else {
         statusMessage =
-          draft.kind == "angle"
+          draft.unit == "°"
           ? AppStrings.tr("status.enter_finite_angle_value", draft.title)
           : AppStrings.tr("status.enter_positive_value", draft.title)
         return
       }
       valuePayload =
-        draft.kind == "angle"
+        draft.unit == "°"
         ? ["fixedDegrees": value]
         : ["fixedMm": value]
     }

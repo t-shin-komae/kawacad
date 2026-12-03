@@ -205,7 +205,7 @@ extension CanvasGeometrySource {
   }
 
   func angleConstraintOverlay(for constraint: ProjectConstraint) -> AngleConstraintOverlay? {
-    guard constraint.rawKind == "angle",
+    guard constraint.isAngleDimension,
       let resolved = canvasProjection.dimensionConstraints.first(where: {
         $0.id == constraint.id && $0.visible
       }),
@@ -220,7 +220,10 @@ extension CanvasGeometrySource {
       center: center,
       start: start,
       end: end,
-      signedDegrees: signedDegrees
+      signedDegrees: constraint.rawKind == "ellipseAngle"
+        ? (signedDegrees.truncatingRemainder(dividingBy: 180) + 180)
+          .truncatingRemainder(dividingBy: 180)
+        : signedDegrees
     )
   }
 
