@@ -2999,6 +2999,26 @@ fn parameter_update_that_invalidates_offset_curve_is_rejected_without_pruning() 
     );
     assert_eq!(document.derived_elements().len(), 1);
     assert!(document.document_warnings().is_empty());
+
+    let line = line_entity("entity:added", point(0.0, 4.0), point(10.0, 4.0));
+    document
+        .apply_command(DocumentCommand::AddEntity(line.clone()))
+        .expect("prepare redo history");
+    document.undo().expect("undo line addition");
+    let before = document.clone();
+
+    let result = document.apply_command(DocumentCommand::Compound(vec![
+        DocumentCommand::AddEntity(line),
+        DocumentCommand::SetParameterValue {
+            parameter_id: "parameter:offset".to_owned(),
+            value_mm: 0.0,
+        },
+    ]));
+
+    assert!(matches!(result, Err(CommandError::InvalidValue { .. })));
+    assert_eq!(document, before);
+    document.redo().expect("failed candidate preserves redo");
+    assert!(document.entity("entity:added").is_some());
 }
 
 #[test]

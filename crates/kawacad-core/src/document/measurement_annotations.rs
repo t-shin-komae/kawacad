@@ -466,19 +466,6 @@ impl ProjectDocument {
         Ok(())
     }
 
-    pub(crate) fn delete_constraint(&mut self, constraint_id: &str) -> CommandResult {
-        delete_by_id(
-            &mut self.constraints,
-            "constraint",
-            constraint_id,
-            |constraint| &constraint.id,
-        )?;
-        self.view_annotations
-            .dimension_constraint_annotations
-            .retain(|annotation| annotation.constraint_id != constraint_id);
-        Ok(())
-    }
-
     pub(crate) fn add_measurement_annotation(
         &mut self,
         annotation: MeasurementAnnotation,

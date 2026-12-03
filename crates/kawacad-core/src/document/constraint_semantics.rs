@@ -1,5 +1,16 @@
 use super::*;
 
+pub(super) fn is_derived_constraint_target(
+    document: &ProjectDocument,
+    constraint: &Constraint,
+    index: usize,
+    target: &ConstraintTarget,
+) -> bool {
+    is_derived_circle_reference(document, constraint.kind, index, target)
+        || (is_offset_line_constraint(constraint)
+            && matches!(target, ConstraintTarget::OffsetLine { .. }))
+}
+
 pub(in crate::document) fn validate_constraint_semantics(
     document: &ProjectDocument,
     constraint: &Constraint,

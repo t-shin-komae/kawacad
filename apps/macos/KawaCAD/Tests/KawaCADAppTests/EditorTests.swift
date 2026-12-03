@@ -198,12 +198,12 @@ func inspectorMeasurementCandidateUsesRuntimeFilletNormalization() {
       start: ModelPoint(xMM: 1, yMM: 0), end: ModelPoint(xMM: 19, yMM: 0), centerLine: false),
     derivedElementID: "fillet", sourceEntityID: source.id)
 
-  #expect(
-    ConstraintTargetPreflight.acceptsMeasurementTarget(
-      trimmed.entitySelectionTarget, entity: trimmed, entities: [source, trimmed],
-      tool: .measureSegmentLength))
-  #expect(
-    !ConstraintTargetPreflight.acceptsTarget(
-      trimmed.entitySelectionTarget, tool: .segmentLength, entity: trimmed,
-      pendingTargetCount: 0, selectedDerivedElement: nil))
+  let preflight = InspectorSelectionToolPreflight(
+    selection: [trimmed], entities: [source, trimmed], selectedDerivedElement: nil)
+  #expect(preflight.targets(for: .measureSegmentLength)?.map(\.entityID) == [trimmed.id])
+  #expect(preflight.targets(for: .segmentLength) == nil)
+
+  let duplicateSource = InspectorSelectionToolPreflight(
+    selection: [source, trimmed], entities: [source, trimmed], selectedDerivedElement: nil)
+  #expect(duplicateSource.targets(for: .measureAngle) == nil)
 }
