@@ -137,7 +137,7 @@ struct InspectorSelectionTab: View {
   }
 
   private var selectionToolsMenu: some View {
-    Menu(AppStrings.tr("inspector.apply_to_selection")) {
+    Menu {
       ForEach(ToolPalette.allToolGroups, id: \.id) { group in
         let tools = group.tools.filter { model.availableTools.contains($0) }
         if !tools.isEmpty {
@@ -150,8 +150,17 @@ struct InspectorSelectionTab: View {
           }
         }
       }
+    } label: {
+      Label(AppStrings.tr("inspector.apply_to_selection"), systemImage: "slider.horizontal.3")
     }
-    .menuStyle(.borderlessButton)
+    .menuStyle(.button)
+    .controlSize(.large)
+    .overlay {
+      Capsule()
+        .strokeBorder(LeatherColors.selectedStroke, lineWidth: LeatherDesignMetrics.Border.hairline)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
