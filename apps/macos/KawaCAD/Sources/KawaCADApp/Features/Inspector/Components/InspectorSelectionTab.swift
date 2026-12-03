@@ -137,7 +137,7 @@ struct InspectorSelectionTab: View {
   }
 
   private var selectionToolsMenu: some View {
-    Menu {
+    Menu(AppStrings.tr("inspector.apply_to_selection")) {
       ForEach(ToolPalette.allToolGroups, id: \.id) { group in
         let tools = group.tools.filter { model.availableTools.contains($0) }
         if !tools.isEmpty {
@@ -150,23 +150,8 @@ struct InspectorSelectionTab: View {
           }
         }
       }
-    } label: {
-      HStack(spacing: 8) {
-        Text(AppStrings.tr("inspector.apply_to_selection"))
-        Spacer(minLength: 0)
-        Image(systemName: "chevron.down")
-          .font(.system(size: 9, weight: .semibold))
-          .foregroundStyle(.secondary)
-          .accessibilityHidden(true)
-      }
-      .font(.system(size: 12))
-      .padding(.horizontal, 8)
-      .leatherControlHeight()
-      .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 5))
-      .contentShape(Rectangle())
     }
     .menuStyle(.borderlessButton)
-    .menuIndicator(.hidden)
     .frame(maxWidth: .infinity, alignment: .leading)
   }
 
