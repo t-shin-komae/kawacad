@@ -7,6 +7,9 @@ struct InspectorSelectionTab: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       InspectorSection(title: AppStrings.tr("inspector.selection"), symbolName: "cursorarrow") {
+        if !model.availableTools.isEmpty {
+          selectionToolsMenu
+        }
         if let selectedConstraint {
           SelectedConstraintEditor(
             appState: model.constraintEditorModel,
@@ -131,6 +134,40 @@ struct InspectorSelectionTab: View {
     .onChange(of: model.data.showsWholeDrawingConstraints) { _, showsWholeDrawing in
       if showsWholeDrawing { showsWholeDrawingConstraints = false }
     }
+  }
+
+  private var selectionToolsMenu: some View {
+    Menu {
+      ForEach(ToolPalette.allToolGroups, id: \.id) { group in
+        let tools = group.tools.filter { model.availableTools.contains($0) }
+        if !tools.isEmpty {
+          Section(group.title) {
+            ForEach(tools) { tool in
+              Button(tool.displayName) {
+                model.actions.applySelectionTool(tool)
+              }
+            }
+          }
+        }
+      }
+    } label: {
+      HStack(spacing: 8) {
+        Text(AppStrings.tr("inspector.apply_to_selection"))
+        Spacer(minLength: 0)
+        Image(systemName: "chevron.down")
+          .font(.system(size: 9, weight: .semibold))
+          .foregroundStyle(.secondary)
+          .accessibilityHidden(true)
+      }
+      .font(.system(size: 12))
+      .padding(.horizontal, 8)
+      .leatherControlHeight()
+      .background(Color.primary.opacity(0.06), in: .rect(cornerRadius: 5))
+      .contentShape(Rectangle())
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var selectedConstraint: ProjectConstraint? {

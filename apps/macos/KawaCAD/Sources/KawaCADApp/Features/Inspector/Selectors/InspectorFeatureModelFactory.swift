@@ -54,6 +54,7 @@ enum InspectorFeatureModelFactory {
     )
 
     let selection = SelectionInspectorModel(
+      availableTools: canvas.inspectorSelectionTools,
       data: SelectionInspectorData(
         viewMode: canvasPresentation.viewMode,
         activeLayerID: canvasPresentation.activeLayerID,
@@ -79,6 +80,7 @@ enum InspectorFeatureModelFactory {
         canConstrainSelectedLineLengthsEqual: canvas.canConstrainSelectedLineLengthsEqual
       ),
       actions: SelectionInspectorActions(
+        applySelectionTool: canvas.applyInspectorSelectionTool,
         setSelectedEntitiesSharedStyle: document.setSelectedEntitiesSharedStyle,
         setSelectedEntityLayer: document.setSelectedEntityLayer,
         deleteSelectedEntity: canvas.deleteSelectedEntity,

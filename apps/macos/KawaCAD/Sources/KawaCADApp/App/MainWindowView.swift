@@ -223,21 +223,10 @@ struct WorkspaceView: View {
         .background(.regularMaterial)
         .onHover(perform: clearCanvasHoverOutsideCanvas)
     } else {
-      VStack(spacing: 0) {
-        if state.inspectorPanelModel.inspectorTab == .selection {
-          SelectionTools(
-            document: state.canvasRenderInput.document,
-            selection: state.canvasRenderInput.selection,
-            selectedTool: state.toolPaletteState.selectedTool,
-            activate: actions.toolPaletteActions.activateTool
-          )
-        }
-        WorkspaceInspector(model: state.inspectorPanelModel, width: width)
-      }
-      .frame(width: width)
-      .canvasPanelGlass(in: .rect(cornerRadius: 12))
-      .contentShape(Rectangle())
-      .onHover(perform: clearCanvasHoverOutsideCanvas)
+      WorkspaceInspector(model: state.inspectorPanelModel, width: width)
+        .canvasPanelGlass(in: .rect(cornerRadius: 12))
+        .contentShape(Rectangle())
+        .onHover(perform: clearCanvasHoverOutsideCanvas)
     }
   }
 

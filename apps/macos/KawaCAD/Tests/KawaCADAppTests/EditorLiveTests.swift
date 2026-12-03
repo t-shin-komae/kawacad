@@ -8,6 +8,55 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct EditorLiveTests {
+  @Test("右インスペクタの操作に選択済みの線分を引き継ぐ")
+  func appliesInspectorToolsToSelectedLines() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    let canvas = editor.actions.canvas
+    let inspector = {
+      InspectorFeatureModelFactory.make(
+        actionHandlers: editor.actions,
+        inspectorPresentation: editor.inspectorPresentation,
+        canvasPresentation: editor.canvasPresentation
+      ).selection
+    }
+    for y in [-20.0, 20.0] {
+      canvas.activateTool(.line)
+      try click(.init(xMM: 0, yMM: y), in: editor)
+      try click(.init(xMM: 40, yMM: y + 10), in: editor)
+      canvas.activateTool(.select)
+    }
+    let lines = editor.actions.document.entities
+    try #require(lines.count == 2)
+    #expect(inspector().availableTools.isEmpty)
+
+    canvas.selectEntity(lines[0].id)
+    #expect(inspector().availableTools.contains(.segmentLength))
+    #expect(!inspector().availableTools.contains(.parallel))
+    #expect(!inspector().availableTools.contains(.tangent))
+    inspector().actions.applySelectionTool(.segmentLength)
+    #expect(editor.canvasPresentation.pendingConstraintValueDraft?.kind == "segmentLength")
+
+    canvas.activateTool(.select)
+    canvas.selectEntity(lines[0].id)
+    inspector().actions.applySelectionTool(.horizontal)
+    #expect(editor.actions.document.constraints.map(\.rawKind) == ["horizontal"])
+
+    canvas.activateTool(.select)
+    let selectedIDs = Set(lines.map(\.id))
+    canvas.selectEntities(selectedIDs)
+    #expect(inspector().availableTools.contains(.parallel))
+    #expect(!inspector().availableTools.contains(.horizontal))
+    inspector().actions.applySelectionTool(.parallel)
+
+    let parallel = try #require(
+      editor.actions.document.constraints.first { $0.rawKind == "parallel" })
+    let targets = try #require(CoreConstraintTarget.decodeList(from: parallel.targetsJSON))
+    #expect(Set(targets.map(\.entityID)) == selectedIDs)
+    #expect(editor.canvasPresentation.pendingConstraintTargets.isEmpty)
+  }
+
   @Test("重複した駆動寸法への変換を拒否し、既存の寸法へ案内する")
   func duplicateDrivingDimensionSelectsExisting() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())
