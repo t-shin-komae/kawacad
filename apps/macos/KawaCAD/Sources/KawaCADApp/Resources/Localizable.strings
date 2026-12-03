@@ -397,6 +397,7 @@
 "inspector.hidden" = "非表示";
 "inspector.parameter_count" = "パラメータ数";
 "inspector.layer" = "レイヤー";
+"inspector.apply_to_selection" = "選択した図形に適用";
 "inspector.add_layer" = "レイヤーを追加";
 "inspector.shared_styles" = "共有スタイル";
 "inspector.shared_style" = "共有スタイル";

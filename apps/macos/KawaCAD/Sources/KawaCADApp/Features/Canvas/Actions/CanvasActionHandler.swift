@@ -294,34 +294,81 @@ extension CanvasActionHandler {
       enabled ? AppStrings.tr("status.enabled") : AppStrings.tr("status.disabled"))
   }
 
-  func activateTool(_ tool: CanvasTool) {
-    dismissPasteOptions()
-    let preselectedEntityIDs = selectedEntityIDs
-    if canvasPresentation.viewMode == .outputPreview {
-      setViewMode(.editDisplay)
-    }
-    guard tool != canvasPresentation.selectedTool else {
-      return
-    }
-    if tool == .mirrorCopy,
-      selectedEntities.isEmpty || !selectedEntities.allSatisfy(\.supportsMirrorCopy)
-    {
-      statusMessage = AppStrings.tr("status.mirror_copy_select_sources")
-      return
-    }
-    clearPlacementDraft()
-    canvasPresentation.setPendingConstraintTargets([])
-    canvasPresentation.setPendingConstraintValueDraft(nil)
+  var inspectorSelectionTools: Set<CanvasTool> {
+    guard canvasPresentation.selectedTool == .select else { return [] }
+    let selection = selectedEntities
+    guard !selection.isEmpty else { return [] }
+    return Set(
+      CanvasTool.allCases.filter { inspectorSelectionTargets(for: $0, selection: selection) != nil }
+    )
+  }
 
-    if tool.isConstraintTool || tool.isMeasurementTool {
-      workspaceLayout.setOverlayInspectorVisible(false)
+  func applyInspectorSelectionTool(_ tool: CanvasTool) {
+    guard canvasPresentation.selectedTool == .select,
+      let targets = inspectorSelectionTargets(for: tool, selection: selectedEntities)
+    else { return }
+
+    if tool == .fillet {
+      activateTool(tool)
+    } else if prepareToolActivation(tool) {
+      for target in targets {
+        handleConstraintTargetSelection(target)
+      }
     }
-    canvasPresentation.setSelectedTool(tool)
-    canvasPresentation.setConstraintID(nil)
-    canvasPresentation.setMeasurementAnnotationID(nil)
-    canvasPresentation.setHoveredConstraintID(nil)
-    canvasPresentation.setFreeTextInlineEditRequestID(nil)
-    statusMessage = tool.idleMessage
+  }
+
+  private func inspectorSelectionTargets(
+    for tool: CanvasTool, selection: [CanvasEntity]
+  ) -> [CanvasSelectionTarget]? {
+    let targets = selection.map(\.entitySelectionTarget)
+    switch tool {
+    case .horizontal, .vertical:
+      guard targets.count == 1, targets[0].isLineTarget else { return nil }
+    case .fixed, .offset, .measureSegmentLength, .measureRadius, .measureDiameter,
+      .measureArcSweepAngle:
+      guard targets.count == 1 else { return nil }
+    case _ where tool.isDimensionTool && tool.requiredTargetCount == 1:
+      guard targets.count == 1 else { return nil }
+    case .parallel, .perpendicular, .equalLength, .concentric, .lineLineDistance, .measureAngle:
+      guard targets.count == 2 else { return nil }
+    case .fillet:
+      guard targets.count >= 2,
+        targets.allSatisfy(ConstraintTargetPreflight.supportsFilletTarget)
+      else { return nil }
+      return targets
+    default:
+      return nil
+    }
+
+    if tool.isMeasurementTool {
+      let normalized = zip(targets, selection).map { target, entity in
+        ConstraintTargetPreflight.measurementSelection(
+          target: target, entity: entity, entities: entities)
+      }
+      guard Set(normalized.map { $0.target.entityID }).count == targets.count,
+        normalized.allSatisfy({
+          $0.entity.derivedElementID == nil
+            && tool.acceptsSelectionTarget($0.target, entity: $0.entity, pendingTargetCount: 0)
+        })
+      else { return nil }
+    } else {
+      let selectedDerivedElement = WorkspaceViewStateFactory.selectedDerivedElement(
+        selectedEntities: selection, derivedElements: derivedElements)
+      guard
+        zip(targets, selection).allSatisfy({ target, entity in
+          ConstraintTargetPreflight.acceptsTarget(
+            target, tool: tool, entity: entity, pendingTargetCount: 0,
+            selectedDerivedElement: selectedDerivedElement)
+        })
+      else { return nil }
+    }
+    return targets
+  }
+
+  func activateTool(_ tool: CanvasTool) {
+    let preselectedEntityIDs = selectedEntityIDs
+    guard prepareToolActivation(tool) else { return }
+
     if tool == .fillet, preselectedEntityIDs.count >= 2 {
       beginFilletValueEntry(sourceEntityIDs: filletSourceEntityIDs(from: preselectedEntityIDs))
       if let draft = canvasPresentation.pendingConstraintValueDraft,
@@ -347,6 +394,36 @@ extension CanvasActionHandler {
         handleConstraintTargetSelection(entity.entitySelectionTarget)
       }
     }
+  }
+
+  private func prepareToolActivation(_ tool: CanvasTool) -> Bool {
+    dismissPasteOptions()
+    if canvasPresentation.viewMode == .outputPreview {
+      setViewMode(.editDisplay)
+    }
+    guard tool != canvasPresentation.selectedTool else {
+      return false
+    }
+    if tool == .mirrorCopy,
+      selectedEntities.isEmpty || !selectedEntities.allSatisfy(\.supportsMirrorCopy)
+    {
+      statusMessage = AppStrings.tr("status.mirror_copy_select_sources")
+      return false
+    }
+    clearPlacementDraft()
+    canvasPresentation.setPendingConstraintTargets([])
+    canvasPresentation.setPendingConstraintValueDraft(nil)
+
+    if tool.isConstraintTool || tool.isMeasurementTool {
+      workspaceLayout.setOverlayInspectorVisible(false)
+    }
+    canvasPresentation.setSelectedTool(tool)
+    canvasPresentation.setConstraintID(nil)
+    canvasPresentation.setMeasurementAnnotationID(nil)
+    canvasPresentation.setHoveredConstraintID(nil)
+    canvasPresentation.setFreeTextInlineEditRequestID(nil)
+    statusMessage = tool.idleMessage
+    return true
   }
 
   func selectEntity(_ entityID: String?) {

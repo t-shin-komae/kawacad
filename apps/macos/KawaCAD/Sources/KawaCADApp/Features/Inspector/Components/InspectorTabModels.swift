@@ -22,6 +22,7 @@ struct SelectionInspectorData {
 }
 
 struct SelectionInspectorActions {
+  let applySelectionTool: (CanvasTool) -> Void
   let setSelectedEntitiesSharedStyle: (String?) -> Bool
   let setSelectedEntityLayer: (String) -> Void
   let deleteSelectedEntity: () -> Void
@@ -51,6 +52,7 @@ struct SelectionInspectorActions {
 }
 
 struct SelectionInspectorModel {
+  let availableTools: Set<CanvasTool>
   let data: SelectionInspectorData
   let actions: SelectionInspectorActions
 }

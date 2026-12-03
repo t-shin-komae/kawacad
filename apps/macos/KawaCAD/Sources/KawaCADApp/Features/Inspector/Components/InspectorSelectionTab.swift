@@ -7,6 +7,9 @@ struct InspectorSelectionTab: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 18) {
       InspectorSection(title: AppStrings.tr("inspector.selection"), symbolName: "cursorarrow") {
+        if !model.availableTools.isEmpty {
+          selectionToolsMenu
+        }
         if let selectedConstraint {
           SelectedConstraintEditor(
             appState: model.constraintEditorModel,
@@ -131,6 +134,34 @@ struct InspectorSelectionTab: View {
     .onChange(of: model.data.showsWholeDrawingConstraints) { _, showsWholeDrawing in
       if showsWholeDrawing { showsWholeDrawingConstraints = false }
     }
+  }
+
+  private var selectionToolsMenu: some View {
+    Menu {
+      ForEach(ToolPalette.allToolGroups, id: \.id) { group in
+        let tools = group.tools.filter { model.availableTools.contains($0) }
+        if !tools.isEmpty {
+          Section(group.title) {
+            ForEach(tools) { tool in
+              Button(tool.displayName) {
+                model.actions.applySelectionTool(tool)
+              }
+            }
+          }
+        }
+      }
+    } label: {
+      Label(AppStrings.tr("inspector.apply_to_selection"), systemImage: "slider.horizontal.3")
+    }
+    .menuStyle(.button)
+    .controlSize(.large)
+    .overlay {
+      Capsule()
+        .strokeBorder(LeatherColors.selectedStroke, lineWidth: LeatherDesignMetrics.Border.hairline)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var selectedConstraint: ProjectConstraint? {
