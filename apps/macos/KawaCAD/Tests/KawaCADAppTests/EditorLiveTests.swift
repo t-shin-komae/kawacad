@@ -536,16 +536,18 @@ struct EditorLiveTests {
       canvasPresentation: editor.canvasPresentation
     ).workspaceViewActions.constraintEntryHUDActions
 
-    for (tool, value) in [(CanvasTool.ellipseSecondAxis, "70"), (.ellipseAngle, "-45")] {
+    for (tool, value) in [
+      (CanvasTool.ellipseFirstAxis, "60"), (.ellipseSecondAxis, "70"), (.ellipseAngle, "-45"),
+    ] {
       menu.activateTool(.select)
       editor.actions.canvas.selectEntity(entity.id)
       menu.activateTool(tool)
       if editor.canvasPresentation.pendingConstraintValueDraft == nil {
         try click(
-          tool == .ellipseSecondAxis ? outlinePoint : ModelPoint(xMM: 0, yMM: 35), in: editor)
+          tool == .ellipseAngle ? ModelPoint(xMM: 0, yMM: 35) : outlinePoint, in: editor)
       }
       let draft = try #require(editor.canvasPresentation.pendingConstraintValueDraft)
-      #expect(draft.allowsParameterReference == (tool == .ellipseSecondAxis))
+      #expect(draft.allowsParameterReference == (tool != .ellipseAngle))
       hud.updateValueText(value)
       hud.commit()
       #expect(editor.canvasPresentation.pendingConstraintValueDraft == nil)
@@ -561,6 +563,40 @@ struct EditorLiveTests {
     #expect(abs(ellipse.angleRad - 3 * .pi / 4) < 0.001)
 
     menu.activateTool(.select)
+    let firstAxis = try #require(
+      document.constraints.first {
+        $0.rawKind == CanvasTool.ellipseFirstAxis.constraintKind
+      })
+    // Separate the labels so both can be hit at this zoom level.
+    editor.actions.canvas.moveDimensionConstraintAnnotation(
+      constraintID: firstAxis.id, delta: .init(xMM: 25, yMM: 20), labelOnly: false)
+    try withCanvas(in: editor) { canvas, _ in
+      let pageRect = canvas.pageRect(in: canvas.bounds)
+      for tool in [CanvasTool.ellipseFirstAxis, .ellipseSecondAxis] {
+        let constraint = try #require(
+          document.constraints.first { $0.rawKind == tool.constraintKind })
+        let geometry = try #require(
+          canvas.canvasProjection.dimensionConstraints.first {
+            $0.id == constraint.id
+          })
+        let start = try #require(geometry.startMM)
+        let end = try #require(geometry.endMM)
+        let label = try #require(canvas.dimensionLabel(for: constraint))
+        let annotation = canvas.dimensionConstraintDisplayAnnotation(for: constraint.id)
+        let layout = try #require(
+          canvas.measurementLineLayout(
+            from: start, to: end, label: label, labelOffsetMM: annotation.labelOffsetMM,
+            overallOffsetMM: annotation.overallOffsetMM, in: pageRect))
+        let labelPoint = CGPoint(x: layout.labelRect.midX, y: layout.labelRect.midY)
+        let labelHit = canvas.dimensionConstraintAnnotationHit(at: labelPoint, in: pageRect)
+        #expect(labelHit?.constraint.id == constraint.id)
+        #expect(labelHit?.labelOnly == true)
+
+        let lineHit = canvas.dimensionConstraintAnnotationHit(at: layout.shiftedStart, in: pageRect)
+        #expect(lineHit?.constraint.id == constraint.id)
+        #expect(lineHit?.labelOnly == false)
+      }
+    }
     menu.exportPDFPanel()
     editor.actions.output.confirmOutputRequest(saveURL: pdf)
     let output = try #require(PDFDocument(url: pdf))
@@ -570,6 +606,28 @@ struct EditorLiveTests {
   }
 
   private func click(_ target: ModelPoint, in editor: AppCoordinator) throws {
+    try withCanvas(in: editor) { canvas, window in
+      let point = canvas.canvasPoint(for: target, in: canvas.pageRect(in: canvas.bounds))
+      let inWindow = canvas.convert(point, to: nil)
+      for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        let event = try #require(
+          NSEvent.mouseEvent(
+            with: type, location: inWindow, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+            pressure: 1))
+        switch type {
+        case .leftMouseDown: canvas.mouseDown(with: event)
+        default: canvas.mouseUp(with: event)
+        }
+      }
+    }
+  }
+
+  private func withCanvas(
+    in editor: AppCoordinator,
+    interact: (LeatherCanvasView, NSWindow) throws -> Void
+  ) throws {
     let props = WorkspaceViewPropsFactory(
       actions: editor.actions, inspectorPresentation: editor.inspectorPresentation,
       canvasPresentation: editor.canvasPresentation)
@@ -588,20 +646,7 @@ struct EditorLiveTests {
     hosted.layoutSubtreeIfNeeded()
 
     let canvas = try #require(findCanvas(in: hosted))
-    let point = canvas.canvasPoint(for: target, in: canvas.pageRect(in: canvas.bounds))
-    let inWindow = canvas.convert(point, to: nil)
-    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-      let event = try #require(
-        NSEvent.mouseEvent(
-          with: type, location: inWindow, modifierFlags: [],
-          timestamp: ProcessInfo.processInfo.systemUptime,
-          windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-          pressure: 1))
-      switch type {
-      case .leftMouseDown: canvas.mouseDown(with: event)
-      default: canvas.mouseUp(with: event)
-      }
-    }
+    try interact(canvas, window)
   }
 
   private func findCanvas(in view: NSView) -> LeatherCanvasView? {
