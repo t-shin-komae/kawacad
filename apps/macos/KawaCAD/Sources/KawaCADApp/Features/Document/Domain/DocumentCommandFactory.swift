@@ -1402,7 +1402,7 @@ struct DocumentCommandFactory {
     _ constraint: ProjectConstraint,
     parameter: ProjectParameter
   ) -> DocumentCommandRequest? {
-    guard constraint.rawKind != "angle" else {
+    guard !constraint.isAngleDimension else {
       return nil
     }
     return DocumentCommandRequest(

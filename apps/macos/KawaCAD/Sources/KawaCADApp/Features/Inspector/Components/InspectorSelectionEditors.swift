@@ -656,7 +656,7 @@ struct ConstraintValueEditor: View {
         unit: constraint.isAngleDimension ? "°" : "mm",
         onCommit: commit
       )
-      if constraint.rawKind != "angle", !appState.parameters.isEmpty {
+      if !constraint.isAngleDimension, !appState.parameters.isEmpty {
         Picker(
           AppStrings.tr("inspector.parameter"),
           selection: Binding(
