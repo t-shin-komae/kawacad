@@ -653,7 +653,7 @@ pub(in crate::document) fn matches_control_point_for_entity(
             EntityKind::LineSegment(_) | EntityKind::CenterLine(_),
             ControlPointKind::Start | ControlPointKind::End
         ) | (
-            EntityKind::Circle(_) | EntityKind::Arc(_),
+            EntityKind::Circle(_) | EntityKind::Arc(_) | EntityKind::Ellipse(_),
             ControlPointKind::Center
         ) | (
             EntityKind::Arc(_),
@@ -805,6 +805,7 @@ pub(in crate::document) fn point_from_entity_control_point(
         (EntityKind::LineSegment(line) | EntityKind::CenterLine(line), ControlPointKind::End) => {
             Ok(line.end)
         }
+        (EntityKind::Ellipse(ellipse), ControlPointKind::Center) => Ok(ellipse.center),
         (EntityKind::Circle(circle), ControlPointKind::Center) => Ok(circle.center),
         (EntityKind::CubicBezier(curve), ControlPointKind::Start) => Ok(curve.start),
         (EntityKind::CubicBezier(curve), ControlPointKind::End) => Ok(curve.end),

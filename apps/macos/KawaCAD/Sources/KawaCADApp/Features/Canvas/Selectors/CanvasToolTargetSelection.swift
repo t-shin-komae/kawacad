@@ -14,6 +14,7 @@ enum CanvasTargetKind: Hashable {
   case centerLine
   case circle
   case arc
+  case ellipse
   case cubicBezier
   case entity
 }
@@ -31,6 +32,8 @@ extension CanvasTargetKind {
       return target.controlPoint == nil && target.entityKind == .circle
     case .arc:
       return target.controlPoint == nil && target.entityKind == .arc
+    case .ellipse:
+      return target.controlPoint == nil && target.entityKind == .ellipse
     case .cubicBezier:
       return target.controlPoint == nil && target.entityKind == .cubicBezier
     case .entity:
@@ -128,6 +131,8 @@ extension CanvasTool {
       return .pointFirst([.point])
     case .symmetric:
       return .pointFirst([.point, .line, .centerLine])
+    case .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle:
+      return .entityOnly([.ellipse])
     case .diameter:
       return .entityOnly([.circle])
     case .radius:

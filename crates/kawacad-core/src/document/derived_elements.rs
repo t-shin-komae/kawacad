@@ -1496,12 +1496,13 @@ fn fillet_source_line(entity: &Entity) -> CommandResult<LineSegment> {
             field: "fillet source",
             reason: "line-arc fillets are not implemented yet",
         }),
-        EntityKind::CubicBezier(_) | EntityKind::Circle(_) | EntityKind::Point(_) => {
-            Err(CommandError::InvalidValue {
-                field: "fillet source",
-                reason: "source entity must be a line segment or arc",
-            })
-        }
+        EntityKind::CubicBezier(_)
+        | EntityKind::Circle(_)
+        | EntityKind::Point(_)
+        | EntityKind::Ellipse(_) => Err(CommandError::InvalidValue {
+            field: "fillet source",
+            reason: "source entity must be a line segment or arc",
+        }),
     }
 }
 
@@ -2045,7 +2046,7 @@ fn reverse_source_entity(entity: &Entity) -> CommandResult<Entity> {
             start_angle_rad: arc.start_angle_rad + arc.sweep_angle_rad,
             sweep_angle_rad: -arc.sweep_angle_rad,
         }),
-        EntityKind::Circle(_) | EntityKind::Point(_) => {
+        EntityKind::Circle(_) | EntityKind::Point(_) | EntityKind::Ellipse(_) => {
             return Err(CommandError::InvalidValue {
                 field: "offset source",
                 reason: "source cannot be reversed",
@@ -2172,6 +2173,10 @@ fn offset_entity(context: OffsetEntityContext<'_>) -> CommandResult<(Vec<Entity>
         EntityKind::Point(_) => Err(CommandError::InvalidValue {
             field: "offset source",
             reason: "points cannot be offset",
+        }),
+        EntityKind::Ellipse(_) => Err(CommandError::InvalidValue {
+            field: "offset source",
+            reason: "ellipses cannot be offset",
         }),
     }
 }
@@ -2402,6 +2407,7 @@ fn source_start_point(entity: &Entity) -> Option<Point2> {
             circle.center.y_mm,
         )),
         EntityKind::Point(point) => Some(point),
+        EntityKind::Ellipse(_) => None,
     }
 }
 
@@ -2418,6 +2424,7 @@ fn source_end_point(entity: &Entity) -> Option<Point2> {
             circle.center.y_mm,
         )),
         EntityKind::Point(point) => Some(point),
+        EntityKind::Ellipse(_) => None,
     }
 }
 

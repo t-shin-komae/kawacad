@@ -2,6 +2,7 @@ import models.LineEdits
 import models.DrivingEdits
 import models.DerivedGeometry
 import spec.GeometryPolicy
+import spec.Ellipse
 import Lean
 
 /-!
@@ -31,6 +32,8 @@ structure Figure where
   radius : Option Float
   start_degrees : Option Float
   sweep_degrees : Option Float
+  ellipse_axes : Option (List Float)
+  ellipse_angle_degrees : Option Float
   deriving FromJson
 
 /-- 観測値には候補の形状だけでなく、公開 API のプレビュー、確定、履歴の結果も含める。
@@ -360,6 +363,17 @@ def twoFixedArcEndsSolution (o : Observation) : Bool :=
     (figure o "arc" "arc").any (fun arc => arc.radius.any (near · 13) &&
       arc.points.any (fun p => atPoint p 0 12 || atPoint p 0 (-12)))
 
+def ellipseAxisOrder (o : Observation) : Bool := Id.run do
+  let before : Geometry.Ellipse := ⟨⟨10, 20⟩, 60, 30, 30⟩
+  let after : Geometry.Ellipse := ⟨⟨10, 20⟩, 60, 70, 30⟩
+  have _ : before.AxisEdit after .second 70 :=
+    ⟨⟨by decide, by decide⟩, rfl, rfl, rfl, rfl⟩
+  let some ellipse := figure o "ellipse" "ellipse" | return false
+  let some [first, second] := ellipse.ellipse_axes | return false
+  return near first (signedFloat after.firstAxis) && near second (signedFloat after.secondAxis) &&
+    ellipse.points.any (fun p => atPoint p (signedFloat after.center.x) (signedFloat after.center.y)) &&
+    ellipse.ellipse_angle_degrees.any (fun d => near d (signedFloat after.angleDegrees))
+
 def scenarios : List Scenario :=
   [⟨"support-distance", succeed supportSolution⟩,
    ⟨"support-distance-reordered", succeed supportSolution⟩,
@@ -449,6 +463,7 @@ def scenarios : List Scenario :=
       [("marker-preserved", o.marker_count == 1 && o.marker_positions.length == 1)]⟩,
    ⟨"deleted-dimension-annotation", succeed (fun o => o.dimension_label_offsets.isEmpty)⟩,
    ⟨"reused-dimension-id", succeed (fun o => o.dimension_label_offsets == [[0,0]])⟩,
+   ⟨"ellipse-axis-order", succeed ellipseAxisOrder⟩,
    ⟨"duplicate-constraint-update", reject (some "duplicateConstraint")⟩,
    ⟨"duplicate-segment-dimension", reject (some "duplicateConstraint")⟩,
    ⟨"duplicate-segment-dimension-from-measurement", fun o =>

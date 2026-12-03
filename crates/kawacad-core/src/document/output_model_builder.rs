@@ -182,6 +182,10 @@ impl OutputModelBuilder {
                 center_mm: local_point(*center_mm, page_center),
                 radius_mm: *radius_mm,
             },
+            OutputGraphicGeometry::Ellipse(ellipse) => OutputGraphicGeometry::Ellipse(Ellipse {
+                center: local_point(ellipse.center, page_center),
+                ..*ellipse
+            }),
             OutputGraphicGeometry::CubicBezier {
                 start_mm,
                 start_handle_mm,
@@ -229,6 +233,7 @@ impl OutputModelBuilder {
                 EntityKind::Point(_) => OutputGraphicKind::Point,
                 EntityKind::LineSegment(_) => OutputGraphicKind::LineSegment,
                 EntityKind::Circle(_) => OutputGraphicKind::Circle,
+                EntityKind::Ellipse(_) => OutputGraphicKind::Ellipse,
                 EntityKind::Arc(_) => OutputGraphicKind::Arc,
                 EntityKind::CubicBezier(_) => OutputGraphicKind::CubicBezier,
                 EntityKind::CenterLine(_) => OutputGraphicKind::CenterLine,
@@ -239,6 +244,7 @@ impl OutputModelBuilder {
                     start_mm: line.start,
                     end_mm: line.end,
                 },
+                EntityKind::Ellipse(ellipse) => OutputGraphicGeometry::Ellipse(ellipse),
                 EntityKind::Circle(circle) => OutputGraphicGeometry::Circle {
                     center_mm: circle.center,
                     radius_mm: circle.radius_mm,
@@ -303,13 +309,23 @@ impl OutputModelBuilder {
             | ConstraintKind::LineLineDistance
             | ConstraintKind::SegmentLength
             | ConstraintKind::Diameter
-            | ConstraintKind::Radius => resolve_length_value_mm(
+            | ConstraintKind::Radius
+            | ConstraintKind::EllipseFirstAxis
+            | ConstraintKind::EllipseSecondAxis => resolve_length_value_mm(
                 &document.parameters,
                 constraint.value.as_ref(),
                 "output dimension label value",
             )
             .ok()
             .map(format_length_label),
+            ConstraintKind::EllipseAngle => {
+                ellipse_dimension(&document.entities, constraint.kind, &constraint.targets)
+                    .ok()
+                    .and_then(|value| match value {
+                        ConstraintValue::FixedDegrees(degrees) => Some(format_angle_label(degrees)),
+                        _ => None,
+                    })
+            }
             ConstraintKind::Angle => {
                 resolve_degrees_value(constraint.value.as_ref(), "output angle label value")
                     .ok()
@@ -412,7 +428,12 @@ impl OutputModelBuilder {
             ConstraintTarget::ControlPoint { .. } => {
                 point_for_target(&document.entities, target).ok()
             }
-            ConstraintTarget::Entity(_) => {
+            ConstraintTarget::Entity(id) => {
+                if let Some(EntityKind::Ellipse(ellipse)) =
+                    document.entity(id).map(|entity| &entity.kind)
+                {
+                    return Some(ellipse.center);
+                }
                 if let Ok(point) = point_for_target(&document.entities, target) {
                     return Some(point);
                 }
@@ -629,6 +650,15 @@ fn output_bounds_for_entity(entity: &Entity) -> OutputBoundsMm {
             output_bounds_for_line_segment(*line)
         }
         EntityKind::Circle(circle) => output_bounds_for_circle(*circle),
+        EntityKind::Ellipse(ellipse) => {
+            let extent = ellipse.half_extents();
+            OutputBoundsMm {
+                min_x_mm: ellipse.center.x_mm - extent.x_mm,
+                max_x_mm: ellipse.center.x_mm + extent.x_mm,
+                min_y_mm: ellipse.center.y_mm - extent.y_mm,
+                max_y_mm: ellipse.center.y_mm + extent.y_mm,
+            }
+        }
         EntityKind::Arc(arc) => output_bounds_for_arc(arc),
         EntityKind::CubicBezier(curve) => {
             let mut bounds = OutputBoundsMm::from_point(curve.start);

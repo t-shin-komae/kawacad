@@ -929,3 +929,13 @@
 "dimension_side_change.after" = "変更後";
 "dimension_side_change.accept" = "この形で更新";
 "dimension_side_change.applied" = "プレビューの形で寸法を更新しました。";
+
+"tool.ellipse" = "楕円";
+"tool.idle.ellipse" = "楕円の中心を指定";
+"tool.ellipse.first_axis" = "第1半軸の端を指定";
+"tool.ellipse.second_axis" = "第2半軸の長さを指定";
+"status.ellipse_requires_axes" = "半軸の長さをゼロより大きくしてください";
+"tool.ellipse_first_axis" = "楕円の第1軸長";
+"tool.ellipse_second_axis" = "楕円の第2軸長";
+"tool.ellipse_angle" = "楕円の角度";
+"tool.ellipse.select" = "楕円の輪郭を選択";

@@ -73,6 +73,8 @@ pub enum EntityKind {
     Circle(Circle),
     /// 中心、半径、開始角、掃引角で表す円弧。
     Arc(Arc),
+    /// 互いに直交する2軸を持つ閉じた楕円。
+    Ellipse(Ellipse),
     /// 3次ベジェ曲線。
     CubicBezier(CubicBezier),
     /// 対称拘束に使う補助中心線。
@@ -95,6 +97,14 @@ impl EntityKind {
             Self::Circle(circle) => {
                 validate_point(circle.center)?;
                 validate_positive_length(circle.radius_mm, "circle radius")
+            }
+            Self::Ellipse(ellipse) => {
+                validate_point(ellipse.center)?;
+                validate_positive_length(ellipse.first_radius_mm, "ellipse first radius")?;
+                validate_positive_length(ellipse.second_radius_mm, "ellipse second radius")?;
+                validate_finite(2.0 * ellipse.first_radius_mm, "ellipse first axis length")?;
+                validate_finite(2.0 * ellipse.second_radius_mm, "ellipse second axis length")?;
+                validate_finite(ellipse.angle_rad, "ellipse axis angle")
             }
             Self::CubicBezier(curve) => curve.validate(),
             Self::Arc(arc) => {
@@ -160,6 +170,43 @@ pub struct Circle {
     pub center: Point2,
     /// 円の半径。単位はミリメートル。
     pub radius_mm: f64,
+}
+
+/// 軸の順序を保持する楕円。角度は第1軸の向き。
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ellipse {
+    /// 楕円の中心。
+    pub center: Point2,
+    /// 第1半軸の長さ。単位はミリメートル。
+    pub first_radius_mm: f64,
+    /// 第2半軸の長さ。単位はミリメートル。
+    pub second_radius_mm: f64,
+    /// 第1軸の向き。単位はラジアン。
+    pub angle_rad: f64,
+}
+
+impl Ellipse {
+    /// 第1軸の正方向を始点とする媒介変数上の点。
+    pub fn point(self, phase_rad: f64) -> Point2 {
+        let (sin_phase, cos_phase) = phase_rad.sin_cos();
+        let (sin_angle, cos_angle) = self.angle_rad.sin_cos();
+        let u = self.first_radius_mm * cos_phase;
+        let v = self.second_radius_mm * sin_phase;
+        Point2::new(
+            self.center.x_mm + u * cos_angle - v * sin_angle,
+            self.center.y_mm + u * sin_angle + v * cos_angle,
+        )
+    }
+
+    /// 作図座標上の外接矩形の半幅と半高さ。
+    pub fn half_extents(self) -> Point2 {
+        let (sin, cos) = self.angle_rad.sin_cos();
+        Point2::new(
+            (self.first_radius_mm * cos).hypot(self.second_radius_mm * sin),
+            (self.first_radius_mm * sin).hypot(self.second_radius_mm * cos),
+        )
+    }
 }
 
 /// モデル空間上の円弧。

@@ -221,7 +221,7 @@ extension CanvasActionHandler {
 
   @discardableResult
   func setConstraintValue(_ constraint: ProjectConstraint, valueMM: Double) -> Bool {
-    if constraint.rawKind == "angle" {
+    if constraint.isAngleDimension {
       guard valueMM.isFinite else {
         statusMessage = AppStrings.tr("status.constraint_angle_requires_finite_degrees")
         return false
@@ -261,7 +261,7 @@ extension CanvasActionHandler {
   @discardableResult
   func setConstraintParameter(_ constraint: ProjectConstraint, parameter: ProjectParameter) -> Bool
   {
-    guard constraint.rawKind != "angle" else {
+    guard !constraint.isAngleDimension else {
       statusMessage = AppStrings.tr("status.angle_constraint_requires_fixed_degrees")
       return false
     }

@@ -159,7 +159,8 @@ extension CanvasGeometrySource {
       let annotation = dimensionConstraintDisplayAnnotation(for: constraint.id)
       guard annotation.visible else { continue }
       switch constraint.rawKind {
-      case "segmentLength", "distance", "pointLineDistance", "lineLineDistance", "diameter":
+      case "segmentLength", "distance", "pointLineDistance", "lineLineDistance", "diameter",
+        "ellipseFirstAxis", "ellipseSecondAxis":
         guard let start = resolved.startMM, let end = resolved.endMM else { continue }
         if let hit = dimensionConstraintLineHit(
           constraint: constraint,
@@ -201,7 +202,7 @@ extension CanvasGeometrySource {
         ) {
           return hit
         }
-      case "angle":
+      case "angle", "ellipseAngle":
         guard let overlay = angleConstraintOverlay(for: constraint),
           let hit = angleDimensionConstraintHit(
             constraint: constraint,

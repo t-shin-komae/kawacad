@@ -155,6 +155,7 @@ enum CanvasGeometry: Hashable {
   case line(start: ModelPoint, end: ModelPoint, centerLine: Bool)
   case circle(center: ModelPoint, radiusMM: Double)
   case arc(center: ModelPoint, radiusMM: Double, startAngleRad: Double, sweepAngleRad: Double)
+  case ellipse(CanvasEllipse)
   case cubicBezier(CanvasBezier)
   case unsupported
 
@@ -171,6 +172,9 @@ enum CanvasGeometry: Hashable {
       return .arc(
         center: center.translatedBy(dxMM: dxMM, dyMM: dyMM), radiusMM: radiusMM,
         startAngleRad: startAngleRad, sweepAngleRad: sweepAngleRad)
+    case .ellipse(var ellipse):
+      ellipse.center = ellipse.center.translatedBy(dxMM: dxMM, dyMM: dyMM)
+      return .ellipse(ellipse)
     case .cubicBezier(let curve):
       return .cubicBezier(curve.mapPoints { $0.translatedBy(dxMM: dxMM, dyMM: dyMM) })
     case .unsupported: return self
@@ -185,7 +189,7 @@ enum CanvasGeometry: Hashable {
       return [
         AppStrings.tr("geometry.control_point.start"), AppStrings.tr("geometry.control_point.end"),
       ]
-    case .circle, .arc:
+    case .circle, .arc, .ellipse:
       return [AppStrings.tr("geometry.control_point.center")]
     case .cubicBezier:
       return [
@@ -518,6 +522,8 @@ struct CanvasEntity: Identifiable, Hashable {
         (controlPointSelectionTarget(.arcStart, point: start), start),
         (controlPointSelectionTarget(.arcEnd, point: end), end),
       ]
+    case .ellipse(let ellipse):
+      return [(controlPointSelectionTarget(.center, point: ellipse.center), ellipse.center)]
     case .cubicBezier(let curve):
       return [
         (controlPointSelectionTarget(.start, point: curve.start), curve.start),
@@ -624,6 +630,8 @@ struct CanvasEntity: Identifiable, Hashable {
           "sweepAngleRad": sweepAngleRad,
         ]
       ]
+    case .ellipse(let ellipse):
+      kindPayload = ["ellipse": ellipse.jsonObject]
     case .cubicBezier(let curve):
       kindPayload = ["cubicBezier": curve.jsonObject]
     case .unsupported:
@@ -735,6 +743,7 @@ struct CanvasEntity: Identifiable, Hashable {
           )
         }
       case "center":
+        if case .ellipse(let ellipse) = geometry { return ellipse.center }
         switch geometry {
         case .circle(let center, _),
           .arc(let center, _, _, _):

@@ -1318,6 +1318,9 @@ fn constraint_kind_name(kind: ConstraintKind) -> &'static str {
         ConstraintKind::Fixed => "fixed",
         ConstraintKind::Diameter => "diameter",
         ConstraintKind::Radius => "radius",
+        ConstraintKind::EllipseFirstAxis => "ellipseFirstAxis",
+        ConstraintKind::EllipseSecondAxis => "ellipseSecondAxis",
+        ConstraintKind::EllipseAngle => "ellipseAngle",
         ConstraintKind::EqualSegmentLength => "equalSegmentLength",
     }
 }

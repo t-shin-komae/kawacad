@@ -112,6 +112,8 @@ pub enum OutputGraphicKind {
     LineSegment,
     /// 円。
     Circle,
+    /// 楕円。
+    Ellipse,
     /// 円弧。
     Arc,
     /// 3次ベジェ曲線。
@@ -148,6 +150,8 @@ pub enum OutputGraphicGeometry {
         /// 半径。
         radius_mm: f64,
     },
+    /// 楕円。
+    Ellipse(crate::geometry::Ellipse),
     /// 円弧。
     Arc {
         /// 中心。

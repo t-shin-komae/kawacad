@@ -5,6 +5,17 @@
   "type": "object",
   "description": "Machine-readable contract for UI/Core pipe JSON messages used by KawaCAD.",
   "$defs": {
+    "ellipse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["center", "firstRadiusMm", "secondRadiusMm", "angleRad"],
+      "properties": {
+        "center": { "$ref": "#/$defs/pointMm" },
+        "firstRadiusMm": { "type": "number", "exclusiveMinimum": 0.000001 },
+        "secondRadiusMm": { "type": "number", "exclusiveMinimum": 0.000001 },
+        "angleRad": { "type": "number" }
+      }
+    },
     "pointMm": {
       "type": "object",
       "additionalProperties": false,
@@ -986,6 +997,9 @@
                 "fixed",
                 "diameter",
                 "radius",
+                "ellipseFirstAxis",
+                "ellipseSecondAxis",
+                "ellipseAngle",
                 "equalSegmentLength",
                 "regularPolygon"
               ]
@@ -1035,6 +1049,9 @@
             "fixed",
             "diameter",
             "radius",
+            "ellipseFirstAxis",
+            "ellipseSecondAxis",
+            "ellipseAngle",
             "equalSegmentLength",
             "regularPolygon"
           ]
@@ -1321,6 +1338,15 @@
           "additionalProperties": false,
           "required": ["kind", "payload"],
           "properties": {
+            "kind": { "const": "ellipse" },
+            "payload": { "$ref": "#/$defs/ellipse" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "payload"],
+          "properties": {
             "kind": { "const": "cubicBezier" },
             "payload": {
               "type": "object",
@@ -1345,7 +1371,7 @@
         "entityId": { "type": "string", "minLength": 1 },
         "kind": {
           "type": "string",
-          "enum": ["point", "lineSegment", "circle", "arc", "centerLine", "cubicBezier"]
+          "enum": ["point", "lineSegment", "circle", "arc", "centerLine", "cubicBezier", "ellipse"]
         },
         "geometry": { "$ref": "#/$defs/outputGraphicGeometry" },
         "style": { "$ref": "#/$defs/layerStyle" }
@@ -1525,6 +1551,23 @@
                 "radius_mm": { "type": "number" },
                 "start_angle_rad": { "type": "number" },
                 "sweep_angle_rad": { "type": "number" },
+                "style": { "$ref": "#/$defs/layerStyle" }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "payload"],
+          "properties": {
+            "kind": { "const": "strokeEllipse" },
+            "payload": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ellipse", "style"],
+              "properties": {
+                "ellipse": { "$ref": "#/$defs/ellipse" },
                 "style": { "$ref": "#/$defs/layerStyle" }
               }
             }

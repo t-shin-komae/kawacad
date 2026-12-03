@@ -45,6 +45,9 @@ struct CanvasMarqueeSelection {
         startAngleRad: startAngleRad,
         sweepAngleRad: sweepAngleRad
       ).allSatisfy(rect.contains)
+    case .ellipse(let ellipse):
+      rect.contains(ModelPoint(xMM: ellipse.bounds.minX, yMM: ellipse.bounds.minY))
+        && rect.contains(ModelPoint(xMM: ellipse.bounds.maxX, yMM: ellipse.bounds.maxY))
     case .cubicBezier(let curve):
       curve.sampledPoints().allSatisfy(rect.contains)
     case .unsupported:
@@ -68,6 +71,8 @@ struct CanvasMarqueeSelection {
         sweepAngleRad: sweepAngleRad,
         rect: rect
       )
+    case .ellipse(let ellipse):
+      ellipse.intersects(minX: rect.minX, maxX: rect.maxX, minY: rect.minY, maxY: rect.maxY)
     case .cubicBezier(let curve):
       {
         let points = curve.sampledPoints()

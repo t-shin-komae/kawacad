@@ -15,8 +15,17 @@ struct CanvasHitTesting {
       displayEntities
       .reversed()
       .filter {
-        if case .cubicBezier(let curve) = $0.geometry {
-          return curve.path(transform: coordinateSpace.canvasPoint(for:))
+        let path: CGPath?
+        switch $0.geometry {
+        case .cubicBezier(let curve):
+          path = curve.path(transform: coordinateSpace.canvasPoint(for:))
+        case .ellipse(let ellipse):
+          path = ellipse.path(transform: coordinateSpace.canvasPoint(for:))
+        default: path = nil
+        }
+        if let path {
+          return
+            path
             .copy(
               strokingWithWidth: 2 * CanvasMetrics.entityLineHitTolerancePx,
               lineCap: .round, lineJoin: .round, miterLimit: 1
@@ -227,6 +236,8 @@ struct CanvasHitTesting {
     case .circle(let center, let radiusMM), .arc(let center, let radiusMM, _, _):
       return rect(forCircleAt: center, radiusMM: radiusMM)
 
+    case .ellipse(let ellipse):
+      return ellipse.path(transform: coordinateSpace.canvasPoint(for:)).boundingBoxOfPath
     case .cubicBezier(let curve):
       return curve.path(transform: coordinateSpace.canvasPoint(for:)).boundingBoxOfPath
     case .unsupported:

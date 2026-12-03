@@ -152,6 +152,9 @@ pub(in crate::document) fn apply_constraint_effect_to_entities(
         }
         ConstraintKind::Diameter => apply_diameter_constraint(parameters, entities, constraint),
         ConstraintKind::Radius => apply_radius_constraint(parameters, entities, constraint),
+        ConstraintKind::EllipseFirstAxis
+        | ConstraintKind::EllipseSecondAxis
+        | ConstraintKind::EllipseAngle => apply_ellipse_dimension(parameters, entities, constraint),
         ConstraintKind::Distance => apply_distance_constraint(parameters, entities, constraint),
         ConstraintKind::HorizontalDistance => {
             apply_axis_distance_constraint(parameters, entities, constraint, Axis::Horizontal)

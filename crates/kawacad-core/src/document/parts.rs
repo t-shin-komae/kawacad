@@ -1180,6 +1180,22 @@ fn closed_loops(entities: &[Entity]) -> Vec<ClosedLoop> {
     let mut segments = Vec::new();
     for entity in entities {
         match entity.kind {
+            EntityKind::Ellipse(ellipse) => {
+                let radius = ellipse.first_radius_mm.max(ellipse.second_radius_mm);
+                // Bound the chord error using the larger radius of the affine circle.
+                let step = 4.0 * (CURVE_TOLERANCE_MM / (2.0 * radius)).sqrt();
+                let count = (std::f64::consts::TAU / step).ceil().clamp(32.0, 2048.0) as u32;
+                let vertices = (0..count)
+                    .map(|index| {
+                        ellipse.point(std::f64::consts::TAU * f64::from(index) / f64::from(count))
+                    })
+                    .collect::<Vec<_>>();
+                result.push(ClosedLoop {
+                    ids: vec![entity.id.clone()],
+                    area: signed_area(&vertices),
+                    vertices,
+                });
+            }
             EntityKind::Circle(circle) => {
                 let vertices = (0..64)
                     .map(|index| {
@@ -1336,6 +1352,7 @@ fn entity_anchor(entity: &Entity) -> Point2 {
             (line.start.y_mm + line.end.y_mm) / 2.0,
         ),
         EntityKind::Circle(circle) => circle.center,
+        EntityKind::Ellipse(ellipse) => ellipse.center,
         EntityKind::Arc(arc) => arc_point(arc, 0.5),
         EntityKind::CubicBezier(curve) => curve.point(0.5),
     }

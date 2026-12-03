@@ -59,6 +59,12 @@ pub(in crate::document) fn entities_approximately_equal(lhs: &[Entity], rhs: &[E
                 points_approximately_equal(lhs.center, rhs.center)
                     && approx_eq(lhs.radius_mm, rhs.radius_mm)
             }
+            (EntityKind::Ellipse(a), EntityKind::Ellipse(b)) => {
+                points_close(a.center, b.center)
+                    && approx_eq(a.first_radius_mm, b.first_radius_mm)
+                    && approx_eq(a.second_radius_mm, b.second_radius_mm)
+                    && approx_eq(a.angle_rad, b.angle_rad)
+            }
             (EntityKind::CubicBezier(a), EntityKind::CubicBezier(b)) => {
                 points_close(a.start, b.start)
                     && points_close(a.end, b.end)

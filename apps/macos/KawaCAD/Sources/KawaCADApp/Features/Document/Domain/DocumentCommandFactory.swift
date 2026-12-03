@@ -452,7 +452,7 @@ struct DocumentCommandFactory {
       ]
       if let axis { lineGesture["axis"] = axis }
       gesture = lineGesture
-    case .select, .rectangle, .bezier, .regularPentagon, .regularHexagon, .regularOctagon,
+    case .select, .rectangle, .bezier, .ellipse, .regularPentagon, .regularHexagon, .regularOctagon,
       .roundHole,
       .stitchStartPoint, .freeText, .mirrorCopy, .trimLine,
       .extendLine, .coincident,
@@ -463,7 +463,8 @@ struct DocumentCommandFactory {
       .angle, .symmetric, .pointOnLine, .midpoint, .pointOnCircle, .pointOnCirclePlacement,
       .distance, .horizontalDistance,
       .verticalDistance,
-      .lineLineDistance, .segmentLength, .diameter, .radius, .fixed, .offset, .fillet,
+      .lineLineDistance, .segmentLength, .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis,
+      .ellipseAngle, .fixed, .offset, .fillet,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
       return nil
@@ -1374,7 +1375,7 @@ struct DocumentCommandFactory {
     valueMM: Double
   ) -> DocumentCommandRequest? {
     let value: CoreJSONValue
-    if constraint.rawKind == "angle" {
+    if constraint.isAngleDimension {
       guard valueMM.isFinite else {
         return nil
       }
@@ -1401,7 +1402,7 @@ struct DocumentCommandFactory {
     _ constraint: ProjectConstraint,
     parameter: ProjectParameter
   ) -> DocumentCommandRequest? {
-    guard constraint.rawKind != "angle" else {
+    guard !constraint.isAngleDimension else {
       return nil
     }
     return DocumentCommandRequest(

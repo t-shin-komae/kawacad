@@ -49,7 +49,7 @@ extension CanvasDrawing {
       }
 
       switch constraint.rawKind {
-      case "angle":
+      case "angle", "ellipseAngle":
         guard let overlay = angleConstraintOverlay(for: constraint) else {
           continue
         }
@@ -133,7 +133,7 @@ extension CanvasDrawing {
             highlighted: highlighted
           )
         )
-      case "diameter":
+      case "diameter", "ellipseFirstAxis", "ellipseSecondAxis":
         guard let start = resolved.startMM, let end = resolved.endMM else {
           continue
         }

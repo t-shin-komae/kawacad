@@ -10,7 +10,7 @@ use kawacad_core::derived::{
     DerivedElement, DerivedElementKind, Fillet, OffsetCurve, OffsetDirection,
 };
 use kawacad_core::document::{DerivedElementPreflightKind, ProjectDocument};
-use kawacad_core::geometry::{Entity, EntityKind, Point2};
+use kawacad_core::geometry::{Ellipse, Entity, EntityKind, Point2};
 use kawacad_core::measurement::MeasurementAnnotationKind;
 use kawacad_core::snapshot::CanvasViewMode;
 use kawacad_core::stitch_start_points::StitchStartPoint;
@@ -47,6 +47,8 @@ struct Figure {
     radius: Option<f64>,
     start_degrees: Option<f64>,
     sweep_degrees: Option<f64>,
+    ellipse_axes: Option<[f64; 2]>,
+    ellipse_angle_degrees: Option<f64>,
 }
 
 #[derive(Serialize)]
@@ -127,7 +129,15 @@ fn figure(entity: Entity) -> Figure {
         EntityKind::Arc(arc) => Some(arc.start_angle_rad.to_degrees()),
         _ => None,
     };
+    let (ellipse_axes, ellipse_angle_degrees) = match entity.kind {
+        EntityKind::Ellipse(e) => (
+            Some([2.0 * e.first_radius_mm, 2.0 * e.second_radius_mm]),
+            Some(e.angle_rad.to_degrees()),
+        ),
+        _ => (None, None),
+    };
     let (kind, points, radius, sweep_degrees) = match entity.kind {
+        EntityKind::Ellipse(e) => ("ellipse", vec![coordinates(e.center)], None, None),
         EntityKind::Point(p) => ("point", vec![coordinates(p)], None, None),
         EntityKind::LineSegment(l) | EntityKind::CenterLine(l) => (
             "line",
@@ -165,6 +175,8 @@ fn figure(entity: Entity) -> Figure {
         radius,
         start_degrees,
         sweep_degrees,
+        ellipse_axes,
+        ellipse_angle_degrees,
     }
 }
 
@@ -1267,6 +1279,43 @@ fn single_offset(id: &'static str, source: Entity, direction: OffsetDirection) -
     )
 }
 
+fn ellipse_axis_edit() -> Observation {
+    let mut doc = ProjectDocument::new("Ellipse axis edit");
+    add(
+        &mut doc,
+        Cmd::AddEntity(Entity::new(
+            "ellipse",
+            EntityKind::Ellipse(Ellipse {
+                center: point(10.0, 20.0),
+                first_radius_mm: 30.0,
+                second_radius_mm: 15.0,
+                angle_rad: std::f64::consts::FRAC_PI_6,
+            }),
+        )),
+    );
+    add(
+        &mut doc,
+        Cmd::AddParameter(parameter("axis-size", "axis size", 30.0)),
+    );
+    add(
+        &mut doc,
+        Cmd::AddConstraint(constraint(
+            "second-axis",
+            K::EllipseSecondAxis,
+            vec![entity_target("ellipse")],
+            Some(V::Parameter("axis-size".to_owned())),
+        )),
+    );
+    observe_edit(
+        "ellipse-axis-order",
+        doc,
+        Cmd::SetParameterValue {
+            parameter_id: "axis-size".to_owned(),
+            value_mm: 70.0,
+        },
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
@@ -1410,6 +1459,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         duplicate_constraint_update(),
         duplicate_segment_dimension(false),
         duplicate_segment_dimension(true),
+        ellipse_axis_edit(),
     ];
     serde_json::to_writer(std::io::stdout().lock(), observations.as_slice())?;
     Ok(())

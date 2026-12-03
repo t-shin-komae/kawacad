@@ -1,6 +1,6 @@
 //! OS 非依存の Output Engine。
 
-use kawacad_core::geometry::Point2;
+use kawacad_core::geometry::{Ellipse, Point2};
 use kawacad_core::layers::{LayerStyle, LinePattern, Rgba};
 use kawacad_core::output::{
     OutputDocumentModel, OutputGraphicGeometry, OutputTextKind, PrintableAreaMm,
@@ -74,6 +74,13 @@ pub enum PrintRenderCommand {
         radius_mm: f64,
         start_angle_rad: f64,
         sweep_angle_rad: f64,
+        style: LayerStyle,
+    },
+    /// 楕円を描画する。
+    StrokeEllipse {
+        /// ページ座標上の楕円。
+        ellipse: Ellipse,
+        /// 輪郭のスタイル。
         style: LayerStyle,
     },
     StrokeCubicBezier {
@@ -153,6 +160,12 @@ pub fn render_print(model: &OutputDocumentModel) -> Result<PrintRenderData, Rend
                         commands.push(PrintRenderCommand::StrokeCircle {
                             center_mm: rotate_point(*center_mm, page.rotation_deg),
                             radius_mm: *radius_mm,
+                            style: graphic.style,
+                        });
+                    }
+                    OutputGraphicGeometry::Ellipse(ellipse) => {
+                        commands.push(PrintRenderCommand::StrokeEllipse {
+                            ellipse: *ellipse,
                             style: graphic.style,
                         });
                     }
@@ -365,6 +378,31 @@ fn pdf_content_stream(page: &PrintRenderPage, _orientation: PrintOrientation) ->
                     *sweep_angle_rad,
                 ));
             }
+            PrintRenderCommand::StrokeEllipse { ellipse, style } => {
+                lines.push(pdf_stroke_style(*style));
+                let (sin, cos) = ellipse.angle_rad.sin_cos();
+                let transform = |point: Point2| {
+                    let u = point.x_mm * ellipse.first_radius_mm;
+                    let v = point.y_mm * ellipse.second_radius_mm;
+                    Point2::new(
+                        ellipse.center.x_mm + u * cos - v * sin,
+                        ellipse.center.y_mm + u * sin + v * cos,
+                    )
+                };
+                let origin = Point2::new(0.0, 0.0);
+                let step = std::f64::consts::FRAC_PI_4;
+                let segments = (0..8)
+                    .flat_map(|i| arc_segments(origin, 1.0, f64::from(i) * step, step))
+                    .map(|(start, first, second, end)| {
+                        (
+                            transform(start),
+                            transform(first),
+                            transform(second),
+                            transform(end),
+                        )
+                    });
+                lines.extend(pdf_curve_commands(page, segments, true));
+            }
             PrintRenderCommand::StrokeCubicBezier {
                 start_mm,
                 start_handle_mm,
@@ -453,29 +491,32 @@ fn pdf_arc_commands(
     start_angle_rad: f64,
     sweep_angle_rad: f64,
 ) -> Vec<String> {
-    let segments = arc_segments(center_mm, radius_mm, start_angle_rad, sweep_angle_rad);
+    pdf_curve_commands(
+        page,
+        arc_segments(center_mm, radius_mm, start_angle_rad, sweep_angle_rad),
+        false,
+    )
+}
+
+fn pdf_curve_commands(
+    page: &PrintRenderPage,
+    segments: impl IntoIterator<Item = (Point2, Point2, Point2, Point2)>,
+    closed: bool,
+) -> Vec<String> {
     let mut commands = Vec::new();
-    if let Some((start, control1, control2, end)) = segments.first() {
-        let start = page_to_pdf_space(page, *start);
-        commands.push(format!("{:.3} {:.3} m", start.x_mm, start.y_mm));
-        let first = page_to_pdf_space(page, *control1);
-        let second = page_to_pdf_space(page, *control2);
-        let end = page_to_pdf_space(page, *end);
+    for (index, (start, first, second, end)) in segments.into_iter().enumerate() {
+        if index == 0 {
+            let start = page_to_pdf_space(page, start);
+            commands.push(format!("{:.3} {:.3} m", start.x_mm, start.y_mm));
+        }
+        let [first, second, end] = [first, second, end].map(|point| page_to_pdf_space(page, point));
         commands.push(format!(
             "{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c",
             first.x_mm, first.y_mm, second.x_mm, second.y_mm, end.x_mm, end.y_mm
         ));
-        for (start, control1, control2, end) in segments.iter().skip(1) {
-            let _ = start;
-            let first = page_to_pdf_space(page, *control1);
-            let second = page_to_pdf_space(page, *control2);
-            let end = page_to_pdf_space(page, *end);
-            commands.push(format!(
-                "{:.3} {:.3} {:.3} {:.3} {:.3} {:.3} c",
-                first.x_mm, first.y_mm, second.x_mm, second.y_mm, end.x_mm, end.y_mm
-            ));
-        }
-        commands.push("S".to_string());
+    }
+    if !commands.is_empty() {
+        commands.push(if closed { "h S" } else { "S" }.to_owned());
     }
     commands
 }

@@ -565,7 +565,7 @@ enum LeatherCoreProcessAdapter {
       case "distance", "segmentLength":
         return AppStrings.tr("core.error.duplicate_length_dimension")
       case "horizontalDistance", "verticalDistance", "pointLineDistance", "lineLineDistance",
-        "angle", "radius", "diameter":
+        "angle", "radius", "diameter", "ellipseFirstAxis", "ellipseSecondAxis", "ellipseAngle":
         return AppStrings.tr("core.error.duplicate_driving_dimension")
       default:
         break
@@ -627,6 +627,7 @@ enum LeatherCoreProcessAdapter {
     case "line": return AppStrings.tr("core.target_kind.line")
     case "circle": return AppStrings.tr("core.target_kind.circle")
     case "arc": return AppStrings.tr("core.target_kind.arc")
+    case "ellipse": return AppStrings.tr("tool.ellipse")
     case "centerLine": return AppStrings.tr("core.target_kind.center_line")
     case "entity": return AppStrings.tr("core.target_kind.entity")
     case "controlPoint": return AppStrings.tr("core.target_kind.control_point")
@@ -1276,6 +1277,21 @@ enum LeatherCoreProcessAdapter {
       )
     }
 
+    if let payload = kindObject["ellipse"] as? [String: Any],
+      let center = modelPoint(from: payload["center"]),
+      let first = payload["firstRadiusMm"] as? Double,
+      let second = payload["secondRadiusMm"] as? Double,
+      let angle = payload["angleRad"] as? Double
+    {
+      return CanvasEntity(
+        id: id, label: EntityKind.ellipse.displayName, kind: .ellipse,
+        layerID: layerID, styleID: styleID,
+        geometry: .ellipse(
+          .init(
+            center: center, firstRadiusMM: first, secondRadiusMM: second,
+            angleRad: angle)))
+    }
+
     if let payload = kindObject["cubicBezier"] as? [String: Any],
       let start = modelPoint(from: payload["start"]),
       let startHandle = modelPoint(from: payload["startHandle"]),
@@ -1401,6 +1417,9 @@ enum LeatherCoreProcessAdapter {
     case "pointOnCircle": return AppStrings.tr("tool.point_on_circle")
     case "midpoint": return AppStrings.tr("tool.midpoint")
     case "segmentLength": return AppStrings.tr("tool.segment_length")
+    case "ellipseFirstAxis": return AppStrings.tr("tool.ellipse_first_axis")
+    case "ellipseSecondAxis": return AppStrings.tr("tool.ellipse_second_axis")
+    case "ellipseAngle": return AppStrings.tr("tool.ellipse_angle")
     case "angle": return AppStrings.tr("tool.angle")
     case "fixed": return AppStrings.tr("tool.fixed")
     case "diameter": return AppStrings.tr("tool.diameter")

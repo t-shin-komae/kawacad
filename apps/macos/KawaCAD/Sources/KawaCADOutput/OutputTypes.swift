@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 public enum OutputPrintOrientation: String, Codable, Equatable {
@@ -209,6 +210,7 @@ public enum OutputGraphicKind: String, Codable, Equatable {
   case lineSegment
   case circle
   case arc
+  case ellipse
   case cubicBezier
   case centerLine
 }
@@ -250,11 +252,36 @@ public struct OutputText: Codable, Equatable {
   }
 }
 
+public struct OutputEllipse: Codable, Equatable {
+  public let center: OutputPointMm
+  public let firstRadiusMm: Double
+  public let secondRadiusMm: Double
+  public let angleRad: Double
+
+  public func path(transform: (OutputPointMm) -> CGPoint) -> CGPath {
+    let origin = transform(center)
+    let first = transform(
+      OutputPointMm(
+        xMm: center.xMm + firstRadiusMm * cos(angleRad),
+        yMm: center.yMm + firstRadiusMm * sin(angleRad)))
+    let second = transform(
+      OutputPointMm(
+        xMm: center.xMm - secondRadiusMm * sin(angleRad),
+        yMm: center.yMm + secondRadiusMm * cos(angleRad)))
+    var axes = CGAffineTransform(
+      a: first.x - origin.x, b: first.y - origin.y,
+      c: second.x - origin.x, d: second.y - origin.y,
+      tx: origin.x, ty: origin.y)
+    return CGPath(ellipseIn: CGRect(x: -1, y: -1, width: 2, height: 2), transform: &axes)
+  }
+}
+
 public enum OutputGraphicGeometry: Equatable {
   case point(positionMm: OutputPointMm)
   case lineSegment(startMm: OutputPointMm, endMm: OutputPointMm)
   case circle(centerMm: OutputPointMm, radiusMm: Double)
   case arc(centerMm: OutputPointMm, radiusMm: Double, startAngleRad: Double, sweepAngleRad: Double)
+  case ellipse(OutputEllipse)
   case cubicBezier(
     startMm: OutputPointMm, startHandleMm: OutputPointMm, endHandleMm: OutputPointMm,
     endMm: OutputPointMm)
@@ -272,6 +299,7 @@ extension OutputGraphicGeometry: Codable {
     case lineSegment
     case circle
     case arc
+    case ellipse
     case cubicBezier
     case centerLine
   }
@@ -416,6 +444,8 @@ extension OutputGraphicGeometry: Codable {
         startAngleRad: payload.startAngleRad,
         sweepAngleRad: payload.sweepAngleRad
       )
+    case .ellipse:
+      self = .ellipse(try container.decode(OutputEllipse.self, forKey: .payload))
     case .cubicBezier:
       let curve = try container.decode(BezierPayload.self, forKey: .payload)
       self = .cubicBezier(
@@ -450,6 +480,9 @@ extension OutputGraphicGeometry: Codable {
         ),
         forKey: .payload
       )
+    case .ellipse(let ellipse):
+      try container.encode(Kind.ellipse, forKey: .kind)
+      try container.encode(ellipse, forKey: .payload)
     case .cubicBezier(let start, let first, let second, let end):
       try container.encode(Kind.cubicBezier, forKey: .kind)
       try container.encode(
@@ -551,6 +584,7 @@ public enum OutputPrintRenderCommand: Equatable {
   case strokeArc(
     centerMm: OutputPointMm, radiusMm: Double, startAngleRad: Double, sweepAngleRad: Double,
     style: OutputLayerStyle)
+  case strokeEllipse(OutputEllipse, style: OutputLayerStyle)
   case strokeCubicBezier(
     startMm: OutputPointMm, startHandleMm: OutputPointMm, endHandleMm: OutputPointMm,
     endMm: OutputPointMm, style: OutputLayerStyle)
@@ -569,9 +603,15 @@ extension OutputPrintRenderCommand: Codable {
     case strokeLine
     case strokeCircle
     case strokeArc
+    case strokeEllipse
     case strokeCubicBezier
     case drawPoint
     case drawText
+  }
+
+  private struct StrokeEllipsePayload: Codable {
+    let ellipse: OutputEllipse
+    let style: OutputLayerStyle
   }
 
   private struct StrokeLinePayload: Codable {
@@ -790,6 +830,9 @@ extension OutputPrintRenderCommand: Codable {
         sweepAngleRad: payload.sweepAngleRad,
         style: payload.style
       )
+    case .strokeEllipse:
+      let payload = try container.decode(StrokeEllipsePayload.self, forKey: .payload)
+      self = .strokeEllipse(payload.ellipse, style: payload.style)
     case .strokeCubicBezier:
       let curve = try container.decode(StrokeBezierPayload.self, forKey: .payload)
       self = .strokeCubicBezier(
@@ -833,6 +876,9 @@ extension OutputPrintRenderCommand: Codable {
         ),
         forKey: .payload
       )
+    case .strokeEllipse(let ellipse, let style):
+      try container.encode(Kind.strokeEllipse, forKey: .kind)
+      try container.encode(StrokeEllipsePayload(ellipse: ellipse, style: style), forKey: .payload)
     case .strokeCubicBezier(let start, let first, let second, let end, let style):
       try container.encode(Kind.strokeCubicBezier, forKey: .kind)
       try container.encode(

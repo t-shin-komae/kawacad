@@ -1246,6 +1246,9 @@ impl ProjectDocument {
                 | ConstraintKind::Angle
                 | ConstraintKind::Diameter
                 | ConstraintKind::Radius
+                | ConstraintKind::EllipseFirstAxis
+                | ConstraintKind::EllipseSecondAxis
+                | ConstraintKind::EllipseAngle
         );
 
         self.entities = updated_entities;
@@ -1727,10 +1730,12 @@ fn point_on_stitch_target(entity: Entity, ratio: f64) -> CommandResult<Point2> {
                 circle.center.y_mm + circle.radius_mm * angle.sin(),
             ))
         }
-        EntityKind::Point(_) | EntityKind::CubicBezier(_) => Err(CommandError::InvalidValue {
-            field: "stitch start point target",
-            reason: "must reference a line, center line, circle, or arc",
-        }),
+        EntityKind::Point(_) | EntityKind::CubicBezier(_) | EntityKind::Ellipse(_) => {
+            Err(CommandError::InvalidValue {
+                field: "stitch start point target",
+                reason: "must reference a line, center line, circle, or arc",
+            })
+        }
     }
 }
 
@@ -1770,6 +1775,10 @@ pub(in crate::document) fn translated_entity(entity: &Entity, delta: Point2) -> 
         EntityKind::Circle(circle) => EntityKind::Circle(Circle {
             center: translate_point(circle.center, delta),
             radius_mm: circle.radius_mm,
+        }),
+        EntityKind::Ellipse(ellipse) => EntityKind::Ellipse(Ellipse {
+            center: translate_point(ellipse.center, delta),
+            ..ellipse
         }),
         EntityKind::CubicBezier(curve) => EntityKind::CubicBezier(CubicBezier {
             start: translate_point(curve.start, delta),
@@ -1845,6 +1854,10 @@ fn entity_with_control_point(
         (EntityKind::CenterLine(line), ControlPointKind::End) => {
             EntityKind::CenterLine(LineSegment::new(line.start, position))
         }
+        (EntityKind::Ellipse(ellipse), ControlPointKind::Center) => EntityKind::Ellipse(Ellipse {
+            center: position,
+            ..ellipse
+        }),
         (EntityKind::Circle(circle), ControlPointKind::Center) => EntityKind::Circle(Circle {
             center: position,
             radius_mm: circle.radius_mm,

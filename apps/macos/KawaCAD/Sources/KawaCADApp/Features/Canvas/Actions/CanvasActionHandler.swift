@@ -220,6 +220,12 @@ extension CanvasActionHandler {
           ModelPoint(xMM: center.xMM - radius, yMM: center.yMM - radius),
           ModelPoint(xMM: center.xMM + radius, yMM: center.yMM + radius),
         ]
+      case .ellipse(let ellipse):
+        let bounds = ellipse.bounds
+        return [
+          ModelPoint(xMM: bounds.minX, yMM: bounds.minY),
+          ModelPoint(xMM: bounds.maxX, yMM: bounds.maxY),
+        ]
       case .cubicBezier(let curve): return curve.sampledPoints()
       case .unsupported: return []
       }
@@ -617,6 +623,9 @@ extension CanvasActionHandler {
         clearPlacementDraft()
       }
 
+    case .ellipse:
+      placeEllipsePoint(drawingPlacementPoint(point, modifiers: modifiers))
+
     case .bezier:
       placeBezierPoint(drawingPlacementPoint(point, modifiers: modifiers))
 
@@ -678,7 +687,8 @@ extension CanvasActionHandler {
       .perpendicular, .tangent,
       .equalLength, .angle, .symmetric,
       .pointOnLine, .midpoint, .distance, .horizontalDistance, .verticalDistance, .lineLineDistance,
-      .segmentLength, .diameter, .radius, .fixed,
+      .segmentLength, .diameter, .radius, .ellipseFirstAxis, .ellipseSecondAxis, .ellipseAngle,
+      .fixed,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
       .measureArcSweepAngle:
       return
@@ -754,7 +764,7 @@ extension CanvasActionHandler {
         linePlacementEndPoint(from: start, to: point, modifiers: modifiers).point)
     } else if canvasPresentation.selectedTool == .rectangle
       || canvasPresentation.selectedTool.regularPolygonSideCount != nil
-      || canvasPresentation.selectedTool == .bezier
+      || canvasPresentation.selectedTool == .bezier || canvasPresentation.selectedTool == .ellipse
     {
       canvasPresentation.setDraftCurrentPoint(drawingPlacementPoint(point, modifiers: modifiers))
     } else if canvasPresentation.selectedTool == .arc {

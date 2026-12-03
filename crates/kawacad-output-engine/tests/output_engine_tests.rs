@@ -3,7 +3,7 @@ use kawacad_core::constraints::{
     Constraint, ConstraintKind, ConstraintStatus, ConstraintTarget, ConstraintValue,
 };
 use kawacad_core::document::ProjectDocument;
-use kawacad_core::geometry::{Arc, Circle, Entity, EntityKind, LineSegment, Point2};
+use kawacad_core::geometry::{Arc, Circle, Ellipse, Entity, EntityKind, LineSegment, Point2};
 use kawacad_core::layers::{LayerStyle, LinePattern, Rgba};
 use kawacad_core::output::{
     BuildOutputDocumentModelOptions, OutputDocumentModel, OutputGraphic, OutputGraphicGeometry,
@@ -748,4 +748,40 @@ fn same_output_document_model_can_be_reused_for_pdf_and_print() {
     assert!(!pdf.bytes.is_empty());
     assert!(!print_data.pages.is_empty());
     assert_eq!(model, snapshot);
+}
+
+#[test]
+fn rotated_ellipse_renders_at_model_scale_in_pdf_and_print() {
+    let mut model = manual_pdf_output_model();
+    let ellipse = Ellipse {
+        center: point(0.0, 0.0),
+        first_radius_mm: 30.0,
+        second_radius_mm: 15.0,
+        angle_rad: std::f64::consts::FRAC_PI_2,
+    };
+    let style = model.pages[0].graphics[0].style;
+    model.pages[0].graphics = vec![OutputGraphic {
+        entity_id: "ellipse".to_owned(),
+        kind: OutputGraphicKind::Ellipse,
+        geometry: OutputGraphicGeometry::Ellipse(ellipse),
+        style,
+    }];
+    let render = render_print(&model).unwrap();
+    assert!(render.pages[0]
+        .commands
+        .contains(&PrintRenderCommand::StrokeEllipse { ellipse, style }));
+
+    let pdf = render_pdf(&model).unwrap();
+    let stream = extract_first_pdf_stream(&pdf.bytes);
+    assert!(stream.contains("297.638 505.984 m"), "{stream}");
+    // 60 mm in Y and 30 mm in X after rotating the two axes by 90°.
+    for endpoint in [
+        "255.118 420.945 c",
+        "297.638 335.906 c",
+        "340.157 420.945 c",
+    ] {
+        assert!(stream.contains(endpoint), "{stream}");
+    }
+    assert_eq!(stream.matches(" c").count(), 8);
+    assert!(stream.contains("h S"));
 }

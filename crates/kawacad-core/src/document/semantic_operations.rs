@@ -1081,6 +1081,19 @@ fn entity_bounds_points(entity: &Entity) -> Vec<Point2> {
                 circle.center.y_mm + circle.radius_mm,
             ),
         ],
+        EntityKind::Ellipse(ellipse) => {
+            let extent = ellipse.half_extents();
+            vec![
+                Point2::new(
+                    ellipse.center.x_mm - extent.x_mm,
+                    ellipse.center.y_mm - extent.y_mm,
+                ),
+                Point2::new(
+                    ellipse.center.x_mm + extent.x_mm,
+                    ellipse.center.y_mm + extent.y_mm,
+                ),
+            ]
+        }
         EntityKind::CubicBezier(curve) => curve.flatten(CURVE_TOLERANCE_MM),
         EntityKind::Arc(arc) => {
             let mut points = vec![
@@ -1143,6 +1156,7 @@ fn translate_entity(entity: &mut Entity, delta: Point2) {
         }
         EntityKind::Circle(circle) => translate(&mut circle.center),
         EntityKind::Arc(arc) => translate(&mut arc.center),
+        EntityKind::Ellipse(ellipse) => translate(&mut ellipse.center),
         EntityKind::CubicBezier(curve) => {
             translate(&mut curve.start);
             translate(&mut curve.end);
