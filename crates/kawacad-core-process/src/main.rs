@@ -1,22 +1,21 @@
+mod document_state;
+
+use document_state::{document_state_json_with_context, mutation_between, CoreMutationResult};
 use kawacad_core::command::{
     CommandError, ConstraintCommandError, ConstraintCommandErrorCode, DocumentCommand,
     SelectionReference,
 };
-use kawacad_core::constraints::{
-    ConstraintKind, ConstraintStatus, ConstraintTarget, ConstraintValue,
-};
+use kawacad_core::constraints::{ConstraintKind, ConstraintTarget};
 use kawacad_core::document::{
-    DerivedElementPreflightKind, DocumentIoError, DocumentValidationError, ProjectDocument,
-    FILE_FORMAT_VERSION, SCHEMA_VERSION,
+    CommandPreview, DerivedElementPreflightKind, DocumentIoError, DocumentValidationError,
+    ProjectDocument, FILE_FORMAT_VERSION, SCHEMA_VERSION,
 };
 use kawacad_core::output::{BuildOutputDocumentModelOptions, PrintableAreaMm};
 use kawacad_core::output::{OutputBuildError, OutputDocumentModel};
-use kawacad_core::print::{PrintOrientation, PrintSettings};
+use kawacad_core::print::PrintOrientation;
 use kawacad_core::snapshot::CanvasViewMode;
 use kawacad_output_engine::{render_pdf, render_print, RenderError};
-use std::collections::BTreeMap;
 use std::env;
-use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{self, BufRead, Write};
 use std::process::ExitCode;
 
@@ -145,99 +144,18 @@ enum ErrorCode {
     Unknown,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-enum CoreConstraintStatus {
-    Unknown,
-    UnderConstrained,
-    FullyConstrained,
-    OverConstrained,
-    Conflicting,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreDocumentState {
-    snapshot: CoreDocumentSnapshotSummary,
-    history: CoreHistoryState,
-    persistence: CorePersistenceState,
-    settings: PrintSettings,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    mutation: Option<CoreMutationResult>,
-    layers: Vec<kawacad_core::layers::Layer>,
-    shared_styles: Vec<kawacad_core::shared_styles::SharedStyle>,
-    parameters: Vec<CoreParameterUsage>,
-    parts: Vec<kawacad_core::parts::Part>,
-    entities: Vec<CoreDrawingEntity>,
-    canvas_projection: kawacad_core::snapshot::CanvasProjection,
-    derived_elements: Vec<kawacad_core::derived::DerivedElement>,
-    free_texts: Vec<kawacad_core::free_text::FreeText>,
-    round_holes: Vec<kawacad_core::round_holes::RoundHole>,
-    stitch_start_points: Vec<kawacad_core::stitch_start_points::StitchStartPoint>,
-    measurement_annotations: Vec<kawacad_core::measurement::MeasurementAnnotation>,
-    measurement_evaluations: Vec<kawacad_core::measurement::MeasurementEvaluation>,
-    dimension_constraint_annotations: Vec<kawacad_core::measurement::DimensionConstraintAnnotation>,
-    warnings: Vec<kawacad_core::document::DocumentWarning>,
-    entity_constraint_statuses: Vec<CoreEntityConstraintStatus>,
-    coincident_point_groups: Vec<CoreCoincidentPointGroup>,
-    constraints: Vec<kawacad_core::constraints::Constraint>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CorePersistenceState {
-    is_dirty: bool,
-    revision: String,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreDrawingEntity {
-    #[serde(flatten)]
-    entity: kawacad_core::geometry::Entity,
-    #[serde(flatten)]
-    metadata: kawacad_core::snapshot::DrawingEntityMetadata,
-}
-
-impl std::ops::Deref for CoreDrawingEntity {
-    type Target = kawacad_core::geometry::Entity;
-
-    fn deref(&self) -> &Self::Target {
-        &self.entity
-    }
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreMutationResult {
-    created: CoreMutationIds,
-    updated: CoreMutationIds,
-    deleted: CoreMutationIds,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreMutationIds {
-    layer_ids: Vec<String>,
-    shared_style_ids: Vec<String>,
-    parameter_ids: Vec<String>,
-    part_ids: Vec<String>,
-    entity_ids: Vec<String>,
-    derived_element_ids: Vec<String>,
-    free_text_ids: Vec<String>,
-    round_hole_ids: Vec<String>,
-    stitch_start_point_ids: Vec<String>,
-    constraint_ids: Vec<String>,
-    measurement_annotation_ids: Vec<String>,
-    dimension_constraint_annotation_ids: Vec<String>,
-}
-
 #[derive(Debug)]
 struct CoreSession {
     document: ProjectDocument,
     clean_document: ProjectDocument,
-    pending_dimension: Option<(String, kawacad_core::document::CommandPreview)>,
+    pending_dimension: Option<PendingDimensionPreview>,
     preview_sequence: u64,
+}
+
+#[derive(Debug)]
+struct PendingDimensionPreview {
+    token: String,
+    preview: CommandPreview,
 }
 
 impl CoreSession {
@@ -254,10 +172,7 @@ impl CoreSession {
         self.document != self.clean_document
     }
 
-    fn prepare(
-        &mut self,
-        command: DocumentCommand,
-    ) -> Result<kawacad_core::document::CommandPreview, CoreError> {
+    fn prepare(&mut self, command: DocumentCommand) -> Result<CommandPreview, CoreError> {
         self.pending_dimension = None;
         let command_kind = command.kind_name();
         let preview = self
@@ -270,81 +185,33 @@ impl CoreSession {
         self.preview_sequence += 1;
         let token = self.preview_sequence.to_string();
         let details = serde_json::json!({ "token": token, "changes": preview.side_changes() });
-        self.pending_dimension = Some((token, preview));
+        self.pending_dimension = Some(PendingDimensionPreview { token, preview });
         Err(CoreError {
             code: ErrorCode::DimensionSideChangeRequiresConfirmation,
             message: "the dimension change requires confirmation".to_owned(),
             details: Some(details),
         })
     }
+
+    fn mutate_document(
+        &mut self,
+        view_mode: Option<CanvasViewMode>,
+        command_kind: &'static str,
+        mutate: impl FnOnce(&mut ProjectDocument) -> Result<(), CommandError>,
+    ) -> Result<String, CoreError> {
+        let before = self.document.clone();
+        mutate(&mut self.document).map_err(|error| core_error_from_command(error, command_kind))?;
+        let mutation = mutation_between(&before, &self.document);
+        Ok(session_document_state_json(
+            self,
+            view_mode.unwrap_or(CanvasViewMode::EditDisplay),
+            Some(mutation),
+        ))
+    }
 }
 
 fn default_true() -> bool {
     true
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreHistoryState {
-    can_undo: bool,
-    can_redo: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreEntityConstraintStatus {
-    entity_id: String,
-    status: CoreConstraintStatus,
-    remaining_dof: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreCoincidentPointGroup {
-    id: String,
-    representative: kawacad_core::geometry::Point2,
-    targets: Vec<kawacad_core::constraints::ConstraintTarget>,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreDocumentSnapshotSummary {
-    statistics: CoreDocumentStatistics,
-    edit_display_summary: CoreConstraintSummary,
-    output_preview_summary: CoreConstraintSummary,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreDocumentStatistics {
-    layer_count: usize,
-    shared_style_count: usize,
-    parameter_count: usize,
-    part_count: usize,
-    entity_count: usize,
-    derived_element_count: usize,
-    constraint_count: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreConstraintSummary {
-    visible_entity_count: usize,
-    constraint_count: usize,
-    constraint_status: CoreConstraintStatus,
-}
-
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CoreParameterUsage {
-    id: String,
-    name: String,
-    value_mm: f64,
-    unit: kawacad_core::parameters::ParameterUnit,
-    memo: String,
-    usage_count: usize,
-    used_constraint_ids: Vec<String>,
-    unused: bool,
 }
 
 fn main() -> ExitCode {
@@ -446,20 +313,10 @@ fn handle_request(session: &mut CoreSession, request: CoreRequest) -> Result<Str
         }
         CoreRequest::ApplyCommand { command, view_mode } => {
             let command_kind = command.kind_name();
-            let before = session.document.clone();
             let preview = session.prepare(command)?;
-            session
-                .document
-                .commit_preview(preview)
-                .map(|()| {
-                    let mutation = mutation_between(&before, &session.document);
-                    session_document_state_json(
-                        session,
-                        view_mode.unwrap_or(CanvasViewMode::EditDisplay),
-                        Some(mutation),
-                    )
-                })
-                .map_err(|error| core_error_from_command(error, command_kind))
+            session.mutate_document(view_mode, command_kind, |document| {
+                document.commit_preview(preview)
+            })
         }
         CoreRequest::PreviewCommand { command, view_mode } => {
             let preview = session.prepare(command)?;
@@ -475,32 +332,24 @@ fn handle_request(session: &mut CoreSession, request: CoreRequest) -> Result<Str
             accept,
             view_mode,
         } => {
-            let mode = view_mode.unwrap_or(CanvasViewMode::EditDisplay);
-            if !session
+            let pending = session
                 .pending_dimension
-                .as_ref()
-                .is_some_and(|(key, _)| key == &token)
-            {
-                return Err(CoreError {
+                .take_if(|pending| pending.token == token)
+                .ok_or_else(|| CoreError {
                     code: ErrorCode::InvalidValue,
                     message: "dimension preview is no longer available".to_owned(),
                     details: None,
-                });
-            }
-            let (_, preview) = session
-                .pending_dimension
-                .take()
-                .expect("preview token was checked");
+                })?;
             if !accept {
-                return Ok(session_document_state_json(session, mode, None));
+                return Ok(session_document_state_json(
+                    session,
+                    view_mode.unwrap_or(CanvasViewMode::EditDisplay),
+                    None,
+                ));
             }
-            let before = session.document.clone();
-            session
-                .document
-                .commit_preview(preview)
-                .map_err(|error| core_error_from_command(error, "resolveDimensionPreview"))?;
-            let mutation = mutation_between(&before, &session.document);
-            Ok(session_document_state_json(session, mode, Some(mutation)))
+            session.mutate_document(view_mode, "resolveDimensionPreview", |document| {
+                document.commit_preview(pending.preview)
+            })
         }
         CoreRequest::PreflightConstraint { kind, targets } => session
             .document
@@ -568,34 +417,10 @@ fn handle_request(session: &mut CoreSession, request: CoreRequest) -> Result<Str
             })
             .map_err(|error| core_error_from_command(error, "exportPartLibraryItem")),
         CoreRequest::Undo { view_mode } => {
-            let before = session.document.clone();
-            session
-                .document
-                .undo()
-                .map(|()| {
-                    let mutation = mutation_between(&before, &session.document);
-                    session_document_state_json(
-                        session,
-                        view_mode.unwrap_or(CanvasViewMode::EditDisplay),
-                        Some(mutation),
-                    )
-                })
-                .map_err(|error| core_error_from_command(error, "undo"))
+            session.mutate_document(view_mode, "undo", ProjectDocument::undo)
         }
         CoreRequest::Redo { view_mode } => {
-            let before = session.document.clone();
-            session
-                .document
-                .redo()
-                .map(|()| {
-                    let mutation = mutation_between(&before, &session.document);
-                    session_document_state_json(
-                        session,
-                        view_mode.unwrap_or(CanvasViewMode::EditDisplay),
-                        Some(mutation),
-                    )
-                })
-                .map_err(|error| core_error_from_command(error, "redo"))
+            session.mutate_document(view_mode, "redo", ProjectDocument::redo)
         }
         CoreRequest::WriteKawaFile { path, mark_clean } => session
             .document
@@ -689,359 +514,12 @@ fn error_json(error: CoreError) -> String {
     serde_json::to_string(&ErrorEnvelope { error }).expect("error response should serialize")
 }
 
-#[cfg(test)]
-fn document_state(document: &ProjectDocument, view_mode: CanvasViewMode) -> CoreDocumentState {
-    document_state_with_context(document, view_mode, false, None)
-}
-
 fn session_document_state_json(
     session: &CoreSession,
     view_mode: CanvasViewMode,
     mutation: Option<CoreMutationResult>,
 ) -> String {
     document_state_json_with_context(&session.document, view_mode, session.is_dirty(), mutation)
-}
-
-fn document_state_json_with_context(
-    document: &ProjectDocument,
-    view_mode: CanvasViewMode,
-    is_dirty: bool,
-    mutation: Option<CoreMutationResult>,
-) -> String {
-    serde_json::to_string(&document_state_with_context(
-        document, view_mode, is_dirty, mutation,
-    ))
-    .expect("document state should serialize")
-}
-
-fn document_state_with_context(
-    document: &ProjectDocument,
-    view_mode: CanvasViewMode,
-    is_dirty: bool,
-    mutation: Option<CoreMutationResult>,
-) -> CoreDocumentState {
-    let edit_display_snapshot = document.drawing_snapshot(CanvasViewMode::EditDisplay);
-    let output_preview_snapshot = document.drawing_snapshot(CanvasViewMode::OutputPreview);
-    let visible_snapshot = document.drawing_snapshot(view_mode);
-    let drawing_metadata = document
-        .drawing_entity_metadata(view_mode)
-        .into_iter()
-        .map(|item| (item.entity_id.clone(), item))
-        .collect::<BTreeMap<_, _>>();
-    CoreDocumentState {
-        snapshot: CoreDocumentSnapshotSummary {
-            statistics: CoreDocumentStatistics {
-                layer_count: document.layers().len(),
-                shared_style_count: document.shared_styles().len(),
-                parameter_count: document.parameters().len(),
-                part_count: document.parts().len(),
-                entity_count: document.entities().len(),
-                derived_element_count: document.derived_elements().len(),
-                constraint_count: user_constraint_count(document),
-            },
-            edit_display_summary: CoreConstraintSummary {
-                visible_entity_count: edit_display_snapshot.entities.len(),
-                constraint_count: user_constraint_count(document),
-                constraint_status: CoreConstraintStatus::from(
-                    edit_display_snapshot.constraint_status,
-                ),
-            },
-            output_preview_summary: CoreConstraintSummary {
-                visible_entity_count: output_preview_snapshot.entities.len(),
-                constraint_count: user_constraint_count(document),
-                constraint_status: CoreConstraintStatus::from(
-                    output_preview_snapshot.constraint_status,
-                ),
-            },
-        },
-        history: CoreHistoryState {
-            can_undo: document.can_undo(),
-            can_redo: document.can_redo(),
-        },
-        persistence: CorePersistenceState {
-            is_dirty,
-            revision: persistence_revision(document),
-        },
-        settings: document.settings().clone(),
-        mutation,
-        layers: document.layers().to_vec(),
-        shared_styles: document.shared_styles().to_vec(),
-        parameters: parameters_with_usage(document),
-        parts: document.parts().to_vec(),
-        entities: visible_snapshot
-            .entities
-            .into_iter()
-            .map(|entity| CoreDrawingEntity {
-                metadata: drawing_metadata
-                    .get(&entity.id)
-                    .cloned()
-                    .unwrap_or_else(|| kawacad_core::snapshot::DrawingEntityMetadata {
-                        entity_id: entity.id.clone(),
-                        ..Default::default()
-                    }),
-                entity,
-            })
-            .collect(),
-        canvas_projection: document.canvas_projection(view_mode),
-        derived_elements: document.derived_elements().to_vec(),
-        free_texts: document.free_texts().to_vec(),
-        round_holes: document.round_holes().to_vec(),
-        stitch_start_points: document.stitch_start_points().to_vec(),
-        measurement_annotations: document.measurement_annotations().to_vec(),
-        measurement_evaluations: document.measurement_evaluations(),
-        dimension_constraint_annotations: document.dimension_constraint_annotations().to_vec(),
-        warnings: document.document_warnings().to_vec(),
-        entity_constraint_statuses: document
-            .entity_constraint_statuses()
-            .into_iter()
-            .map(|status| CoreEntityConstraintStatus {
-                entity_id: status.entity_id,
-                status: CoreConstraintStatus::from(status.status),
-                remaining_dof: status.remaining_dof,
-            })
-            .collect(),
-        coincident_point_groups: document
-            .coincident_point_groups()
-            .into_iter()
-            .map(|group| CoreCoincidentPointGroup {
-                id: group.id,
-                representative: group.representative,
-                targets: group.targets,
-            })
-            .collect(),
-        constraints: document
-            .constraints()
-            .iter()
-            .filter(|constraint| !is_implicit_constraint_id(&constraint.id))
-            .cloned()
-            .collect(),
-    }
-}
-
-fn persistence_revision(document: &ProjectDocument) -> String {
-    let bytes = serde_json::to_vec(document).expect("project document should serialize");
-    let mut hasher = DefaultHasher::new();
-    bytes.hash(&mut hasher);
-    format!("{:016x}", hasher.finish())
-}
-
-fn mutation_between(before: &ProjectDocument, after: &ProjectDocument) -> CoreMutationResult {
-    let (created_layers, updated_layers, deleted_layers) =
-        collection_diff(before.layers(), after.layers(), |item| item.id.as_str());
-    let (created_styles, updated_styles, deleted_styles) =
-        collection_diff(before.shared_styles(), after.shared_styles(), |item| {
-            item.id.as_str()
-        });
-    let (created_parameters, updated_parameters, deleted_parameters) =
-        collection_diff(before.parameters(), after.parameters(), |item| {
-            item.id.as_str()
-        });
-    let (created_parts, updated_parts, deleted_parts) =
-        collection_diff(before.parts(), after.parts(), |item| item.id.as_str());
-    let (created_entities, updated_entities, deleted_entities) =
-        collection_diff(before.entities(), after.entities(), |item| item.id.as_str());
-    let (created_derived, updated_derived, deleted_derived) = collection_diff(
-        before.derived_elements(),
-        after.derived_elements(),
-        |item| item.id.as_str(),
-    );
-    let (created_texts, updated_texts, deleted_texts) =
-        collection_diff(before.free_texts(), after.free_texts(), |item| {
-            item.id.as_str()
-        });
-    let (created_holes, updated_holes, deleted_holes) =
-        collection_diff(before.round_holes(), after.round_holes(), |item| {
-            item.id.as_str()
-        });
-    let (created_stitches, updated_stitches, deleted_stitches) = collection_diff(
-        before.stitch_start_points(),
-        after.stitch_start_points(),
-        |item| item.id.as_str(),
-    );
-    let (mut created_constraints, mut updated_constraints, mut deleted_constraints) =
-        collection_diff(before.constraints(), after.constraints(), |item| {
-            item.id.as_str()
-        });
-    for ids in [
-        &mut created_constraints,
-        &mut updated_constraints,
-        &mut deleted_constraints,
-    ] {
-        ids.retain(|id| !is_implicit_constraint_id(id));
-    }
-    let (created_measurements, updated_measurements, deleted_measurements) = collection_diff(
-        before.measurement_annotations(),
-        after.measurement_annotations(),
-        |item| item.id.as_str(),
-    );
-    let (created_dimensions, updated_dimensions, deleted_dimensions) = collection_diff(
-        before.dimension_constraint_annotations(),
-        after.dimension_constraint_annotations(),
-        |item| item.constraint_id.as_str(),
-    );
-
-    CoreMutationResult {
-        created: CoreMutationIds {
-            layer_ids: created_layers,
-            shared_style_ids: created_styles,
-            parameter_ids: created_parameters,
-            part_ids: created_parts,
-            entity_ids: created_entities,
-            derived_element_ids: created_derived,
-            free_text_ids: created_texts,
-            round_hole_ids: created_holes,
-            stitch_start_point_ids: created_stitches,
-            constraint_ids: created_constraints,
-            measurement_annotation_ids: created_measurements,
-            dimension_constraint_annotation_ids: created_dimensions,
-        },
-        updated: CoreMutationIds {
-            layer_ids: updated_layers,
-            shared_style_ids: updated_styles,
-            parameter_ids: updated_parameters,
-            part_ids: updated_parts,
-            entity_ids: updated_entities,
-            derived_element_ids: updated_derived,
-            free_text_ids: updated_texts,
-            round_hole_ids: updated_holes,
-            stitch_start_point_ids: updated_stitches,
-            constraint_ids: updated_constraints,
-            measurement_annotation_ids: updated_measurements,
-            dimension_constraint_annotation_ids: updated_dimensions,
-        },
-        deleted: CoreMutationIds {
-            layer_ids: deleted_layers,
-            shared_style_ids: deleted_styles,
-            parameter_ids: deleted_parameters,
-            part_ids: deleted_parts,
-            entity_ids: deleted_entities,
-            derived_element_ids: deleted_derived,
-            free_text_ids: deleted_texts,
-            round_hole_ids: deleted_holes,
-            stitch_start_point_ids: deleted_stitches,
-            constraint_ids: deleted_constraints,
-            measurement_annotation_ids: deleted_measurements,
-            dimension_constraint_annotation_ids: deleted_dimensions,
-        },
-    }
-}
-
-fn collection_diff<T, F>(
-    before: &[T],
-    after: &[T],
-    id: F,
-) -> (Vec<String>, Vec<String>, Vec<String>)
-where
-    T: PartialEq,
-    F: Fn(&T) -> &str,
-{
-    let before_by_id = before
-        .iter()
-        .map(|item| (id(item), item))
-        .collect::<BTreeMap<_, _>>();
-    let after_by_id = after
-        .iter()
-        .map(|item| (id(item), item))
-        .collect::<BTreeMap<_, _>>();
-    let created = after_by_id
-        .keys()
-        .filter(|item_id| !before_by_id.contains_key(*item_id))
-        .map(|item_id| (*item_id).to_owned())
-        .collect();
-    let updated = after_by_id
-        .iter()
-        .filter(|(item_id, item)| {
-            before_by_id
-                .get(*item_id)
-                .is_some_and(|previous| *previous != **item)
-        })
-        .map(|(item_id, _)| (*item_id).to_owned())
-        .collect();
-    let deleted = before_by_id
-        .keys()
-        .filter(|item_id| !after_by_id.contains_key(*item_id))
-        .map(|item_id| (*item_id).to_owned())
-        .collect();
-    (created, updated, deleted)
-}
-
-fn is_implicit_constraint_id(id: &str) -> bool {
-    id.starts_with("constraint:implicit:")
-}
-
-fn user_constraint_count(document: &ProjectDocument) -> usize {
-    document
-        .constraints()
-        .iter()
-        .filter(|constraint| !is_implicit_constraint_id(&constraint.id))
-        .count()
-}
-
-fn parameters_with_usage(document: &ProjectDocument) -> Vec<CoreParameterUsage> {
-    document
-        .parameters()
-        .iter()
-        .map(|parameter| {
-            let used_constraint_ids: Vec<String> = document
-                .constraints()
-                .iter()
-                .filter(|constraint| {
-                    !is_implicit_constraint_id(&constraint.id)
-                        && matches!(
-                            constraint.value,
-                            Some(ConstraintValue::Parameter(ref parameter_id))
-                                if parameter_id == &parameter.id
-                        )
-                })
-                .map(|constraint| constraint.id.clone())
-                .collect();
-            let used_derived_element_ids: Vec<String> = document
-                .derived_elements()
-                .iter()
-                .filter(|derived_element| match &derived_element.kind {
-                    kawacad_core::derived::DerivedElementKind::OffsetCurve(offset_curve) => {
-                        matches!(
-                            offset_curve.distance,
-                            ConstraintValue::Parameter(ref parameter_id) if parameter_id == &parameter.id
-                        )
-                    }
-                    kawacad_core::derived::DerivedElementKind::Fillet(fillet) => {
-                        matches!(
-                            fillet.radius,
-                            ConstraintValue::Parameter(ref parameter_id) if parameter_id == &parameter.id
-                        )
-                    }
-                })
-                .map(|derived_element| derived_element.id.clone())
-                .collect();
-            let unused = used_constraint_ids.is_empty() && used_derived_element_ids.is_empty();
-            CoreParameterUsage {
-                id: parameter.id.clone(),
-                name: parameter.name.clone(),
-                value_mm: parameter.value_mm,
-                unit: parameter.unit,
-                memo: parameter.memo.clone(),
-                usage_count: used_constraint_ids.len() + used_derived_element_ids.len(),
-                used_constraint_ids: used_constraint_ids
-                    .into_iter()
-                    .chain(used_derived_element_ids)
-                    .collect(),
-                unused,
-            }
-        })
-        .collect()
-}
-
-impl From<ConstraintStatus> for CoreConstraintStatus {
-    fn from(value: ConstraintStatus) -> Self {
-        match value {
-            ConstraintStatus::Unknown => Self::Unknown,
-            ConstraintStatus::UnderConstrained => Self::UnderConstrained,
-            ConstraintStatus::FullyConstrained => Self::FullyConstrained,
-            ConstraintStatus::OverConstrained => Self::OverConstrained,
-            ConstraintStatus::Conflicting => Self::Conflicting,
-        }
-    }
 }
 
 fn core_error_from_command(error: CommandError, command_kind: &'static str) -> CoreError {
@@ -1337,12 +815,23 @@ fn hex_encode(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use kawacad_core::constraints::{ConstraintStatus, ConstraintValue};
     use kawacad_core::derived::{DerivedElement, Fillet, OffsetCurve, OffsetDirection};
     use kawacad_core::geometry::{Circle, Entity, EntityKind, LineSegment, Point2};
     use kawacad_core::measurement::{MeasurementAnnotation, MeasurementAnnotationKind};
     use kawacad_core::output::BuildOutputDocumentModelResult;
     use kawacad_core::parameters::{Parameter, ParameterUnit};
     use kawacad_output_engine::PrintRenderData;
+
+    fn edit_display_state(document: &ProjectDocument) -> serde_json::Value {
+        serde_json::from_str(&document_state_json_with_context(
+            document,
+            CanvasViewMode::EditDisplay,
+            false,
+            None,
+        ))
+        .expect("document state JSON")
+    }
 
     fn point(x_mm: f64, y_mm: f64) -> Point2 {
         Point2::new(x_mm, y_mm)
@@ -1594,26 +1083,19 @@ mod tests {
             )))
             .expect("fillet");
 
-        let state = document_state(&document, CanvasViewMode::EditDisplay);
-        let first = state
-            .entities
+        let state = edit_display_state(&document);
+        let entities = state["entities"].as_array().expect("drawing entities");
+        let first = entities
             .iter()
-            .find(|item| item.id == "entity:first")
+            .find(|item| item["id"] == "entity:first")
             .expect("source entity");
-        assert!(first.metadata.suppressed_by_fillet);
-        let resolved_line = state
-            .entities
+        assert_eq!(first["suppressedByFillet"], true);
+        let resolved_line = entities
             .iter()
-            .find(|item| item.metadata.resolved_index == Some(0))
+            .find(|item| item["resolvedIndex"] == 0)
             .expect("resolved line");
-        assert_eq!(
-            resolved_line.metadata.derived_element_id.as_deref(),
-            Some("derived:fillet")
-        );
-        assert_eq!(
-            resolved_line.metadata.source_entity_id.as_deref(),
-            Some("entity:first")
-        );
+        assert_eq!(resolved_line["derivedElementId"], "derived:fillet");
+        assert_eq!(resolved_line["sourceEntityId"], "entity:first");
     }
 
     #[test]
@@ -1823,6 +1305,15 @@ mod tests {
             assert_eq!(session.document, document);
             let token = &pending["error"]["details"]["token"];
             assert!(token.is_string());
+            let wrong_token = request(
+                &mut session,
+                serde_json::json!({
+                    "kind": "resolveDimensionPreview",
+                    "payload": { "token": "stale", "accept": accept }
+                }),
+            );
+            assert_eq!(wrong_token["error"]["code"], "invalidValue");
+            assert_eq!(session.document, document);
             let resolve = serde_json::json!({
                 "kind": "resolveDimensionPreview",
                 "payload": { "token": token, "accept": accept }
@@ -1917,27 +1408,32 @@ mod tests {
             ))
             .expect("offset");
 
-        let state = document_state(&document, CanvasViewMode::EditDisplay);
-        let used = state
-            .parameters
+        let state = edit_display_state(&document);
+        let parameters = state["parameters"].as_array().expect("parameters");
+        let used = parameters
             .iter()
-            .find(|parameter| parameter.id == "parameter:length")
+            .find(|parameter| parameter["id"] == "parameter:length")
             .expect("used parameter");
-        assert_eq!(used.usage_count, 2);
+        assert_eq!(used["usageCount"], 2);
         assert_eq!(
-            used.used_constraint_ids,
-            vec!["constraint:length".to_owned(), "derived:offset".to_owned()]
+            used["usedConstraintIds"],
+            serde_json::json!(["constraint:length", "derived:offset"])
         );
-        let unused = state
-            .parameters
+        let unused = parameters
             .iter()
-            .find(|parameter| parameter.id == "parameter:unused")
+            .find(|parameter| parameter["id"] == "parameter:unused")
             .expect("unused parameter");
-        assert!(unused.unused);
-        assert_eq!(state.snapshot.statistics.constraint_count, 2);
-        assert_eq!(state.constraints.len(), 2);
-        assert!(!state.coincident_point_groups.is_empty());
-        assert!(!state.entity_constraint_statuses.is_empty());
+        assert_eq!(unused["unused"], true);
+        assert_eq!(state["snapshot"]["statistics"]["constraintCount"], 2);
+        assert_eq!(state["constraints"].as_array().unwrap().len(), 2);
+        assert!(!state["coincidentPointGroups"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        assert!(!state["entityConstraintStatuses"]
+            .as_array()
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

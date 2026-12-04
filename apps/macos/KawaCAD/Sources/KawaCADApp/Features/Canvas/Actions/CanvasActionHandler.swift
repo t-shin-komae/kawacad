@@ -295,18 +295,12 @@ extension CanvasActionHandler {
   }
 
   var inspectorSelectionTools: Set<CanvasTool> {
-    guard canvasPresentation.selectedTool == .select else { return [] }
-    let selection = selectedEntities
-    guard !selection.isEmpty else { return [] }
-    return Set(
-      CanvasTool.allCases.filter { inspectorSelectionTargets(for: $0, selection: selection) != nil }
-    )
+    guard let preflight = inspectorSelectionPreflight else { return [] }
+    return Set(CanvasTool.allCases.filter { preflight.targets(for: $0) != nil })
   }
 
   func applyInspectorSelectionTool(_ tool: CanvasTool) {
-    guard canvasPresentation.selectedTool == .select,
-      let targets = inspectorSelectionTargets(for: tool, selection: selectedEntities)
-    else { return }
+    guard let targets = inspectorSelectionPreflight?.targets(for: tool) else { return }
 
     if tool == .fillet {
       activateTool(tool)
@@ -317,52 +311,14 @@ extension CanvasActionHandler {
     }
   }
 
-  private func inspectorSelectionTargets(
-    for tool: CanvasTool, selection: [CanvasEntity]
-  ) -> [CanvasSelectionTarget]? {
-    let targets = selection.map(\.entitySelectionTarget)
-    switch tool {
-    case .horizontal, .vertical:
-      guard targets.count == 1, targets[0].isLineTarget else { return nil }
-    case .fixed, .offset, .measureSegmentLength, .measureRadius, .measureDiameter,
-      .measureArcSweepAngle:
-      guard targets.count == 1 else { return nil }
-    case _ where tool.isDimensionTool && tool.requiredTargetCount == 1:
-      guard targets.count == 1 else { return nil }
-    case .parallel, .perpendicular, .equalLength, .concentric, .lineLineDistance, .measureAngle:
-      guard targets.count == 2 else { return nil }
-    case .fillet:
-      guard targets.count >= 2,
-        targets.allSatisfy(ConstraintTargetPreflight.supportsFilletTarget)
-      else { return nil }
-      return targets
-    default:
-      return nil
-    }
-
-    if tool.isMeasurementTool {
-      let normalized = zip(targets, selection).map { target, entity in
-        ConstraintTargetPreflight.measurementSelection(
-          target: target, entity: entity, entities: entities)
-      }
-      guard Set(normalized.map { $0.target.entityID }).count == targets.count,
-        normalized.allSatisfy({
-          $0.entity.derivedElementID == nil
-            && tool.acceptsSelectionTarget($0.target, entity: $0.entity, pendingTargetCount: 0)
-        })
-      else { return nil }
-    } else {
-      let selectedDerivedElement = WorkspaceViewStateFactory.selectedDerivedElement(
-        selectedEntities: selection, derivedElements: derivedElements)
-      guard
-        zip(targets, selection).allSatisfy({ target, entity in
-          ConstraintTargetPreflight.acceptsTarget(
-            target, tool: tool, entity: entity, pendingTargetCount: 0,
-            selectedDerivedElement: selectedDerivedElement)
-        })
-      else { return nil }
-    }
-    return targets
+  private var inspectorSelectionPreflight: InspectorSelectionToolPreflight? {
+    guard canvasPresentation.selectedTool == .select else { return nil }
+    let selection = selectedEntities
+    guard !selection.isEmpty else { return nil }
+    let selectedDerivedElement = WorkspaceViewStateFactory.selectedDerivedElement(
+      selectedEntities: selection, derivedElements: derivedElements)
+    return InspectorSelectionToolPreflight(
+      selection: selection, entities: entities, selectedDerivedElement: selectedDerivedElement)
   }
 
   func activateTool(_ tool: CanvasTool) {

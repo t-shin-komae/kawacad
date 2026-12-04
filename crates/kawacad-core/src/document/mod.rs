@@ -5,6 +5,7 @@ mod canvas_projection;
 mod circle_constraint;
 mod command_applier;
 mod constraint_apply;
+mod constraint_edit;
 mod constraint_semantics;
 mod constraint_status;
 mod derived_elements;
@@ -14,10 +15,12 @@ mod entity_update;
 use ellipse_constraint::*;
 mod history;
 mod io;
+mod layer_edit;
 mod measurement_annotations;
 mod metadata;
 mod offset_line_constraint;
 mod output_model_builder;
+mod parameter_edit;
 mod parts;
 mod planar_geometry;
 mod preflight;
@@ -131,35 +134,6 @@ impl CommandPreview {
     /// 確定前に利用者へ示す位置関係の変更。
     pub fn side_changes(&self) -> &[SideChange] {
         &self.side_changes
-    }
-}
-
-#[derive(Debug, Clone)]
-struct DocumentRollback {
-    parameters: Vec<Parameter>,
-    entities: Vec<Entity>,
-    derived_elements: Vec<DerivedElement>,
-    free_texts: Vec<FreeText>,
-    round_holes: Vec<RoundHole>,
-    parts: Vec<Part>,
-    stitch_start_points: Vec<StitchStartPoint>,
-    constraints: Vec<Constraint>,
-    view_annotations: ViewAnnotations,
-}
-
-impl DocumentRollback {
-    fn capture(document: &ProjectDocument) -> Self {
-        Self {
-            parameters: document.parameters.clone(),
-            entities: document.entities.clone(),
-            derived_elements: document.derived_elements.clone(),
-            free_texts: document.free_texts.clone(),
-            round_holes: document.round_holes.clone(),
-            parts: document.parts.clone(),
-            stitch_start_points: document.stitch_start_points.clone(),
-            constraints: document.constraints.clone(),
-            view_annotations: document.view_annotations.clone(),
-        }
     }
 }
 
@@ -463,7 +437,7 @@ impl ProjectDocument {
         let driving = shape_selection::driving_edit(&command);
         let mut candidate = self.clone();
         candidate.document_warnings.clear();
-        CommandApplier::apply_command_without_history(&mut candidate, command)?;
+        CommandApplier::apply_to_candidate(&mut candidate, command)?;
         candidate.finalize_candidate(self)?;
         candidate.history = self.history.clone();
         candidate.refresh_constraint_statuses();
@@ -630,13 +604,6 @@ impl ProjectDocument {
         constraints: Vec<Constraint>,
     ) -> CommandResult {
         ConstraintSolver::ensure_constraints_not_conflicting(self, entities, constraints)
-    }
-
-    fn resolve_current_constraints_or_restore(
-        &mut self,
-        rollback: DocumentRollback,
-    ) -> CommandResult {
-        ConstraintSolver::resolve_current_constraints_or_restore(self, rollback)
     }
 
     /// ドキュメントを整形済み JSON 文字列へ変換する。

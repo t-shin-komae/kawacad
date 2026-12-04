@@ -23,59 +23,27 @@ final class LeatherDocumentSession {
   }
 
   func loadState(viewMode: CanvasViewMode) -> LeatherCoreResult<LeatherDocumentState> {
-    switch call(.documentState(viewMode: viewMode)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeState(.documentState(viewMode: viewMode))
   }
 
   func previewCommand(_ payload: CoreDocumentCommand, viewMode: CanvasViewMode)
     -> LeatherCoreResult<LeatherDocumentState>
   {
-    switch call(.previewCommand(command: payload, viewMode: viewMode)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeState(.previewCommand(command: payload, viewMode: viewMode))
   }
 
   func preflightConstraint(kind: String, targets: [CoreConstraintTarget]) -> LeatherCoreResult<
     ConstraintPreflightResult
   > {
-    switch call(.preflightConstraint(kind: kind, targets: targets)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeConstraintPreflightResult(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeResponse(
+      .preflightConstraint(kind: kind, targets: targets),
+      using: LeatherCoreProcessAdapter.decodeConstraintPreflightResult)
   }
 
   func resolveDimensionPreview(token: String, accept: Bool, viewMode: CanvasViewMode)
     -> LeatherCoreResult<LeatherDocumentState>
   {
-    switch call(.resolveDimensionPreview(token: token, accept: accept, viewMode: viewMode)) {
-    case .success(let json):
-      do { return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json)) } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let failure):
-      return .failure(failure)
-    }
+    decodeState(.resolveDimensionPreview(token: token, accept: accept, viewMode: viewMode))
   }
 
   func layerDeletionImpact(layerID: String) -> LeatherCoreResult<LayerDeletionImpact> {
@@ -95,125 +63,47 @@ final class LeatherDocumentSession {
     selectedEntityIDs: [String],
     clickPoint: ModelPoint?
   ) -> LeatherCoreResult<DerivedElementPreflightResult> {
-    switch call(
+    decodeJSONResponse(
       .preflightDerivedElement(
         kind: kind,
         hitEntityID: hitEntityID,
         selectedEntityIDs: selectedEntityIDs,
         clickPoint: clickPoint.map { CorePoint(xMm: $0.xMM, yMm: $0.yMM) }
       ))
-    {
-    case .success(let json):
-      do {
-        return .success(
-          try JSONDecoder().decode(
-            DerivedElementPreflightResult.self,
-            from: Data(json.utf8)
-          ))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let failure):
-      return .failure(failure)
-    }
   }
 
   func evaluateMeasurement(annotationID: String) -> LeatherCoreResult<MeasurementEvaluation> {
-    switch call(.evaluateMeasurement(annotationID: annotationID)) {
-    case .success(let json):
-      do {
-        return .success(try JSONDecoder().decode(MeasurementEvaluation.self, from: Data(json.utf8)))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let failure):
-      return .failure(failure)
-    }
+    decodeJSONResponse(.evaluateMeasurement(annotationID: annotationID))
   }
 
   func exportSelection(_ selection: CoreSelectionReference) -> LeatherCoreResult<
     SelectionClipboardExport
   > {
-    switch call(.exportSelection(selection: selection)) {
-    case .success(let json):
-      do {
-        return .success(
-          try JSONDecoder().decode(SelectionClipboardExport.self, from: Data(json.utf8)))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let failure):
-      return .failure(failure)
-    }
+    decodeJSONResponse(.exportSelection(selection: selection))
   }
 
   func exportPartLibraryItem(partID: String) -> LeatherCoreResult<PartLibraryExport> {
-    switch call(.exportPartLibraryItem(partID: partID)) {
-    case .success(let json):
-      do {
-        return .success(try JSONDecoder().decode(PartLibraryExport.self, from: Data(json.utf8)))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let failure):
-      return .failure(failure)
-    }
+    decodeJSONResponse(.exportPartLibraryItem(partID: partID))
   }
 
   func applyCommand(_ payload: CoreDocumentCommand, viewMode: CanvasViewMode) -> LeatherCoreResult<
     LeatherDocumentState
   > {
-    switch call(.applyCommand(command: payload, viewMode: viewMode)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeState(.applyCommand(command: payload, viewMode: viewMode))
   }
 
   func loadDocument(json documentJSON: String, viewMode: CanvasViewMode) -> LeatherCoreResult<
     LeatherDocumentState
   > {
-    switch call(.loadDocument(json: documentJSON, viewMode: viewMode)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeState(.loadDocument(json: documentJSON, viewMode: viewMode))
   }
 
   func undo(viewMode: CanvasViewMode) -> LeatherCoreResult<LeatherDocumentState> {
-    switch call(.undo(viewMode: viewMode)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeState(.undo(viewMode: viewMode))
   }
 
   func redo(viewMode: CanvasViewMode) -> LeatherCoreResult<LeatherDocumentState> {
-    switch call(.redo(viewMode: viewMode)) {
-    case .success(let json):
-      do {
-        return .success(try LeatherCoreProcessAdapter.decodeDocumentState(json: json))
-      } catch {
-        return .failure(error.localizedDescription)
-      }
-    case .failure(let message):
-      return .failure(message)
-    }
+    decodeState(.redo(viewMode: viewMode))
   }
 
   func writeJSONFile(to url: URL) -> LeatherCoreResult<Void> {
@@ -297,6 +187,34 @@ final class LeatherDocumentSession {
         return .failure(error)
       } catch {
         return .failure(OutputError(error.localizedDescription))
+      }
+    case .failure(let error):
+      return .failure(error)
+    }
+  }
+
+  private func decodeState(_ request: LeatherRPCRequest) -> LeatherCoreResult<LeatherDocumentState>
+  {
+    decodeResponse(request, using: LeatherCoreProcessAdapter.decodeDocumentState)
+  }
+
+  private func decodeJSONResponse<T: Decodable>(_ request: LeatherRPCRequest) -> LeatherCoreResult<
+    T
+  > {
+    decodeResponse(request) { json in
+      try JSONDecoder().decode(T.self, from: Data(json.utf8))
+    }
+  }
+
+  private func decodeResponse<T>(
+    _ request: LeatherRPCRequest, using decode: (String) throws -> T
+  ) -> LeatherCoreResult<T> {
+    switch call(request) {
+    case .success(let json):
+      do {
+        return .success(try decode(json))
+      } catch {
+        return .failure(error.localizedDescription)
       }
     case .failure(let error):
       return .failure(error)
@@ -638,834 +556,5 @@ enum LeatherCoreProcessAdapter {
   private static func majorVersion(from version: String) -> UInt32 {
     let major = version.split(separator: ".").first.map(String.init) ?? "0"
     return UInt32(major) ?? 0
-  }
-
-  fileprivate static func encodeOutputDocumentModelJSON(_ model: OutputDocumentModel) throws
-    -> String
-  {
-    let encoder = JSONEncoder()
-    let data = try encoder.encode(model)
-    guard let json = String(data: data, encoding: .utf8) else {
-      throw OutputError(AppStrings.tr("core.error.output_model_encode_failed"))
-    }
-    return json
-  }
-
-  static func decodeOutputBuildResult(json: String) throws -> OutputBuildResult {
-    try decodeOutputPayload(json: json, context: "output document model response")
-  }
-
-  fileprivate static func decodePrintRenderData(json: String) throws -> OutputPrintRenderData {
-    try decodeOutputPayload(json: json, context: "print render data")
-  }
-
-  fileprivate static func decodePDFData(json: String) throws -> Data {
-    guard let data = json.data(using: .utf8),
-      let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let pdfHex = object["pdfHex"] as? String
-    else {
-      throw BridgeError.invalidJSON("pdf response")
-    }
-    guard let pdfData = Data(hexEncoded: pdfHex) else {
-      throw BridgeError.invalidJSON("pdf hex payload")
-    }
-    return pdfData
-  }
-
-  private static func decodeOutputPayload<T: Decodable>(json: String, context: String) throws -> T {
-    guard let data = json.data(using: .utf8) else {
-      throw OutputError(AppStrings.tr("core.error.output_decode_failed", context))
-    }
-    do {
-      return try JSONDecoder().decode(T.self, from: data)
-    } catch {
-      throw OutputError(
-        AppStrings.tr(
-          "core.error.output_decode_failed_with_reason", context, error.localizedDescription))
-    }
-  }
-
-  static func decodeDocumentState(json: String) throws -> LeatherDocumentState {
-    guard let data = json.data(using: .utf8),
-      let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let snapshotObject = object["snapshot"] as? [String: Any],
-      let statisticsObject = snapshotObject["statistics"] as? [String: Any],
-      let editDisplaySummaryObject = snapshotObject["editDisplaySummary"] as? [String: Any],
-      let outputPreviewSummaryObject = snapshotObject["outputPreviewSummary"] as? [String: Any],
-      let historyObject = object["history"] as? [String: Any],
-      let layersObject = object["layers"] as? [[String: Any]],
-      let parametersObject = object["parameters"] as? [[String: Any]],
-      let entitiesObject = object["entities"] as? [[String: Any]],
-      let derivedElementsObject = object["derivedElements"] as? [[String: Any]],
-      let constraintsObject = object["constraints"] as? [[String: Any]]
-    else {
-      throw BridgeError.invalidJSON("document state")
-    }
-    let entityConstraintStatusObjects = object["entityConstraintStatuses"] as? [[String: Any]] ?? []
-    let measurementAnnotationsObject = object["measurementAnnotations"] as? [[String: Any]] ?? []
-    let measurementEvaluationsObject = object["measurementEvaluations"] as? [[String: Any]] ?? []
-    let dimensionConstraintAnnotationsObject =
-      object["dimensionConstraintAnnotations"] as? [[String: Any]] ?? []
-    let freeTextObjects = object["freeTexts"] as? [[String: Any]] ?? []
-    let partObjects = object["parts"] as? [[String: Any]] ?? []
-    let roundHoleObjects = object["roundHoles"] as? [[String: Any]] ?? []
-    let stitchStartPointObjects = object["stitchStartPoints"] as? [[String: Any]] ?? []
-    let sharedStyleObjects = object["sharedStyles"] as? [[String: Any]] ?? []
-    let entityConstraintStatuses = try decodeEntityConstraintStatuses(
-      objects: entityConstraintStatusObjects)
-    let entityStatusByID = Dictionary(
-      uniqueKeysWithValues: entityConstraintStatuses.map { ($0.entityID, $0) })
-    let derivedElements = try decodeDerivedElements(objects: derivedElementsObject)
-    let layers = try decodeLayers(objects: layersObject)
-    let entities = try decodeEntities(objects: entitiesObject).map { entity in
-      guard let status = entityStatusByID[entity.id] else {
-        return entity
-      }
-      return entity.withConstraintStatus(status.status, remainingDof: status.remainingDof)
-    }
-
-    let snapshot = LeatherDocumentSnapshot(
-      statistics: try decodeStatistics(statisticsObject),
-      editDisplaySummary: try decodeSnapshotSummary(editDisplaySummaryObject),
-      outputPreviewSummary: try decodeSnapshotSummary(outputPreviewSummaryObject)
-    )
-
-    var state = LeatherDocumentState(
-      snapshot: snapshot,
-      history: try decodeHistoryState(historyObject),
-      layers: layers,
-      sharedStyles: try decodeSharedStyles(objects: sharedStyleObjects),
-      parameters: try decodeParameters(objects: parametersObject),
-      entities: entities,
-      derivedElements: derivedElements,
-      freeTexts: try decodeFreeTexts(objects: freeTextObjects),
-      roundHoles: try decodeRoundHoles(objects: roundHoleObjects),
-      stitchStartPoints: try decodeStitchStartPoints(objects: stitchStartPointObjects),
-      warnings: decodeWarnings(objects: object["warnings"] as? [[String: Any]] ?? []),
-      coincidentPointGroups: try decodeCoincidentPointGroups(
-        objects: object["coincidentPointGroups"] as? [[String: Any]] ?? []
-      ),
-      constraints: try decodeConstraints(objects: constraintsObject),
-      measurementAnnotations: try decodeMeasurementAnnotations(
-        objects: measurementAnnotationsObject),
-      measurementEvaluations: try decodeMeasurementEvaluations(
-        objects: measurementEvaluationsObject),
-      dimensionConstraintAnnotations: try decodeDimensionConstraintAnnotations(
-        objects: dimensionConstraintAnnotationsObject
-      )
-    )
-    if let settings = object["settings"] as? [String: Any],
-      let rawOrientation = settings["orientation"] as? String,
-      let orientation = OutputPrintOrientation(rawValue: rawOrientation)
-    {
-      state.printOrientation = orientation
-    }
-    if let canvasProjection = object["canvasProjection"] {
-      let projectionData = try JSONSerialization.data(withJSONObject: canvasProjection)
-      state.canvasProjection = try JSONDecoder().decode(
-        LeatherCanvasProjection.self,
-        from: projectionData
-      )
-    }
-    state.parts = try decodeParts(objects: partObjects)
-    if let persistence = object["persistence"] as? [String: Any] {
-      state.persistence = LeatherPersistenceState(
-        isDirty: persistence["isDirty"] as? Bool ?? false,
-        revision: persistence["revision"] as? String ?? ""
-      )
-    }
-    if let mutation = object["mutation"] as? [String: Any] {
-      let mutationData = try JSONSerialization.data(withJSONObject: mutation)
-      state.mutation = try JSONDecoder().decode(LeatherMutationResult.self, from: mutationData)
-    }
-    return state
-  }
-
-  private static func decodeParts(objects: [[String: Any]]) throws -> [ProjectPart] {
-    let data = try JSONSerialization.data(withJSONObject: objects)
-    return try JSONDecoder().decode([ProjectPart].self, from: data)
-  }
-
-  private static func decodeMeasurementEvaluations(
-    objects: [[String: Any]]
-  ) throws -> [MeasurementEvaluation] {
-    let data = try JSONSerialization.data(withJSONObject: objects)
-    return try JSONDecoder().decode([MeasurementEvaluation].self, from: data)
-  }
-
-  static func decodeConstraintPreflightResult(json: String) throws -> ConstraintPreflightResult {
-    guard let data = json.data(using: .utf8) else {
-      throw BridgeError.invalidJSON("constraint preflight")
-    }
-    return try JSONDecoder().decode(ConstraintPreflightResult.self, from: data)
-  }
-
-  private static func decodeHistoryState(_ object: [String: Any]) throws -> LeatherHistoryState {
-    guard let canUndo = object["canUndo"] as? Bool,
-      let canRedo = object["canRedo"] as? Bool
-    else {
-      throw BridgeError.invalidJSON("history state")
-    }
-    return LeatherHistoryState(canUndo: canUndo, canRedo: canRedo)
-  }
-
-  private static func decodeStatistics(_ object: [String: Any]) throws -> LeatherDocumentStatistics
-  {
-    guard let layerCount = object["layerCount"] as? Int,
-      let parameterCount = object["parameterCount"] as? Int,
-      let entityCount = object["entityCount"] as? Int,
-      let derivedElementCount = object["derivedElementCount"] as? Int,
-      let constraintCount = object["constraintCount"] as? Int
-    else {
-      throw BridgeError.invalidJSON("document statistics")
-    }
-    return LeatherDocumentStatistics(
-      layerCount: layerCount,
-      sharedStyleCount: object["sharedStyleCount"] as? Int ?? 0,
-      parameterCount: parameterCount,
-      partCount: object["partCount"] as? Int ?? 0,
-      entityCount: entityCount,
-      derivedElementCount: derivedElementCount,
-      constraintCount: constraintCount
-    )
-  }
-
-  private static func decodeSnapshotSummary(_ object: [String: Any]) throws
-    -> LeatherSnapshotSummary
-  {
-    guard let visibleEntityCount = object["visibleEntityCount"] as? Int,
-      let constraintCount = object["constraintCount"] as? Int,
-      let constraintStatusValue = object["constraintStatus"] as? String
-    else {
-      throw BridgeError.invalidJSON("snapshot summary")
-    }
-    return LeatherSnapshotSummary(
-      visibleEntityCount: visibleEntityCount,
-      constraintCount: constraintCount,
-      constraintStatus: constraintStatus(from: constraintStatusValue)
-    )
-  }
-
-  fileprivate static func decodeLayers(json: String) throws -> [ProjectLayer] {
-    guard let data = json.data(using: .utf8),
-      let objects = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else {
-      throw BridgeError.invalidJSON("layer list")
-    }
-    return try decodeLayers(objects: objects)
-  }
-
-  private static func decodeLayers(objects: [[String: Any]]) throws -> [ProjectLayer] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let name = object["name"] as? String,
-        let kindValue = object["kind"] as? String,
-        let visible = object["visible"] as? Bool,
-        let printable = object["printable"] as? Bool,
-        let style = object["style"] as? [String: Any],
-        let stroke = style["stroke"] as? [String: Any],
-        let strokeWidthMM = style["strokeWidthMm"] as? Double,
-        let pattern = style["pattern"] as? String
-      else {
-        throw BridgeError.invalidJSON("layer")
-      }
-
-      return ProjectLayer(
-        id: id,
-        name: name,
-        kind: layerKind(from: kindValue),
-        visible: visible,
-        printable: printable,
-        colorHex: hexColor(from: stroke),
-        strokeWidthMM: strokeWidthMM,
-        linePattern: linePattern(from: pattern)
-      )
-    }
-  }
-
-  private static func decodeSharedStyles(objects: [[String: Any]]) throws -> [ProjectSharedStyle] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let name = object["name"] as? String,
-        let style = object["style"] as? [String: Any],
-        let stroke = style["stroke"] as? [String: Any],
-        let strokeWidthMM = style["strokeWidthMm"] as? Double,
-        let pattern = style["pattern"] as? String
-      else {
-        throw BridgeError.invalidJSON("shared style")
-      }
-
-      return ProjectSharedStyle(
-        id: id,
-        name: name,
-        colorHex: hexColor(from: stroke),
-        strokeWidthMM: strokeWidthMM,
-        linePattern: linePattern(from: pattern)
-      )
-    }
-  }
-
-  private static func linePattern(from value: String) -> LinePattern {
-    LinePattern(rawValue: value) ?? .solid
-  }
-
-  fileprivate static func decodeParameters(json: String) throws -> [ProjectParameter] {
-    guard let data = json.data(using: .utf8),
-      let objects = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else {
-      throw BridgeError.invalidJSON("parameter list")
-    }
-    return try decodeParameters(objects: objects)
-  }
-
-  private static func decodeParameters(objects: [[String: Any]]) throws -> [ProjectParameter] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let name = object["name"] as? String,
-        let valueMM = object["valueMm"] as? Double,
-        let unit = object["unit"] as? String
-      else {
-        throw BridgeError.invalidJSON("parameter")
-      }
-
-      return ProjectParameter(
-        id: id,
-        name: name,
-        valueMM: valueMM,
-        unit: unit,
-        memo: object["memo"] as? String ?? "",
-        usageCount: object["usageCount"] as? Int ?? 0,
-        usedConstraintIDs: object["usedConstraintIds"] as? [String] ?? []
-      )
-    }
-  }
-
-  fileprivate static func decodeEntities(json: String) throws -> [CanvasEntity] {
-    guard let data = json.data(using: .utf8),
-      let objects = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else {
-      throw BridgeError.invalidJSON("entity list")
-    }
-    return try decodeEntities(objects: objects)
-  }
-
-  private static func decodeEntities(objects: [[String: Any]]) throws -> [CanvasEntity] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let kindObject = object["kind"] as? [String: Any]
-      else {
-        throw BridgeError.invalidJSON("entity")
-      }
-      let layerID = object["layerId"] as? String
-      let styleID = object["styleId"] as? String
-      return decodeEntity(id: id, layerID: layerID, styleID: styleID, kindObject: kindObject)
-        .withCoreMetadata(
-          derivedElementID: object["derivedElementId"] as? String,
-          derivedResolvedIndex: object["resolvedIndex"] as? Int,
-          sourceEntityID: object["sourceEntityId"] as? String,
-          isSuppressedByFillet: object["suppressedByFillet"] as? Bool ?? false
-        )
-    }
-  }
-
-  private static func decodeDerivedElements(objects: [[String: Any]]) throws
-    -> [ProjectDerivedElement]
-  {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let kind = object["kind"] as? [String: Any]
-      else {
-        throw BridgeError.invalidJSON("derived element")
-      }
-      if let offset = kind["offsetCurve"] as? [String: Any],
-        let sourceEntityIDs = offset["sourceEntityIds"] as? [String],
-        let directionValue = offset["direction"] as? String,
-        let direction = OffsetDirection(rawValue: directionValue)
-      {
-        return ProjectDerivedElement(
-          id: id,
-          layerID: object["layerId"] as? String,
-          styleID: object["styleId"] as? String,
-          kind: .offsetCurve,
-          sourceEntityIDs: sourceEntityIDs,
-          sourceResolvedEntityIDs: offset["sourceResolvedEntityIds"] as? [String] ?? [],
-          distanceMM: fixedMillimeterValue(from: offset["distance"]),
-          distanceParameterID: parameterValue(from: offset["distance"]),
-          direction: direction
-        )
-      }
-      if let fillet = kind["fillet"] as? [String: Any],
-        let sourceEntityIDs = fillet["sourceEntityIds"] as? [String]
-      {
-        return ProjectDerivedElement(
-          id: id,
-          layerID: object["layerId"] as? String,
-          styleID: object["styleId"] as? String,
-          kind: .fillet,
-          sourceEntityIDs: sourceEntityIDs,
-          distanceMM: nil,
-          distanceParameterID: nil,
-          radiusMM: fixedMillimeterValue(from: fillet["radius"]),
-          radiusParameterID: parameterValue(from: fillet["radius"]),
-          filletClosed: fillet["closed"] as? Bool ?? true
-        )
-      }
-      throw BridgeError.invalidJSON("derived element")
-    }
-  }
-
-  private static func decodeWarnings(objects: [[String: Any]]) -> [String] {
-    objects.compactMap { object in
-      object["message"] as? String
-    }
-  }
-
-  private static func decodeRoundHoles(objects: [[String: Any]]) throws -> [ProjectRoundHole] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let entityID = object["entityId"] as? String,
-        let kindValue = object["kind"] as? String,
-        let kind = ProjectRoundHoleKind(rawValue: kindValue)
-      else {
-        throw BridgeError.invalidJSON("round hole")
-      }
-      return ProjectRoundHole(id: id, entityID: entityID, kind: kind)
-    }
-  }
-
-  private static func decodeStitchStartPoints(objects: [[String: Any]]) throws
-    -> [ProjectStitchStartPoint]
-  {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let targetID = object["targetId"] as? String,
-        let positionRatio = object["positionRatio"] as? Double
-      else {
-        throw BridgeError.invalidJSON("stitch start point")
-      }
-      return ProjectStitchStartPoint(
-        id: id,
-        targetID: targetID,
-        resolvedIndex: object["resolvedIndex"] as? Int,
-        positionRatio: positionRatio
-      )
-    }
-  }
-
-  fileprivate static func decodeConstraints(json: String) throws -> [ProjectConstraint] {
-    guard let data = json.data(using: .utf8),
-      let objects = try JSONSerialization.jsonObject(with: data) as? [[String: Any]]
-    else {
-      throw BridgeError.invalidJSON("constraint list")
-    }
-    return try decodeConstraints(objects: objects)
-  }
-
-  private static func decodeConstraints(objects: [[String: Any]]) throws -> [ProjectConstraint] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let kind = object["kind"] as? String,
-        let statusValue = object["status"] as? String
-      else {
-        throw BridgeError.invalidJSON("constraint")
-      }
-
-      let targetObjects = object["targets"] as? [[String: Any]] ?? []
-      let targets = targetObjects.compactMap { target -> String? in
-        if let entityID = target["entity"] as? String {
-          return entityID
-        }
-        if let controlPoint = target["controlPoint"] as? [String: Any],
-          let entityID = targetEntityID(from: controlPoint)
-        {
-          return entityID
-        }
-        return nil
-      }
-      let targetsJSON = jsonString(from: targetObjects) ?? "[]"
-      let valueMM = fixedMillimeterValue(from: object["value"])
-      let valueDegrees = fixedDegreesValue(from: object["value"])
-      let valueParameterID = parameterValue(from: object["value"])
-
-      return ProjectConstraint(
-        id: id,
-        rawKind: kind,
-        kind: constraintDisplayName(from: kind),
-        targets: targets,
-        targetsJSON: targetsJSON,
-        valueMM: valueMM,
-        valueDegrees: valueDegrees,
-        valueParameterID: valueParameterID,
-        status: constraintStatus(from: statusValue)
-      )
-    }
-  }
-
-  private static func decodeMeasurementAnnotations(objects: [[String: Any]]) throws
-    -> [ProjectMeasurementAnnotation]
-  {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let kind = object["kind"] as? String,
-        let targetObjects = object["targets"] as? [[String: Any]]
-      else {
-        throw BridgeError.invalidJSON("measurement annotation")
-      }
-      let targets = targetObjects.compactMap { target -> String? in
-        if let entityID = target["entity"] as? String {
-          return entityID
-        }
-        if let controlPoint = target["controlPoint"] as? [String: Any],
-          let entityID = targetEntityID(from: controlPoint)
-        {
-          return entityID
-        }
-        return nil
-      }
-      return ProjectMeasurementAnnotation(
-        id: id,
-        rawKind: kind,
-        kind: measurementAnnotationDisplayName(from: kind),
-        targets: targets,
-        targetsJSON: jsonString(from: targetObjects) ?? "[]",
-        labelOffsetMM: decodeModelPoint(object["labelOffsetMm"] as? [String: Any])
-          ?? ModelPoint(xMM: 0, yMM: 0),
-        overallOffsetMM: decodeModelPoint(object["overallOffsetMm"] as? [String: Any])
-          ?? ModelPoint(xMM: 0, yMM: 0),
-        visible: object["visible"] as? Bool ?? true
-      )
-    }
-  }
-
-  private static func decodeFreeTexts(objects: [[String: Any]]) throws -> [ProjectFreeText] {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let content = object["content"] as? String,
-        let position = decodeModelPoint(object["positionMm"] as? [String: Any]),
-        let fontSizeMM = object["fontSizeMm"] as? Double
-      else {
-        throw BridgeError.invalidJSON("free text")
-      }
-      return ProjectFreeText(
-        id: id,
-        content: content,
-        positionMM: position,
-        fontSizeMM: fontSizeMM
-      )
-    }
-  }
-
-  private static func decodeDimensionConstraintAnnotations(
-    objects: [[String: Any]]
-  ) throws -> [ProjectDimensionConstraintAnnotation] {
-    try objects.map { object in
-      guard let constraintID = object["constraintId"] as? String else {
-        throw BridgeError.invalidJSON("dimension constraint annotation")
-      }
-      return ProjectDimensionConstraintAnnotation(
-        constraintID: constraintID,
-        labelOffsetMM: decodeModelPoint(object["labelOffsetMm"] as? [String: Any])
-          ?? ModelPoint(xMM: 0, yMM: 0),
-        overallOffsetMM: decodeModelPoint(object["overallOffsetMm"] as? [String: Any])
-          ?? ModelPoint(xMM: 0, yMM: 0),
-        visible: object["visible"] as? Bool ?? true
-      )
-    }
-  }
-
-  private struct DecodedEntityConstraintStatus {
-    let entityID: String
-    let status: ConstraintStatus
-    let remainingDof: Int
-  }
-
-  private static func decodeEntityConstraintStatuses(objects: [[String: Any]]) throws
-    -> [DecodedEntityConstraintStatus]
-  {
-    try objects.map { object in
-      guard let entityID = object["entityId"] as? String,
-        let statusValue = object["status"] as? String,
-        let remainingDof = object["remainingDof"] as? Int
-      else {
-        throw BridgeError.invalidJSON("entity constraint status")
-      }
-      return DecodedEntityConstraintStatus(
-        entityID: entityID,
-        status: constraintStatus(from: statusValue),
-        remainingDof: remainingDof
-      )
-    }
-  }
-
-  private static func decodeCoincidentPointGroups(objects: [[String: Any]]) throws
-    -> [CoincidentPointGroup]
-  {
-    try objects.map { object in
-      guard let id = object["id"] as? String,
-        let representative = modelPoint(from: object["representative"]),
-        let targetObjects = object["targets"] as? [[String: Any]]
-      else {
-        throw BridgeError.invalidJSON("coincident point group")
-      }
-      return CoincidentPointGroup(
-        id: id,
-        representative: representative,
-        targetsJSON: jsonString(from: targetObjects) ?? "[]"
-      )
-    }
-  }
-
-  private static func targetEntityID(from object: [String: Any]) -> String? {
-    object["entity_id"] as? String
-  }
-
-  private static func decodeEntity(
-    id: String, layerID: String?, styleID: String?, kindObject: [String: Any]
-  ) -> CanvasEntity {
-    if let payload = kindObject["point"] as? [String: Any],
-      let point = modelPoint(from: payload)
-    {
-      return CanvasEntity(
-        id: id,
-        label: AppStrings.tr("entity_kind.point"),
-        kind: .point,
-        layerID: layerID,
-        styleID: styleID,
-        geometry: .point(point)
-      )
-    }
-
-    if let payload = kindObject["lineSegment"] as? [String: Any],
-      let start = modelPoint(from: payload["start"]),
-      let end = modelPoint(from: payload["end"])
-    {
-      return CanvasEntity(
-        id: id,
-        label: AppStrings.tr("entity_kind.line_segment"),
-        kind: .lineSegment,
-        layerID: layerID,
-        styleID: styleID,
-        geometry: .line(start: start, end: end, centerLine: false)
-      )
-    }
-
-    if let payload = kindObject["centerLine"] as? [String: Any],
-      let start = modelPoint(from: payload["start"]),
-      let end = modelPoint(from: payload["end"])
-    {
-      return CanvasEntity(
-        id: id,
-        label: AppStrings.tr("entity_kind.center_line"),
-        kind: .centerLine,
-        layerID: layerID,
-        styleID: styleID,
-        geometry: .line(start: start, end: end, centerLine: true)
-      )
-    }
-
-    if let payload = kindObject["circle"] as? [String: Any],
-      let center = modelPoint(from: payload["center"]),
-      let radiusMM = payload["radiusMm"] as? Double
-    {
-      return CanvasEntity(
-        id: id,
-        label: AppStrings.tr("entity_kind.circle"),
-        kind: .circle,
-        layerID: layerID,
-        styleID: styleID,
-        geometry: .circle(center: center, radiusMM: radiusMM)
-      )
-    }
-
-    if let payload = kindObject["ellipse"] as? [String: Any],
-      let center = modelPoint(from: payload["center"]),
-      let first = payload["firstRadiusMm"] as? Double,
-      let second = payload["secondRadiusMm"] as? Double,
-      let angle = payload["angleRad"] as? Double
-    {
-      return CanvasEntity(
-        id: id, label: EntityKind.ellipse.displayName, kind: .ellipse,
-        layerID: layerID, styleID: styleID,
-        geometry: .ellipse(
-          .init(
-            center: center, firstRadiusMM: first, secondRadiusMM: second,
-            angleRad: angle)))
-    }
-
-    if let payload = kindObject["cubicBezier"] as? [String: Any],
-      let start = modelPoint(from: payload["start"]),
-      let startHandle = modelPoint(from: payload["startHandle"]),
-      let endHandle = modelPoint(from: payload["endHandle"]),
-      let end = modelPoint(from: payload["end"])
-    {
-      return CanvasEntity(
-        id: id, label: EntityKind.cubicBezier.displayName, kind: .cubicBezier,
-        layerID: layerID, styleID: styleID,
-        geometry: .cubicBezier(
-          .init(start: start, startHandle: startHandle, endHandle: endHandle, end: end)))
-    }
-
-    if let payload = kindObject["arc"] as? [String: Any],
-      let center = modelPoint(from: payload["center"]),
-      let radiusMM = payload["radiusMm"] as? Double,
-      let startAngleRad = payload["startAngleRad"] as? Double,
-      let sweepAngleRad = payload["sweepAngleRad"] as? Double
-    {
-      return CanvasEntity(
-        id: id,
-        label: AppStrings.tr("entity_kind.arc"),
-        kind: .arc,
-        layerID: layerID,
-        styleID: styleID,
-        geometry: .arc(
-          center: center,
-          radiusMM: radiusMM,
-          startAngleRad: startAngleRad,
-          sweepAngleRad: sweepAngleRad
-        )
-      )
-    }
-
-    let key = kindObject.keys.first ?? "unsupported"
-    return CanvasEntity(
-      id: id,
-      label: key,
-      kind: .unsupported(key),
-      layerID: layerID,
-      styleID: styleID,
-      geometry: .unsupported
-    )
-  }
-
-  private static func modelPoint(from object: Any?) -> ModelPoint? {
-    guard let object = object as? [String: Any],
-      let xMM = object["xMm"] as? Double,
-      let yMM = object["yMm"] as? Double
-    else {
-      return nil
-    }
-    return ModelPoint(xMM: xMM, yMM: yMM)
-  }
-
-  private static func fixedMillimeterValue(from object: Any?) -> Double? {
-    guard let value = object as? [String: Any] else {
-      return nil
-    }
-    return value["fixedMm"] as? Double
-  }
-
-  private static func fixedDegreesValue(from object: Any?) -> Double? {
-    guard let value = object as? [String: Any] else {
-      return nil
-    }
-    return value["fixedDegrees"] as? Double
-  }
-
-  private static func parameterValue(from object: Any?) -> String? {
-    guard let value = object as? [String: Any] else {
-      return nil
-    }
-    return value["parameter"] as? String
-  }
-
-  private static func jsonString(from object: Any) -> String? {
-    guard JSONSerialization.isValidJSONObject(object),
-      let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
-    else {
-      return nil
-    }
-    return String(data: data, encoding: .utf8)
-  }
-
-  private static func layerKind(from value: String) -> LayerKind {
-    switch value {
-    case "cutLine": return .cutLine
-    case "dimension": return .dimension
-    case "printGuide": return .printGuide
-    case "construction": return .construction
-    default: return .unknown(value)
-    }
-  }
-
-  private static func constraintStatus(from value: String) -> ConstraintStatus {
-    switch value {
-    case "underConstrained": return .underConstrained
-    case "fullyConstrained": return .fullyConstrained
-    case "overConstrained": return .overConstrained
-    case "conflicting": return .conflicting
-    default: return .unknown
-    }
-  }
-
-  private static func constraintDisplayName(from value: String) -> String {
-    switch value {
-    case "coincident": return AppStrings.tr("tool.coincident")
-    case "horizontal": return AppStrings.tr("tool.horizontal")
-    case "vertical": return AppStrings.tr("tool.vertical")
-    case "parallel": return AppStrings.tr("tool.parallel")
-    case "perpendicular": return AppStrings.tr("tool.perpendicular")
-    case "tangent": return AppStrings.tr("tool.tangent")
-    case "symmetric": return AppStrings.tr("tool.symmetric")
-    case "regularPolygon": return AppStrings.tr("tool.regular_polygon")
-    case "smoothJoin": return AppStrings.tr("tool.smooth_join")
-    case "distance": return AppStrings.tr("tool.distance")
-    case "horizontalDistance": return AppStrings.tr("tool.horizontal_distance")
-    case "verticalDistance": return AppStrings.tr("tool.vertical_distance")
-    case "pointLineDistance": return AppStrings.tr("tool.point_line_distance")
-    case "lineLineDistance": return AppStrings.tr("tool.line_line_distance")
-    case "pointOnLine": return AppStrings.tr("tool.point_on_line")
-    case "pointOnCircle": return AppStrings.tr("tool.point_on_circle")
-    case "midpoint": return AppStrings.tr("tool.midpoint")
-    case "segmentLength": return AppStrings.tr("tool.segment_length")
-    case "ellipseFirstAxis": return AppStrings.tr("tool.ellipse_first_axis")
-    case "ellipseSecondAxis": return AppStrings.tr("tool.ellipse_second_axis")
-    case "ellipseAngle": return AppStrings.tr("tool.ellipse_angle")
-    case "angle": return AppStrings.tr("tool.angle")
-    case "fixed": return AppStrings.tr("tool.fixed")
-    case "diameter": return AppStrings.tr("tool.diameter")
-    case "radius": return AppStrings.tr("tool.radius")
-    case "equalSegmentLength": return AppStrings.tr("tool.equal_length")
-    default: return value
-    }
-  }
-
-  private static func measurementAnnotationDisplayName(from value: String) -> String {
-    switch value {
-    case "distance": return AppStrings.tr("tool.measure_distance")
-    case "segmentLength": return AppStrings.tr("tool.measure_segment_length")
-    case "angle": return AppStrings.tr("tool.measure_angle")
-    case "radius": return AppStrings.tr("tool.measure_radius")
-    case "diameter": return AppStrings.tr("tool.measure_diameter")
-    case "arcSweepAngle": return AppStrings.tr("tool.measure_arc_sweep_angle")
-    default: return value
-    }
-  }
-
-  private static func decodeModelPoint(_ object: [String: Any]?) -> ModelPoint? {
-    guard let object,
-      let xMM = object["xMm"] as? Double,
-      let yMM = object["yMm"] as? Double
-    else {
-      return nil
-    }
-    return ModelPoint(xMM: xMM, yMM: yMM)
-  }
-
-  private static func hexColor(from rgba: [String: Any]) -> String {
-    let red = Int(((rgba["red"] as? Double) ?? 0) * 255.0)
-    let green = Int(((rgba["green"] as? Double) ?? 0) * 255.0)
-    let blue = Int(((rgba["blue"] as? Double) ?? 0) * 255.0)
-    return String(format: "#%02X%02X%02X", red, green, blue)
-  }
-
-  private enum BridgeError: LocalizedError {
-    case invalidJSON(String)
-
-    var errorDescription: String? {
-      switch self {
-      case .invalidJSON(let label):
-        return AppStrings.tr("core.error.invalid_json", label)
-      }
-    }
   }
 }

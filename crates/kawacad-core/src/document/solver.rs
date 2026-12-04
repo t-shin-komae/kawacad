@@ -398,33 +398,6 @@ impl ConstraintSolver {
         }))
     }
 
-    pub(in crate::document) fn resolve_current_constraints_or_restore(
-        document: &mut ProjectDocument,
-        rollback: DocumentRollback,
-    ) -> CommandResult {
-        let solved_entities = match Self::solve_driving_dimension(
-            document,
-            &document.parameters,
-            &document.constraints,
-        ) {
-            Ok(entities) => entities,
-            Err(error) => {
-                document.restore_document_state(rollback);
-                return Err(error);
-            }
-        };
-        if let Err(error) = Self::ensure_constraints_not_conflicting(
-            document,
-            solved_entities.clone(),
-            document.constraints.clone(),
-        ) {
-            document.restore_document_state(rollback);
-            return Err(error);
-        }
-        document.entities = solved_entities;
-        Ok(())
-    }
-
     pub(in crate::document) fn ensure_fixed_targets_preserved(
         document: &ProjectDocument,
         entities: &[Entity],

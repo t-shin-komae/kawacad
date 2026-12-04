@@ -6,6 +6,13 @@ use crate::geometry::EntityId;
 use crate::snapshot::DrawingEntityMetadata;
 
 impl ProjectDocument {
+    pub(super) fn ensure_derived_elements_resolve(&self) -> CommandResult {
+        for derived_element in &self.derived_elements {
+            self.resolve_derived_element(derived_element)?;
+        }
+        command_applier::ensure_stitch_start_points_resolve(self, &self.stitch_start_points)
+    }
+
     pub(in crate::document) fn validate_derived_element(
         &self,
         derived_element: &DerivedElement,

@@ -397,10 +397,7 @@ impl ProjectDocument {
                 });
             }
             for (index, target) in constraint.targets.iter().enumerate() {
-                if is_derived_circle_reference(self, constraint.kind, index, target)
-                    || (is_offset_line_constraint(constraint)
-                        && matches!(target, ConstraintTarget::OffsetLine { .. }))
-                {
+                if is_derived_constraint_target(self, constraint, index, target) {
                     continue;
                 }
                 ensure_id_in_set(

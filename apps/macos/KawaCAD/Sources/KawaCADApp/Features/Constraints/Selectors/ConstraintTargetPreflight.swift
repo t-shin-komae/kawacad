@@ -25,13 +25,10 @@ struct ConstraintTargetPreflight {
   static func acceptsMeasurementTarget(
     _ target: CanvasSelectionTarget,
     entity: CanvasEntity,
-    entities: [CanvasEntity],
     tool: CanvasTool
   ) -> Bool {
-    let normalized = measurementSelection(target: target, entity: entity, entities: entities)
-    return normalized.entity.derivedElementID == nil
-      && tool.acceptsSelectionTarget(
-        normalized.target, entity: normalized.entity, pendingTargetCount: 0)
+    entity.derivedElementID == nil
+      && tool.acceptsSelectionTarget(target, entity: entity, pendingTargetCount: 0)
   }
 
   static func acceptsTarget(
