@@ -43,6 +43,7 @@ struct LeatherCanvasDraftDisplay {
   var draftBezierPoints: [ModelPoint] = []
   let draftCurrentPoint: ModelPoint?
   let draftArcSweepAngleRad: Double?
+  var leatherPreview: LeatherPatternPreview?
 }
 
 struct LeatherCanvasViewportDisplay {
@@ -133,6 +134,8 @@ struct LeatherCanvasEditingActions {
   let pasteCopiedEntity: () -> Void
   let pasteCopiedEntityAtPoint: (ModelPoint) -> Void
   let duplicateSelection: () -> Void
+  var updateLeatherValue: (String) -> Void = { _ in }
+  var commitLeatherPattern: () -> Void = {}
 }
 
 protocol CanvasGeometrySource {

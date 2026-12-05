@@ -290,6 +290,8 @@ pub enum DocumentCommand {
     DeleteDerivedElement(DerivedElementId),
     /// ユーザー自由テキストを追加する。
     AddFreeText(FreeText),
+    /// 異なる2パーツに同じ記号の合印を配置する。
+    PlaceRegistrationMarks([FreeText; 2]),
     /// 既存のユーザー自由テキストを置き換える。
     UpdateFreeText(FreeText),
     /// ID を指定してユーザー自由テキストを削除する。
@@ -659,6 +661,7 @@ impl DocumentCommand {
             Self::SetFilletSources { .. } => "setFilletSources",
             Self::DeleteDerivedElement(_) => "deleteDerivedElement",
             Self::AddFreeText(_) => "addFreeText",
+            Self::PlaceRegistrationMarks(_) => "placeRegistrationMarks",
             Self::UpdateFreeText(_) => "updateFreeText",
             Self::DeleteFreeText(_) => "deleteFreeText",
             Self::AddRoundHole(_) => "addRoundHole",

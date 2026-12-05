@@ -25,6 +25,7 @@ struct CanvasDrawing: CanvasGeometrySource, CanvasRenderPassDrawing {
 /// Drawing commands for the Canvas render passes.
 extension CanvasDrawing {
   func drawDraftPreview(in pageRect: CGRect) {
+    drawLeatherPatternPreview(in: pageRect)
     guard let draftStartPoint else {
       return
     }
@@ -162,7 +163,8 @@ extension CanvasDrawing {
     case .pointOnCirclePlacement:
       CanvasVisualHierarchy.targetHoveredStroke.setFill()
       NSBezierPath(ovalIn: CGRect(x: end.x - 4, y: end.y - 4, width: 8, height: 8)).fill()
-    case .pointOnCircle, .select, .point, .bezier, .roundHole, .stitchStartPoint, .freeText,
+    case .stitchGuide, .seamCompare, .registrationMarks, .pointOnCircle, .select, .point, .bezier,
+      .roundHole, .stitchStartPoint, .freeText,
       .mirrorCopy,
       .trimLine,
       .extendLine, .offset, .fillet,

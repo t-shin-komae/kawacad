@@ -454,7 +454,8 @@ struct DocumentCommandFactory {
       gesture = lineGesture
     case .select, .rectangle, .bezier, .ellipse, .regularPentagon, .regularHexagon, .regularOctagon,
       .roundHole,
-      .stitchStartPoint, .freeText, .mirrorCopy, .trimLine,
+      .stitchStartPoint, .stitchGuide, .seamCompare, .registrationMarks, .freeText, .mirrorCopy,
+      .trimLine,
       .extendLine, .coincident,
       .concentric,
       .horizontal,
@@ -1302,6 +1303,13 @@ struct DocumentCommandFactory {
       ],
       successMessage: AppStrings.tr(
         "command.derived_element_updated", derivedElement.kind.displayName)
+    )
+  }
+
+  func makeRegistrationMarksCommand(_ texts: [ProjectFreeText]) -> DocumentCommandRequest {
+    DocumentCommandRequest(
+      payload: ["kind": "placeRegistrationMarks", "payload": texts.map(\.jsonObject)],
+      successMessage: AppStrings.tr("leather.marks_added")
     )
   }
 

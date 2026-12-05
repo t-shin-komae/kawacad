@@ -30,6 +30,12 @@ extension DocumentActionHandler {
         documentPresentation.dimensionSideChange = preview
         return false
       }
+      if request.payload.kind == .placeRegistrationMarks, message.code == "invalidValue" {
+        presentUserCorrectableError(
+          AppStrings.tr("leather.marks_invalid"), code: message.code,
+          operation: "executeDocumentCommand", commandKind: request.payload.kind.rawValue)
+        return false
+      }
       if message.code == "unresolvedDimension" {
         presentAlert(message.localizedDescription)
         return false

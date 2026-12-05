@@ -59,6 +59,11 @@ struct WorkspaceCanvasSurface: View {
         }
       }
 
+      if let preview = state.canvasRenderInput.draft.leatherPreview {
+        LeatherPatternPanel(preview: preview, actions: actions.canvasActionGroups.editing)
+          .padding(12)
+      }
+
       if let pasteOptionsPresentation = state.pasteOptionsPresentation {
         PasteOptionsOverlay(
           presentation: pasteOptionsPresentation,

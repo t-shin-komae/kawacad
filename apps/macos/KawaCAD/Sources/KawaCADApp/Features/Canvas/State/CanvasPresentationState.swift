@@ -294,7 +294,10 @@ final class CanvasPresentationState: ObservableObject {
     draftBezierPoints.append(point)
   }
 
+  @Published var leatherDraft: LeatherPatternDraft?
+
   func clearPlacementDraft() {
+    leatherDraft = nil
     draftBezierPoints = []
     draftStartPoint = nil
     rectangleDimensionEntryDraft = nil

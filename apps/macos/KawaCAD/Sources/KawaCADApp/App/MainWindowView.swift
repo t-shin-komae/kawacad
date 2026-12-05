@@ -192,7 +192,7 @@ struct WorkspaceView: View {
   private var operationHint: String? {
     guard state.toolbarState.viewMode == .editDisplay else { return nil }
     let tool = state.toolPaletteState.selectedTool
-    guard tool != .select else { return nil }
+    guard tool != .select, !tool.isLeatherPatternTool else { return nil }
     let draft = state.canvasRenderInput.draft
     if tool == .ellipse, draft.draftStartPoint != nil {
       return draft.draftEllipseAxisPoint == nil

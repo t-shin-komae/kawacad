@@ -28,6 +28,15 @@ extension CanvasActionHandler {
 
   func cancelCurrentInteraction() {
     let tool = canvasPresentation.selectedTool
+    if tool.isLeatherPatternTool {
+      if canvasPresentation.leatherDraft != nil {
+        clearPlacementDraft()
+        statusMessage = tool.idleMessage
+      } else {
+        activateTool(.select)
+      }
+      return
+    }
     if tool == .pointOnCirclePlacement, !pendingConstraintTargets.isEmpty {
       canvasPresentation.setPendingConstraintTargets([])
       clearPlacementDraft()
@@ -590,6 +599,9 @@ extension CanvasActionHandler {
         canvasPresentation.setPendingConstraintTargets([])
         clearPlacementDraft()
       }
+
+    case .stitchGuide, .seamCompare, .registrationMarks:
+      placeLeatherPatternPoint(point, tolerance: modifiers.leatherHitToleranceMM)
 
     case .stitchStartPoint:
       applyStitchStartPointCommand(at: point)

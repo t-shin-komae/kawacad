@@ -21,6 +21,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
   case circle
   case roundHole
   case stitchStartPoint
+  case stitchGuide
+  case seamCompare
+  case registrationMarks
   case arc
   case bezier
   case ellipse
@@ -77,6 +80,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .circle: return .system("circle")
     case .roundHole: return .system("smallcircle.filled.circle")
     case .stitchStartPoint: return .system("mappin.and.ellipse")
+    case .stitchGuide: return .system("ellipsis")
+    case .seamCompare: return .system("ruler")
+    case .registrationMarks: return .system("a.square")
     case .arc: return .arc
     case .ellipse: return .system("oval")
     case .bezier: return .system("point.topleft.down.to.point.bottomright.curvepath")
@@ -136,6 +142,9 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .circle: return AppStrings.tr("tool.circle")
     case .roundHole: return AppStrings.tr("tool.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.stitch_start_point")
+    case .stitchGuide: return AppStrings.tr("leather.guide")
+    case .seamCompare: return AppStrings.tr("leather.compare")
+    case .registrationMarks: return AppStrings.tr("leather.marks")
     case .arc: return AppStrings.tr("tool.arc")
     case .ellipse: return AppStrings.tr("tool.ellipse")
     case .bezier: return AppStrings.tr("tool.bezier")
@@ -186,7 +195,7 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     switch self {
     case .select, .point, .pointOnCirclePlacement, .line, .rectangle, .regularPentagon,
       .regularHexagon, .regularOctagon, .circle, .roundHole,
-      .stitchStartPoint, .arc, .bezier, .ellipse,
+      .stitchStartPoint, .stitchGuide, .seamCompare, .registrationMarks, .arc, .bezier, .ellipse,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine, .mirrorCopy, .trimLine, .extendLine,
       .offset, .fillet:
@@ -207,7 +216,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
 
   var isBasicTool: Bool {
     switch self {
-    case .pointOnCircle, .pointOnCirclePlacement: return false
+    case .pointOnCircle, .pointOnCirclePlacement, .stitchGuide, .seamCompare, .registrationMarks:
+      return false
     case .select, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon, .circle,
       .arc, .bezier, .ellipse, .roundHole, .freeText, .stitchStartPoint,
       .offset, .fillet,
@@ -257,6 +267,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .circle: return AppStrings.tr("tool.idle.circle")
     case .roundHole: return AppStrings.tr("tool.idle.round_hole")
     case .stitchStartPoint: return AppStrings.tr("tool.idle.stitch_start_point")
+    case .stitchGuide, .seamCompare: return AppStrings.tr("leather.pick_line")
+    case .registrationMarks: return AppStrings.tr("leather.pick_first_mark")
     case .arc: return AppStrings.tr("tool.idle.arc")
     case .ellipse: return AppStrings.tr("tool.idle.ellipse")
     case .bezier: return AppStrings.tr("tool.idle.bezier")
@@ -328,7 +340,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
       .fixed:
       return true
     case .select, .point, .line, .rectangle, .regularPentagon, .regularHexagon, .regularOctagon,
-      .circle, .roundHole, .stitchStartPoint, .arc, .bezier, .ellipse,
+      .circle, .roundHole, .stitchStartPoint, .stitchGuide, .seamCompare, .registrationMarks, .arc,
+      .bezier, .ellipse,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine,
       .measureDistance, .measureSegmentLength, .measureAngle, .measureRadius, .measureDiameter,
@@ -390,7 +403,8 @@ enum CanvasTool: String, CaseIterable, Identifiable {
     case .fillet: return "fillet"
     case .mirrorCopy, .trimLine, .extendLine, .select, .point, .line, .rectangle, .regularPentagon,
       .regularHexagon, .regularOctagon, .circle,
-      .roundHole, .stitchStartPoint, .arc, .bezier, .ellipse,
+      .roundHole, .stitchStartPoint, .stitchGuide, .seamCompare, .registrationMarks, .arc, .bezier,
+      .ellipse,
       .freeText,
       .centerLine, .horizontalCenterLine, .verticalCenterLine:
       return rawValue

@@ -465,6 +465,82 @@ struct EditorLiveTests {
     #expect(CanvasInteractionFeature.distance(try lineEnd(), ModelPoint(xMM: 12, yMM: 0)) < 0.0001)
   }
 
+  @Test("固定パーツにガイド点と合印を配置し、縫い区間を照合する")
+  func leatherPatternTools() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+
+    for (name, x, length) in [("本体", -56.0, 50.0), ("マチ", 8.0, 52.0)] {
+      let original = Set(document.entities.map(\.id))
+      canvas.activateTool(.rectangle)
+      try click(.init(xMM: x, yMM: -20), in: editor)
+      try click(.init(xMM: x + length, yMM: 20), in: editor)
+      let ids = document.entities.map(\.id).filter { !original.contains($0) }
+      try #require(ids.count == 4)
+      try #require(
+        document.executeDocumentCommand(
+          factory.makeCreatePartCommand(name: name, entityIDs: ids)))
+    }
+
+    canvas.activateTool(.stitchGuide)
+    try click(.init(xMM: -30, yMM: -20), in: editor)
+    try click(.init(xMM: -56, yMM: -20), in: editor)
+    try click(.init(xMM: -6, yMM: -20), in: editor)
+    canvas.updateLeatherValue("10")
+    #expect(canvas.leatherPatternPreview?.points.count == 6)
+    canvas.commitLeatherPattern()
+    #expect(document.entities.count == 14)
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.entities.count == 8)
+    editor.actions.uiBindings.menu.redo()
+    #expect(document.entities.count == 14)
+
+    canvas.activateTool(.seamCompare)
+    try click(.init(xMM: -55, yMM: -20), in: editor)
+    try click(.init(xMM: -7, yMM: -20), in: editor)
+    try click(.init(xMM: 9, yMM: -20), in: editor)
+    try click(.init(xMM: 59, yMM: -20), in: editor)
+    try click(.init(xMM: -46, yMM: -20), in: editor)
+    #expect(canvas.leatherPatternPreview?.message.contains("長さの差 2 mm") == true)
+    #expect(canvas.leatherPatternPreview?.message.contains("1 点") == true)
+
+    canvas.activateTool(.registrationMarks)
+    try click(.init(xMM: -30, yMM: 0), in: editor)
+    try click(.init(xMM: 34, yMM: 0), in: editor)
+    canvas.updateLeatherValue("B")
+    canvas.commitLeatherPattern()
+    #expect(document.parts.map { $0.freeTextIDs.count } == [1, 1])
+    #expect(document.freeTexts.map(\.content) == ["B", "B"])
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.freeTexts.isEmpty)
+  }
+
+  @Test("菱目打ちガイドは円周を等分し、始点を重ねない")
+  func stitchGuideEvenlyDividesCircle() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let radius = 30.0 / (2 * Double.pi)
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    canvas.activateTool(.circle)
+    try click(.init(xMM: 0, yMM: 0), in: editor)
+    try click(.init(xMM: radius, yMM: 0), in: editor)
+    canvas.activateTool(.stitchGuide)
+    try click(.init(xMM: radius, yMM: 0), in: editor)
+    try click(.init(xMM: radius, yMM: 0), in: editor)
+    let preview = try #require(canvas.leatherPatternPreview)
+    #expect(preview.message.contains("3.75 mm"))
+    #expect(Set(preview.points).count == 8)
+    canvas.updateLeatherValue("0")
+    #expect(canvas.leatherPatternPreview?.canCommit == false)
+    canvas.cancelCurrentInteraction()
+    #expect(editor.actions.document.entities.count == 1)
+  }
+
   @Test("円周に縫い始め点を置ける")
   func placeStitchStartOnCircle() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

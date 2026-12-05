@@ -58,7 +58,8 @@ struct ToolPalette: View {
       id: "additional-drawing",
       title: AppStrings.tr("sidebar.group.additional_drawing"),
       tools: [
-        .freeText, .stitchStartPoint, .centerLine, .horizontalCenterLine, .verticalCenterLine,
+        .freeText, .stitchStartPoint, .stitchGuide, .seamCompare, .registrationMarks, .centerLine,
+        .horizontalCenterLine, .verticalCenterLine,
       ]
     ),
   ]
