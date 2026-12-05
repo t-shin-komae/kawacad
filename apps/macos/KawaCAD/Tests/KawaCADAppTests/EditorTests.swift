@@ -17,21 +17,44 @@ func inspectorLayoutFollowsAvailableCanvasWidth() {
   #expect(wide.inspectorWidth == 500)
 }
 
-@Test("精密スクロールはパン、ホイールはズームに使う")
-func scrollWheelPolicySeparatesTrackpadPanFromMouseZoom() {
+@Test("スクロールのジェスチャーと慣性はパン、ホイールはズームになる")
+func scrollWheelPolicySeparatesGesturePanFromMouseZoom() {
+  let delta = CGSize(width: 1.5, height: 2.5)
   #expect(
-    CanvasScrollWheelPolicy.action(
-      delta: CGSize(width: 0, height: 2), hasPreciseScrollingDeltas: true)
-      == .pan(
-        CGSize(width: 0, height: 2)))
-  guard
-    case .zoom(let magnification) = CanvasScrollWheelPolicy.action(
-      delta: CGSize(width: 0, height: 1), hasPreciseScrollingDeltas: false)
-  else {
-    Issue.record("通常のホイールはズーム操作になる必要があります")
+    CanvasScrollWheelPolicy.action(delta: delta, wheelDelta: 1, phase: .changed, momentumPhase: [])
+      == .pan(delta))
+  #expect(
+    CanvasScrollWheelPolicy.action(delta: delta, wheelDelta: 1, phase: [], momentumPhase: .changed)
+      == .pan(delta))
+
+  let horizontal = CGSize(width: 2, height: 0)
+  #expect(
+    CanvasScrollWheelPolicy.action(delta: horizontal, wheelDelta: 0, phase: [], momentumPhase: [])
+      == .pan(horizontal))
+
+  let up = CanvasScrollWheelPolicy.action(
+    delta: CGSize(width: 0, height: 13), wheelDelta: 1, phase: [], momentumPhase: [])
+  guard case .zoom(let zoomIn) = up else {
+    Issue.record("1目盛りのホイールはズーム操作になる必要があります")
     return
   }
-  #expect(magnification > 0)
+  #expect(abs(zoomIn - 0.12) < 1e-9)
+
+  let down = CanvasScrollWheelPolicy.action(
+    delta: CGSize(width: 0, height: -12), wheelDelta: -1, phase: [], momentumPhase: [])
+  guard case .zoom(let zoomOut) = down else {
+    Issue.record("下向きのホイールもズーム操作になる必要があります")
+    return
+  }
+  #expect(abs((1 + zoomIn) * (1 + zoomOut) - 1) < 1e-9)
+
+  let pixelOnly = CanvasScrollWheelPolicy.action(
+    delta: CGSize(width: 0, height: 0.5), wheelDelta: 0, phase: [], momentumPhase: [])
+  guard case .zoom(let pixelZoom) = pixelOnly else {
+    Issue.record("ホイールの目盛りが取得できないときはスクロール量でズームします")
+    return
+  }
+  #expect(pixelZoom > 0 && pixelZoom < zoomIn)
 }
 
 @Test("インラインの自由テキストは確定まで一時状態として保持する")
