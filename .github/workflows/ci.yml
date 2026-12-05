@@ -54,15 +54,6 @@ jobs:
             cargo-deps-${{ runner.os }}-${{ runner.arch == 'X64' && 'x64' || runner.arch }}-kawacad-rust-
           save-always: true
 
-      - name: Cache Rust target for linux-quality-core
-        uses: actions/cache@v4
-        with:
-          path: target
-          key: cargo-target-${{ runner.os }}-${{ runner.arch == 'X64' && 'x64' || runner.arch }}-linux-quality-core-kawacad-rust-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '**/Cargo.toml') }}
-          restore-keys: |
-            cargo-target-${{ runner.os }}-${{ runner.arch == 'X64' && 'x64' || runner.arch }}-linux-quality-core-kawacad-rust-
-          save-always: true
-
       - name: Run formatting, lint, and type checks
         run: node scripts/kawacad.mjs pre-commit
 

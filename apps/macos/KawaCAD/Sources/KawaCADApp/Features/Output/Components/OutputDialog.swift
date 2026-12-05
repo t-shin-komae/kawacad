@@ -439,28 +439,27 @@ private struct OutputRequestPreviewCanvas: View {
       drawGraphic(graphic, in: &context, pageRect: pageRect)
     }
     for text in page.texts {
-      let position = point(for: text.positionMm, in: pageRect, page: page)
-      context.draw(
+      var position = point(for: text.positionMm, in: pageRect, page: page)
+      let isGuideLabel = text.kind == .guideLabel
+      let fontSize =
+        isGuideLabel
+        ? text.fontSizeMm * pageRect.width / page.widthMm
+        : max(8, text.fontSizeMm * 2.2)
+      let label = context.resolve(
         Text(text.content)
-          .font(.system(size: max(8, text.fontSizeMm * 2.2)))
-          .foregroundColor(.black),
-        at: position,
-        anchor: .topLeading
-      )
+          .font(.system(size: fontSize))
+          .foregroundColor(.black))
+      if isGuideLabel {
+        // The guide label position is its baseline in the PDF.
+        position.y -= label.firstBaseline(in: pageRect.size)
+      }
+      context.draw(label, at: position, anchor: .topLeading)
     }
     if let guide = page.guide {
       var path = Path()
       path.move(to: point(for: guide.startMm, in: pageRect, page: page))
       path.addLine(to: point(for: guide.endMm, in: pageRect, page: page))
-      context.stroke(
-        path, with: .color(.blue.opacity(0.65)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-      context.draw(
-        Text(guide.label)
-          .font(.system(size: 10, weight: .medium))
-          .foregroundColor(.blue),
-        at: point(for: guide.labelPositionMm, in: pageRect, page: page),
-        anchor: .center
-      )
+      context.stroke(path, with: .color(.black), lineWidth: 1)
     }
 
     if page.graphics.isEmpty, page.texts.isEmpty, page.guide == nil {
