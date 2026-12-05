@@ -17,21 +17,35 @@ func inspectorLayoutFollowsAvailableCanvasWidth() {
   #expect(wide.inspectorWidth == 500)
 }
 
-@Test("精密スクロールはパン、ホイールはズームに使う")
-func scrollWheelPolicySeparatesTrackpadPanFromMouseZoom() {
+@Test("スクロールのジェスチャーと慣性はパン、ホイールはズームになる")
+func scrollWheelPolicySeparatesGesturePanFromMouseZoom() {
+  let delta = CGSize(width: 1.5, height: 2.5)
   #expect(
-    CanvasScrollWheelPolicy.action(
-      delta: CGSize(width: 0, height: 2), hasPreciseScrollingDeltas: true)
-      == .pan(
-        CGSize(width: 0, height: 2)))
-  guard
-    case .zoom(let magnification) = CanvasScrollWheelPolicy.action(
-      delta: CGSize(width: 0, height: 1), hasPreciseScrollingDeltas: false)
-  else {
-    Issue.record("通常のホイールはズーム操作になる必要があります")
+    CanvasScrollWheelPolicy.action(delta: delta, phase: .changed, momentumPhase: [])
+      == .pan(delta))
+  #expect(
+    CanvasScrollWheelPolicy.action(delta: delta, phase: [], momentumPhase: .changed)
+      == .pan(delta))
+
+  let horizontal = CGSize(width: 2, height: 0)
+  #expect(
+    CanvasScrollWheelPolicy.action(delta: horizontal, phase: [], momentumPhase: [])
+      == .pan(horizontal))
+
+  let up = CanvasScrollWheelPolicy.action(delta: delta, phase: [], momentumPhase: [])
+  guard case .zoom(let zoomIn) = up else {
+    Issue.record("小数のスクロール量でもジェスチャー情報がなければズームする必要があります")
     return
   }
-  #expect(magnification > 0)
+  #expect(zoomIn > 0)
+
+  let down = CanvasScrollWheelPolicy.action(
+    delta: CGSize(width: 0, height: -1), phase: [], momentumPhase: [])
+  guard case .zoom(let zoomOut) = down else {
+    Issue.record("下向きのホイールもズーム操作になる必要があります")
+    return
+  }
+  #expect(zoomOut < 0)
 }
 
 @Test("インラインの自由テキストは確定まで一時状態として保持する")

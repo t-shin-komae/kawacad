@@ -456,7 +456,7 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     }
     let delta = CGSize(width: event.scrollingDeltaX, height: event.scrollingDeltaY)
     switch CanvasScrollWheelPolicy.action(
-      delta: delta, hasPreciseScrollingDeltas: event.hasPreciseScrollingDeltas)
+      delta: delta, phase: event.phase, momentumPhase: event.momentumPhase)
     {
     case .pan(let delta):
       guard let command = CanvasInteractionController.panCommand(delta: delta) else { return }

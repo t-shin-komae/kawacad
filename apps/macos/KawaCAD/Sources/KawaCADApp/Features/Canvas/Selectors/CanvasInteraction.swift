@@ -52,8 +52,10 @@ enum CanvasScrollWheelAction: Equatable {
 }
 
 enum CanvasScrollWheelPolicy {
-  static func action(delta: CGSize, hasPreciseScrollingDeltas: Bool) -> CanvasScrollWheelAction {
-    guard !hasPreciseScrollingDeltas, abs(delta.height) > 0.01 else {
+  static func action(
+    delta: CGSize, phase: NSEvent.Phase, momentumPhase: NSEvent.Phase
+  ) -> CanvasScrollWheelAction {
+    guard phase.isEmpty, momentumPhase.isEmpty, abs(delta.height) > 0.01 else {
       return .pan(delta)
     }
     let wheelDelta = min(max(delta.height, -6), 6)
