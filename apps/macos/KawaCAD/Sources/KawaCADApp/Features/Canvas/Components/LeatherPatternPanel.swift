@@ -11,10 +11,14 @@ struct LeatherPatternPanel: View {
       Text(preview.message).font(.callout)
         .fixedSize(horizontal: false, vertical: true)
       if let label = preview.valueLabel {
-        TextField(
-          label, text: Binding(get: { preview.value }, set: actions.updateLeatherValue)
-        )
-        .onSubmit { if preview.canCommit { actions.commitLeatherPattern() } }
+        HStack {
+          Text(label).font(.callout)
+          TextField(
+            label, text: Binding(get: { preview.value }, set: actions.updateLeatherValue)
+          )
+          .labelsHidden()
+          .onSubmit { if preview.canCommit { actions.commitLeatherPattern() } }
+        }
       }
       HStack {
         Button(AppStrings.tr("leather.cancel"), action: actions.cancelInteraction)

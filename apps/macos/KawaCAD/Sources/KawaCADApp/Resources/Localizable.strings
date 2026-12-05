@@ -942,7 +942,7 @@
 "tool.ellipse.select" = "楕円の輪郭を選択";
 
 "leather.guide" = "菱目打ちガイド";
-"leather.compare" = "縫い合わせ区間の照合";
+"leather.compare" = "縫い区間の照合";
 "leather.marks" = "合印を配置";
 "leather.pick_line" = "対象の縫い線をクリック";
 "leather.pick_start" = "縫い線上の開始位置をクリック";

@@ -112,6 +112,7 @@ extension CanvasActionHandler {
       canvasPresentation.leatherDraft = .marks(draft)
     default: break
     }
+    if canvasPresentation.leatherDraft != nil { statusMessage = "" }
   }
 
   func commitLeatherPattern() {
