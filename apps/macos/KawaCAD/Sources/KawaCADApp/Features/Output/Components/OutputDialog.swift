@@ -439,14 +439,21 @@ private struct OutputRequestPreviewCanvas: View {
       drawGraphic(graphic, in: &context, pageRect: pageRect)
     }
     for text in page.texts {
-      let position = point(for: text.positionMm, in: pageRect, page: page)
-      context.draw(
+      var position = point(for: text.positionMm, in: pageRect, page: page)
+      let isGuideLabel = text.kind == .guideLabel
+      let fontSize =
+        isGuideLabel
+        ? text.fontSizeMm * pageRect.width / page.widthMm
+        : max(8, text.fontSizeMm * 2.2)
+      let label = context.resolve(
         Text(text.content)
-          .font(.system(size: max(8, text.fontSizeMm * 2.2)))
-          .foregroundColor(.black),
-        at: position,
-        anchor: .topLeading
-      )
+          .font(.system(size: fontSize))
+          .foregroundColor(.black))
+      if isGuideLabel {
+        // The guide label position is its baseline in the PDF.
+        position.y -= label.firstBaseline(in: pageRect.size)
+      }
+      context.draw(label, at: position, anchor: .topLeading)
     }
     if let guide = page.guide {
       var path = Path()
