@@ -53,13 +53,14 @@ enum CanvasScrollWheelAction: Equatable {
 
 enum CanvasScrollWheelPolicy {
   static func action(
-    delta: CGSize, phase: NSEvent.Phase, momentumPhase: NSEvent.Phase
+    delta: CGSize, wheelDelta: CGFloat, phase: NSEvent.Phase, momentumPhase: NSEvent.Phase
   ) -> CanvasScrollWheelAction {
     guard phase.isEmpty, momentumPhase.isEmpty, abs(delta.height) > 0.01 else {
       return .pan(delta)
     }
-    let wheelDelta = min(max(delta.height, -6), 6)
-    return .zoom(pow(1.12, wheelDelta) - 1)
+    // A precise wheel event can carry both a pixel delta and a wheel delta.
+    let steps = abs(wheelDelta) > 0.01 ? wheelDelta : delta.height
+    return .zoom(pow(1.12, min(max(steps, -6), 6)) - 1)
   }
 }
 
