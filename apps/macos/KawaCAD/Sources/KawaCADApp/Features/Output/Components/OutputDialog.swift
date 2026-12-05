@@ -452,15 +452,7 @@ private struct OutputRequestPreviewCanvas: View {
       var path = Path()
       path.move(to: point(for: guide.startMm, in: pageRect, page: page))
       path.addLine(to: point(for: guide.endMm, in: pageRect, page: page))
-      context.stroke(
-        path, with: .color(.blue.opacity(0.65)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
-      context.draw(
-        Text(guide.label)
-          .font(.system(size: 10, weight: .medium))
-          .foregroundColor(.blue),
-        at: point(for: guide.labelPositionMm, in: pageRect, page: page),
-        anchor: .center
-      )
+      context.stroke(path, with: .color(.black), lineWidth: 1)
     }
 
     if page.graphics.isEmpty, page.texts.isEmpty, page.guide == nil {
