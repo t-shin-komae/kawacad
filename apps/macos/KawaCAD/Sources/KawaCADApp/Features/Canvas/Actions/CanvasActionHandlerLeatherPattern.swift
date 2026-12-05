@@ -1,6 +1,13 @@
 import Foundation
 
 extension CanvasActionHandler {
+  var stitchGuideStartCurve: LeatherCurve? {
+    guard case .guide(let draft) = canvasPresentation.leatherDraft, draft.start == nil else {
+      return nil
+    }
+    return leatherCurve(id: draft.entityID)
+  }
+
   var leatherPatternPreview: LeatherPatternPreview? {
     let tool = canvasPresentation.selectedTool
     guard tool.isLeatherPatternTool else { return nil }

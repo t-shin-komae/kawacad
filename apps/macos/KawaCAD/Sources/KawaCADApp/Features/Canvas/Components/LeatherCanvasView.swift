@@ -262,7 +262,7 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     updateHoveredConstraintMarker(for: point, in: pageRect)
     updateHoveredConstraintTarget(for: point, in: pageRect)
     var modifiers = placementModifiers(pointerInput.modifiers)
-    modifiers.leatherHitToleranceMM = 7 / Double(canvasScale(in: pageRect))
+    modifiers.leatherHitToleranceMM = leatherHitTolerance(in: pageRect)
     let interactionResult = interactionController.mouseDownResult(
       for: CanvasMouseDownInput(
         isInsideCanvas: canvasBoundsRect(in: pageRect).contains(point),
@@ -873,7 +873,10 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     }
 
     let placementPoint: ModelPoint
-    if selectedTool.isLeatherPatternTool
+    if let guide = interactionInput.stitchGuideStartCurve, !isSettingPartOrigin {
+      placementPoint = placementModelPoint(
+        for: point, in: pageRect, modifiers: modifiers, stitchGuideStartCurve: guide)
+    } else if selectedTool.isLeatherPatternTool
       || (selectedTool == .pointOnCirclePlacement && draftStartPoint != nil)
     {
       interactionController.clearSnap()

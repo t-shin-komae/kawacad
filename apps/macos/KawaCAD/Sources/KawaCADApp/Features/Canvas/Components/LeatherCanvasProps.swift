@@ -70,6 +70,7 @@ struct LeatherCanvasRenderInput {
 struct LeatherCanvasInteractionInput {
   let isSettingPartOrigin: Bool
   let freeTextInlineEditRequestID: String?
+  var stitchGuideStartCurve: LeatherCurve?
 }
 
 struct LeatherCanvasActionGroups {

@@ -519,6 +519,50 @@ struct EditorLiveTests {
     #expect(document.freeTexts.isEmpty)
   }
 
+  @Test("菱目打ちガイドの開始点は対象線上の点やグリッドに吸着する")
+  func stitchGuideSnapsItsStart() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let preferences = editor.workspacePreferences
+    let lineStart = ModelPoint(xMM: 0, yMM: 1)
+    let lineEnd = ModelPoint(xMM: 30, yMM: 1)
+    let existingPoint = ModelPoint(xMM: 8, yMM: 1)
+    let gridPointOnLine = ModelPoint(xMM: 10, yMM: 1)
+    let rawStart = ModelPoint(xMM: 9.2, yMM: 1)
+
+    preferences.setPointSnapEnabled(false)
+    preferences.setGridSnapEnabled(false)
+    canvas.activateTool(.line)
+    try click(lineStart, in: editor)
+    try click(lineEnd, in: editor)
+    canvas.activateTool(.point)
+    try click(existingPoint, in: editor)
+    try click(.init(xMM: 9.2, yMM: 1.3), in: editor)
+    preferences.setGridSpacingMM(5)
+    preferences.setGridSnapEnabled(true)
+    canvas.activateTool(.stitchGuide)
+
+    for (pointSnap, modifiers, expected, expectedMarker) in [
+      (true, NSEvent.ModifierFlags(), existingPoint, existingPoint),
+      (false, NSEvent.ModifierFlags(), gridPointOnLine, gridPointOnLine),
+      (true, NSEvent.ModifierFlags.control, rawStart, nil),
+    ] {
+      preferences.setPointSnapEnabled(pointSnap)
+      try click(.init(xMM: 16.3, yMM: 1), in: editor)
+      try click(rawStart, in: editor, modifiers: modifiers) { marker in
+        if let expectedMarker {
+          let marker = try #require(marker)
+          #expect(CanvasInteractionFeature.distance(marker, expectedMarker) < 1e-6)
+        } else {
+          #expect(marker == nil)
+        }
+      }
+      let start = try #require(canvas.leatherPatternPreview?.points.first)
+      #expect(CanvasInteractionFeature.distance(start, expected) < 1e-6)
+      canvas.cancelCurrentInteraction()
+    }
+  }
+
   @Test("菱目打ちガイドは円周を等分し、始点を重ねない")
   func stitchGuideEvenlyDividesCircle() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())
@@ -744,19 +788,24 @@ struct EditorLiveTests {
     #expect(String(decoding: pdfData, as: UTF8.self).contains("h S"))
   }
 
-  private func click(_ target: ModelPoint, in editor: AppCoordinator) throws {
+  private func click(
+    _ target: ModelPoint, in editor: AppCoordinator, modifiers: NSEvent.ModifierFlags = [],
+    checkSnap: ((ModelPoint?) throws -> Void)? = nil
+  ) throws {
     try withCanvas(in: editor) { canvas, window in
       let point = canvas.canvasPoint(for: target, in: canvas.pageRect(in: canvas.bounds))
       let inWindow = canvas.convert(point, to: nil)
       for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
         let event = try #require(
           NSEvent.mouseEvent(
-            with: type, location: inWindow, modifierFlags: [],
+            with: type, location: inWindow, modifierFlags: modifiers,
             timestamp: ProcessInfo.processInfo.systemUptime,
             windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
             pressure: 1))
         switch type {
-        case .leftMouseDown: canvas.mouseDown(with: event)
+        case .leftMouseDown:
+          canvas.mouseDown(with: event)
+          try checkSnap?(canvas.interactionSnapshot().snapIndicatorPoint)
         default: canvas.mouseUp(with: event)
         }
       }

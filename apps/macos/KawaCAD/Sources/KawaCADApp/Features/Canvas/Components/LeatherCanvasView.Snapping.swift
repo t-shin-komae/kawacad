@@ -20,11 +20,13 @@ extension LeatherCanvasView {
   func snappedModelPoint(
     for point: CGPoint,
     in pageRect: CGRect,
-    excluding excludedTarget: CanvasSelectionTarget? = nil
+    excluding excludedTarget: CanvasSelectionTarget? = nil,
+    stitchGuideStartCurve: LeatherCurve? = nil
   ) -> ModelPoint {
     let rawPoint = modelPoint(for: point, in: pageRect)
     if pointSnapEnabled,
-      let nearest = nearestSnapPoint(to: rawPoint, in: pageRect, excluding: excludedTarget)
+      let nearest = nearestSnapPoint(
+        to: rawPoint, in: pageRect, excluding: excludedTarget, on: stitchGuideStartCurve)
     {
       interactionController.updateSnap(
         indicator: nearest.point, kind: nearest.kind, suppression: nil)
@@ -34,10 +36,20 @@ extension LeatherCanvasView {
       interactionController.clearSnap()
       return rawPoint
     }
-    let snapped = ModelPoint(
+    var snapped = ModelPoint(
       xMM: (rawPoint.xMM / gridSpacingMM).rounded() * gridSpacingMM,
       yMM: (rawPoint.yMM / gridSpacingMM).rounded() * gridSpacingMM
     )
+    if let curve = stitchGuideStartCurve {
+      guard let rawFraction = curve.fraction(near: rawPoint),
+        distance(curve.point(at: rawFraction), rawPoint) <= leatherHitTolerance(in: pageRect),
+        let snappedFraction = curve.fraction(near: snapped)
+      else {
+        interactionController.clearSnap()
+        return rawPoint
+      }
+      snapped = curve.point(at: snappedFraction)
+    }
     interactionController.updateSnap(indicator: snapped, suppression: nil)
     return snapped
   }
@@ -46,20 +58,28 @@ extension LeatherCanvasView {
     for point: CGPoint,
     in pageRect: CGRect,
     modifiers: CanvasPlacementModifiers,
-    excluding excludedTarget: CanvasSelectionTarget? = nil
+    excluding excludedTarget: CanvasSelectionTarget? = nil,
+    stitchGuideStartCurve: LeatherCurve? = nil
   ) -> ModelPoint {
     guard !modifiers.suppressesSnap else {
       let rawPoint = modelPoint(for: point, in: pageRect)
       interactionController.updateSnap(indicator: nil, suppression: rawPoint)
       return rawPoint
     }
-    return snappedModelPoint(for: point, in: pageRect, excluding: excludedTarget)
+    return snappedModelPoint(
+      for: point, in: pageRect, excluding: excludedTarget,
+      stitchGuideStartCurve: stitchGuideStartCurve)
+  }
+
+  func leatherHitTolerance(in pageRect: CGRect) -> Double {
+    7 / Double(canvasScale(in: pageRect))
   }
 
   private func nearestSnapPoint(
     to point: ModelPoint,
     in pageRect: CGRect,
-    excluding excludedTarget: CanvasSelectionTarget?
+    excluding excludedTarget: CanvasSelectionTarget?,
+    on curve: LeatherCurve?
   ) -> (point: ModelPoint, kind: CanvasSnapKind)? {
     let thresholdMM = 10.0 / canvasScale(in: pageRect)
     let entities = visibleEntities
@@ -80,7 +100,11 @@ extension LeatherCanvasView {
       guard distanceMM <= thresholdMM else { return nil }
       return (candidate, .intersection, distanceMM)
     }
-    let candidates = entitySnapPoints + intersections
+    let candidates = (entitySnapPoints + intersections).filter { candidate in
+      guard let curve else { return true }
+      guard let fraction = curve.fraction(near: candidate.point) else { return false }
+      return distance(curve.point(at: fraction), candidate.point) <= 1e-6
+    }
     guard let closest = candidates.map(\.distanceMM).min() else { return nil }
     return
       candidates
