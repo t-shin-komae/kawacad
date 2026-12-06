@@ -548,7 +548,8 @@ struct DocumentCommandFactory {
     end: ModelPoint,
     sweepReferenceRad: Double? = nil,
     layerID: String,
-    styleID: String? = nil
+    styleID: String? = nil,
+    connections: [(CoreControlPoint, CoreConstraintTarget)] = []
   ) -> DocumentCommandRequest? {
     let radius = hypot(start.xMM - center.xMM, start.yMM - center.yMM)
     guard radius > 0.0001 else {
@@ -565,7 +566,8 @@ struct DocumentCommandFactory {
       end: end,
       sweepReferenceRad: sweepAngle,
       layerID: layerID,
-      styleID: styleID
+      styleID: styleID,
+      connections: connections
     )
   }
 
@@ -709,7 +711,8 @@ struct DocumentCommandFactory {
     end: ModelPoint,
     sweepReferenceRad: Double,
     layerID: String,
-    styleID: String? = nil
+    styleID: String? = nil,
+    connections: [(CoreControlPoint, CoreConstraintTarget)] = []
   ) -> DocumentCommandRequest? {
     let fullTurn = 2.0 * Double.pi
     guard abs(sweepReferenceRad) > 0.0001,
@@ -734,13 +737,26 @@ struct DocumentCommandFactory {
       payload["styleId"] = styleID
     }
 
-    return DocumentCommandRequest(
+    let command = DocumentCommandRequest(
       payload: [
         "kind": "createEntityFromGesture",
         "payload": payload,
       ],
       successMessage: AppStrings.tr("command.entity_added", CanvasTool.arc.displayName)
     )
+    guard !connections.isEmpty else { return command }
+    let constraints = connections.map { endpoint, target in
+      makeAddConstraintCommand(
+        kind: "coincident",
+        displayName: CanvasTool.coincident.displayName,
+        targets: [
+          target.jsonObject,
+          CoreConstraintTarget.controlPoint(
+            entityID: entityID, point: endpoint
+          ).jsonObject,
+        ])
+    }
+    return makeCompoundCommand([command] + constraints, successMessage: command.successMessage)
   }
 
   func makeAddConstraintCommand(

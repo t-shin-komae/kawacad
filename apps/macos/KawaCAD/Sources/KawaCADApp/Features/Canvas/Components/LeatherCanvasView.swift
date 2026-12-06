@@ -856,6 +856,7 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     var placement = modifiers
     let snap = interactionController.snapshot
     placement.keepsGeometricSnapPosition = snap.snapIndicatorPoint != nil && snap.snapKind != .point
+    placement.pointSnapTarget = interactionController.pointSnapTarget
     return placement
   }
 

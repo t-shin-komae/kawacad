@@ -966,3 +966,5 @@
 "leather.cancel" = "終了";
 "leather.place" = "配置";
 "leather.marks_invalid" = "重なりや穴を避け、別々の表示中のパーツの内側に配置してください";
+
+"status.arc_end_off_pinned_circle" = "中心を固定したまま両端に接続できません。同じ半径上の終点を指定してください";
