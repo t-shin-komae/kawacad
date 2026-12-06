@@ -287,6 +287,13 @@ def endpointAt (c : Context S) (target : EndpointTarget) :
 def positiveLength (c : Context S) (value : Length S) (check : S → Prop) : Prop :=
   ∃ mm, value.resolve c.parameter = some mm ∧ 0 < mm ∧ check mm
 
+theorem resolved_zero_is_not_positive (c : Context Int) (value : Length Int)
+    (resolved : value.resolve c.parameter = some 0) :
+    ¬ positiveLength c value (fun _ => True) := by
+  rintro ⟨mm, h, positive, _⟩
+  have zero : mm = 0 := Option.some.inj (h.symm.trans resolved)
+  omega
+
 def has (value : Option α) (check : α → Prop) : Prop :=
   ∃ resolved, value = some resolved ∧ check resolved
 

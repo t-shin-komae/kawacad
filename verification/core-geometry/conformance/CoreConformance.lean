@@ -393,7 +393,14 @@ private def ellipseMatches (firstAxis secondAxis angle : Float) (parameter : Opt
         node.id == id && node.kind == "constraint" && node.targets == ["ellipse"]))
 
 def scenarios : List Scenario :=
-  [⟨"support-distance", succeed supportSolution⟩,
+  [⟨"zero-add", reject (some "invalidValue")⟩,
+   ⟨"zero-bind", reject (some "invalidValue")⟩,
+   ⟨"zero-update", reject (some "invalidValue")⟩,
+   ⟨"zero-set-parameter", reject (some "invalidValue")⟩,
+   ⟨"zero-update-parameter", reject (some "invalidValue")⟩,
+   ⟨"zero-delete-parameter", reject (some "invalidValue")⟩,
+   ⟨"zero-convert", reject (some "invalidValue")⟩,
+   ⟨"support-distance", succeed supportSolution⟩,
    ⟨"support-distance-reordered", succeed supportSolution⟩,
    ⟨"fixed-circle", succeed fixedCircleSolution⟩,
    ⟨"fixed-circle-reversed", succeed fixedCircleSolution⟩,
