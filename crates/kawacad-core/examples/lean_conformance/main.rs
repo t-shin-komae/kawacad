@@ -8,6 +8,7 @@ use kawacad_core::command::{DocumentCommand as Cmd, SelectionReference};
 use kawacad_core::constraints::{ConstraintKind as K, ConstraintValue as V, ControlPointKind};
 use kawacad_core::derived::{DerivedElement, Fillet, OffsetCurve, OffsetDirection};
 use kawacad_core::document::{DerivedElementPreflightKind, ProjectDocument};
+use kawacad_core::free_text::FreeText;
 use kawacad_core::geometry::{Ellipse, Entity, EntityKind, Point2};
 use kawacad_core::measurement::MeasurementAnnotationKind;
 use kawacad_core::stitch_start_points::StitchStartPoint;
@@ -1018,6 +1019,44 @@ fn ellipse_axis_edit() -> Observation {
     )
 }
 
+fn registration_marks(id: &'static str, anchor: Point2) -> Observation {
+    let mut doc = document(id);
+    for (id, x, radius) in [
+        ("outline", 0., 120.),
+        ("hole", 0., 100.),
+        ("other", 150., 10.),
+    ] {
+        add(
+            &mut doc,
+            Cmd::AddEntity(circle_entity(id, point(x, 0.), radius)),
+        );
+    }
+    for (name, entities) in [
+        ("cutout", vec!["outline", "hole"]),
+        ("other", vec!["other"]),
+    ] {
+        add(
+            &mut doc,
+            Cmd::CreatePart {
+                id: format!("part:{name}"),
+                name: name.to_owned(),
+                origin_mm: None,
+                entity_ids: entities.into_iter().map(str::to_owned).collect(),
+            },
+        );
+    }
+    observe_with_options(
+        id,
+        doc,
+        Cmd::PlaceRegistrationMarks([
+            FreeText::new("mark:other", "A", point(150., 0.), 3.),
+            FreeText::new("mark:cutout", "A", anchor, 3.),
+        ]),
+        None,
+        true,
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
@@ -1162,6 +1201,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         duplicate_segment_dimension(false),
         duplicate_segment_dimension(true),
         ellipse_axis_edit(),
+        registration_marks("registration-inside-circular-hole", point(99.830, 4.9)),
+        registration_marks("registration-near-circular-boundary", point(100.0005, 0.)),
+        registration_marks("registration-outside-circular-hole", point(99.884, 4.9)),
     ];
     serde_json::to_writer(std::io::stdout().lock(), observations.as_slice())?;
     Ok(())

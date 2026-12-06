@@ -1,0 +1,71 @@
+import spec.Geometry
+
+/-!
+# 型紙上のガイド点と合印
+
+縫い線上の位置は、選択した進行方向に沿って開始位置から測った距離とする。
+経路は端点がつながる線分・円弧、または円であり、長さは各区間の弧長を足す。
+距離は共通の整数単位を用い、一周の等分位置は分母を払った有理数で表す。
+-/
+
+namespace KawaCAD.PatternElements
+
+/-- 開区間には、開始位置から指定ピッチの整数倍の位置だけを含める。 -/
+abbrev OpenGuidePosition (available pitch offset : Nat) : Prop :=
+  0 < pitch ∧ offset ≤ available ∧ offset % pitch = 0
+
+def openGuideCount (available pitch : Nat) : Nat := available / pitch + 1
+
+theorem open_guide_stops_with_less_than_one_pitch (available pitch : Nat)
+    (positive : 0 < pitch) :
+    let last := (openGuideCount available pitch - 1) * pitch
+    last ≤ available ∧ available < last + pitch := by
+  simp only [openGuideCount, Nat.add_sub_cancel]
+  have split : (available / pitch) * pitch + available % pitch = available := by
+    rw [Nat.mul_comm (available / pitch) pitch]
+    exact Nat.div_add_mod available pitch
+  have remainder := Nat.mod_lt available positive
+  omega
+
+/-- 一周の長さ ÷ 指定ピッチを四捨五入し、最低2点にする。 -/
+def closedGuideCount (length pitch : Nat) : Nat :=
+  max 2 ((2 * length + pitch) / (2 * pitch))
+
+/-- 一周を等分する位置の分子。点番号は 0 から数え、分母は点数。 -/
+def closedGuideOffsetNumerator (length index : Nat) : Nat := index * length
+
+/-- 各点の間隔と最後の点から始点へ戻る間隔は、どちらも一周の長さ ÷ 点数。 -/
+theorem closed_guide_equal_spacing (length index : Nat) :
+    closedGuideOffsetNumerator length (index + 1) =
+      closedGuideOffsetNumerator length index + length := by
+  simp [closedGuideOffsetNumerator, Nat.add_mul]
+
+theorem closed_guide_wrap_spacing (length count : Nat) (nonempty : 0 < count) :
+    closedGuideOffsetNumerator length (count - 1) + length = count * length := by
+  have last : count - 1 + 1 = count := by omega
+  rw [← closed_guide_equal_spacing, last, closedGuideOffsetNumerator]
+
+/-- 採用する番号は点数未満なので、一周分進んで始点に戻る点は採用しない。 -/
+theorem closed_guide_excludes_repeated_start (length count index : Nat)
+    (positive : 0 < length) (inRange : index < count) :
+    closedGuideOffsetNumerator length index < count * length :=
+  Nat.mul_lt_mul_of_pos_right inRange positive
+
+abbrev validGuideInput (pitch count : Nat) : Prop :=
+  0 < pitch ∧ 2 ≤ count ∧ count ≤ 1000
+
+/-- 区間内の位置は、それまでに通過した区間の累積長を引いて求める。 -/
+def distanceIntoSegment (lengthBefore distanceFromStart : Nat) : Nat :=
+  distanceFromStart - lengthBefore
+
+/-- 始点と終点の順に関係なく、経路に沿った距離で測る。 -/
+def seamSpanLength (start finish : Nat) : Nat :=
+  max start finish - min start finish
+
+def seamDifference (first second : Nat) : Nat := seamSpanLength first second
+
+/-- 丸穴は、円周とその外側の境界許容差を含めて合印を拒否する。 -/
+abbrev outsideCircularHole (center position : Geometry.Point) (radius tolerance : Int) : Prop :=
+  (radius + tolerance)^2 < Geometry.squaredDistance center position
+
+end KawaCAD.PatternElements

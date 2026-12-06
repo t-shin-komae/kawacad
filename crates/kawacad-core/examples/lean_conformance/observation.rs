@@ -107,6 +107,23 @@ fn references(doc: &ProjectDocument) -> Vec<ReferenceNode> {
                     kind: "stitch",
                 }),
         )
+        .chain(doc.parts().iter().map(|part| {
+            ReferenceNode {
+                id: part.id.clone(),
+                targets: part
+                    .entity_ids
+                    .iter()
+                    .chain(&part.free_text_ids)
+                    .cloned()
+                    .collect(),
+                kind: "part",
+            }
+        }))
+        .chain(doc.free_texts().iter().map(|text| ReferenceNode {
+            id: text.id.clone(),
+            targets: vec![],
+            kind: "freeText",
+        }))
         .collect()
 }
 
