@@ -74,4 +74,25 @@ theorem missing_branch_evidence_is_inconclusive :
       ¬ EditContract.justifies True (fun y : Int => y*y = 3*3) .conflict :=
   ⟨rfl, EditContract.witness_rules_out_conflict _ _ 3 (by decide)⟩
 
+/-- 固定点の間隔は 8 mm。2 mm と 5 mm の円に共通点はない。 -/
+theorem impossible_distances_have_no_candidate (x y : Rat) :
+    ¬ (x*x + y*y = 4 ∧ x*x + (y-8)*(y-8) = 25) := by
+  rintro ⟨first, second⟩
+  have yEq : y = 43/16 := by grind
+  have square := Rat.mul_nonneg (a := x) (b := x)
+  have nonnegative : 0 ≤ x*x := by
+    by_cases sign : 0 ≤ x
+    · exact square sign sign
+    · have nonpos : 0 ≤ -x := by grind
+      have product := Rat.mul_nonneg nonpos nonpos
+      grind
+  have tooFar : (4 : Rat) < y*y := by rw [yEq]; native_decide
+  grind
+
+/-- 固定された直線 x = 0 と点 (-2, 0) から指定距離を保つ反対側の候補。 -/
+theorem unproven_side_change_has_an_opposite_candidate :
+    let candidate : Geometry.Point := ⟨-5, 0⟩
+    candidate.x < 0 ∧ candidate.x * candidate.x = 5*5 ∧
+      Geometry.squaredDistance candidate ⟨-2,0⟩ = 3*3 := by decide
+
 end KawaCAD.DrivingEdits

@@ -17,6 +17,7 @@ pub(super) struct Observation {
     history_agrees: bool,
     reloadable: Option<bool>,
     preflight: Option<bool>,
+    entity_ids_before: Vec<String>,
     figures: Vec<Figure>,
     parameter: Option<f64>,
     derived_ids: Vec<String>,
@@ -272,6 +273,13 @@ pub(super) fn observe_with_options(
             _ => "invalidConstraint",
         },
         CommandError::DuplicateId { .. } => "duplicateId",
+        CommandError::UnresolvedDimension
+        | CommandError::InvalidValue {
+            field: "constraint",
+            reason:
+                "constraint solving did not converge" | "constraint propagation did not converge",
+        } => "unresolved",
+        CommandError::DimensionSideChangeRequiresConfirmation => "confirmationRequired",
         _ => "other",
     });
     let error = result.err().map(|error| format!("{error:?}"));
@@ -285,6 +293,7 @@ pub(super) fn observe_with_options(
             && before.document_warnings() == doc.document_warnings(),
         history_agrees,
         reloadable,
+        entity_ids_before: before.entities().iter().map(|e| e.id.clone()).collect(),
         figures: doc
             .drawing_snapshot(CanvasViewMode::EditDisplay)
             .entities

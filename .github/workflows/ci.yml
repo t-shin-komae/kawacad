@@ -63,24 +63,35 @@ jobs:
       - name: Test Rust Core
         run: node scripts/kawacad.mjs test --scope core
 
-      - name: Cache Lean 4.19.0
+      - name: Read Lean toolchain
+        id: lean
+        run: |
+          toolchain="$(cat lean-toolchain)"
+          [[ "$toolchain" =~ ^leanprover/lean4:(v[0-9]+\.[0-9]+\.[0-9]+)$ ]]
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Lean
         uses: actions/cache@v4
         id: lean-cache
         with:
-          path: ${{ runner.temp }}/lean-4.19.0-linux
-          key: lean-${{ runner.os }}-${{ runner.arch }}-4.19.0
+          path: ${{ runner.temp }}/lean-linux
+          key: lean-${{ runner.os }}-${{ runner.arch }}-${{ steps.lean.outputs.version }}
 
-      - name: Install Lean 4.19.0
+      - name: Install Lean
         if: steps.lean-cache.outputs.cache-hit != 'true'
+        env:
+          LEAN_VERSION: ${{ steps.lean.outputs.version }}
         run: |
-          archive="$RUNNER_TEMP/lean-4.19.0-linux.tar.zst"
+          archive="$RUNNER_TEMP/lean.tar.zst"
+          asset="lean-${LEAN_VERSION#v}-linux.tar.zst"
           curl --fail --location --retry 3 --max-time 180 \
-            https://github.com/leanprover/lean4/releases/download/v4.19.0/lean-4.19.0-linux.tar.zst \
+            "https://github.com/leanprover/lean4/releases/download/$LEAN_VERSION/$asset" \
             --output "$archive"
-          tar --zstd -xf "$archive" -C "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/lean-linux"
+          tar --zstd -xf "$archive" -C "$RUNNER_TEMP/lean-linux" --strip-components=1
 
       - name: Add Lean to PATH
-        run: echo "$RUNNER_TEMP/lean-4.19.0-linux/bin" >> "$GITHUB_PATH"
+        run: echo "$RUNNER_TEMP/lean-linux/bin" >> "$GITHUB_PATH"
 
       - name: Validate Lean specifications against Rust Core
         run: bash verification/core-geometry/check.sh

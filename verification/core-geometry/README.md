@@ -2,7 +2,7 @@
 
 [Geometry.lean](spec/Geometry.lean) で Core の幾何処理を検証する。座標は整数格子、線分と曲線のパラメータは分母を払った整数式、角度は整数度で扱う。矩形の内部点は 0.5 mm 刻み、小寸法の反例は nm 単位で表す。拘束の成立条件と再計算手順に加え、実行可能な数値モデルも収録する。Leanコードは`spec/`、`models/`、`conformance/`に役割別で配置する。本文の Rust Core の反例は公開コマンドで確認した。
 
-Lean 4.19.0 と Cargo を用意し、リポジトリのルートで実行する。
+elan と Cargo を用意し、リポジトリのルートで実行する。手元の elan と CI は同じ [lean-toolchain](../../lean-toolchain) を参照する。
 
 ```sh
 bash verification/core-geometry/check.sh
@@ -11,13 +11,13 @@ bash verification/core-geometry/check.sh --strict
 
 CI では Lean の定理を検証し、Rust Core の公開 API を通して編集した結果を Lean の判定条件と照合する。不一致とシナリオの欠落・重複は失敗とする。`--strict` も同じ条件で実行する。
 
-[EditSpecification.lean](spec/EditSpecification.lean) の `CanCommit` は、編集前の文書、編集要求を反映した文書、確定候補の3状態を比較する。固定点の座標、拘束式、影響範囲外の図形、派生要素の参照と寸法、縫い始め点などの参照を文書から調べる。影響範囲は編集対象から拘束や派生要素の依存関係をたどって求める。[GeometryPolicy.lean](spec/GeometryPolicy.lean) には、一致拘束の閉路、固定距離の接点解の一意性、円弧の最近端点選択の証明がある。
+[EditSpecification.lean](spec/EditSpecification.lean) の `CanCommit` は、編集前の文書、編集要求を反映した文書、確定候補の3状態を比較する。要求反映後の通常図形 ID の集合、固定点の座標、拘束式、影響範囲外の図形、派生要素の参照と寸法、縫い始め点などの参照を文書から調べる。影響範囲は編集対象から拘束や派生要素の依存関係をたどって求める。[GeometryPolicy.lean](spec/GeometryPolicy.lean) には、一致拘束の閉路、固定距離の接点解の一意性、円弧の最近端点選択の証明がある。
 
 派生要素の確定には、参照先と寸法の妥当性に加え、[派生図形の幾何条件](spec/DerivedGeometry.lean) を使う。オフセットは元図形に対する距離・側・区間の対応を要求する。フィレットは指定半径、元図形の範囲内に残る区間、進行方向を含む接線接続を要求する。単独の円弧は半径方向、経路上の円弧は経路の進行方向に対して側を評価する。部分選択では解決済み区間の ID を照合する。
 
-閉輪郭は端点の接続だけでなく、自己交差、意図しない接触や重なりのない一周とする。閉じたオフセットでは巡回方向も保つ。丸めた角の円弧が内側オフセットで消えても、前後の線分を接続し単純な一周を保てれば成立する。ベジェのオフセットでは、法線方向の理想曲線と対応する近似線分の距離を全区間で 0.02 mm 以下とする。
+閉輪郭は端点の接続だけでなく、自己交差、意図しない接触や重なりのない一周とする。閉じたオフセットでは巡回方向も保つ。丸めた角の円弧が内側オフセットで消えても、前後の線分を接続し単純な一周を保てれば成立する。ベジェのオフセットでは、法線方向の理想曲線と近似線分を両端と進行順を保って対応付け、距離を全区間で 0.02 mm 以下とする。
 
-[回帰例](models/DerivedGeometryRegression.lean) は 2 mm 左へのオフセットを確定できることと、99 mm 離れた候補・逆側の候補を確定できないことを証明する。Rust Core との照合は 1e−6 mm の比較許容差を使い、線分の左右オフセット、同心円弧、線分に一致するベジェの近似、およびフィレットの支持線・トリム・接線を代表例で確認する。一般曲線の全区間誤差や閉輪郭のすべての接触について、Rust の適合性は代表例の照合範囲に含まれない。
+[回帰例](models/DerivedGeometryRegression.lean) は 2 mm 左へのオフセットを確定できることと、99 mm 離れた候補・逆側の候補を確定できないことを証明する。Rust Core との照合は 1e−6 mm の比較許容差を使い、線分の左右オフセット、同心円弧、制御点の間隔が異なる直線状のベジェの近似、およびフィレットの支持線・トリム・接線を代表例で確認する。一般曲線の全区間誤差や閉輪郭のすべての接触について、Rust の適合性は代表例の照合範囲に含まれない。
 
 ## 型紙のガイド点・区間照合・合印
 
@@ -91,7 +91,9 @@ CI では Lean の定理を検証し、Rust Core の公開 API を通して編�
 
 ## 拘束とパラメーター更新
 
-[Constraints.lean](spec/Constraints.lean) は Rust の `ConstraintKind` 全23種類を型に対応づけ、参照解決と成立条件を定義する。長さに固定 mm 値と名前付き参照を認め、角度は固定度数値とする。固定は変更前の座標、円弧角は符号付き掃引、接線は接続点から各図形の内側に向かうベクトルで評価する。フィレットやオフセットを経由する参照先は解決済み形状から取得する。 [機能仕様 §7](../../docs/spec/functional-spec.md#7-拘束) · [Core の拘束種別](../../crates/kawacad-core/src/constraints/mod.rs#L67)
+[Constraints.lean](spec/Constraints.lean) は楕円の両軸長と角度を含む Rust の `ConstraintKind` 全26種類について、参照解決と成立条件を定義する。長さに固定 mm 値と名前付き参照を認め、角度は固定度数値とする。固定は変更前の座標、円弧角は符号付き掃引、接線は接続点から各図形の内側に向かうベクトルで評価する。フィレットやオフセットを経由する参照先は解決済み形状から取得する。 [機能仕様 §7](../../docs/spec/functional-spec.md#7-拘束) · [Core の拘束種別](../../crates/kawacad-core/src/constraints/mod.rs#L67)
+
+照合では、矛盾が確定した寸法変更と、反対側に成立候補があっても確定できなかった寸法変更を、Core の異なる結果として検査する。両方で失敗時の文書と履歴を比較する。楕円では中心固定・両軸長・角度を組み合わせ、パラメーター変更で軸の長短が逆転する場合、半回転周期の角度変更、パラメーターを固定寸法に置き換える場合を照合する。
 
 [Recalculation.lean](spec/Recalculation.lean) は依存関係、拘束状態、Undo/Redoで満たす性質を記述する。状態を集約するときの重要度の関係は仕様で定め、数値順位と集約処理は[DegreesOfFreedom.lean](models/DegreesOfFreedom.lean)でその性質を満たすことを証明する。拘束ごとの自由度減少量を足す近似式、探索上限付きの派生要素解決、編集データの更新順、再計算のパイプラインは[RecalculationModel.lean](models/RecalculationModel.lean)に置く。確定条件自体は[EditSpecification.lean](spec/EditSpecification.lean)の`CanCommit`で定義し、実行モデルの成功結果がその条件を満たすことを証明する。投影順や反復上限を扱うモデルは [SolverModel.lean](models/SolverModel.lean) にあり、修正前の挙動は [RecalculationRegression.lean](models/RecalculationRegression.lean) に再現例として記録した。 [CAD 基盤 §6](../../docs/design/cad-foundation/overview.md#62-非破壊プレビュー) · [自由度の設計](../../docs/design/constraints/dof-algorithm.md) · [Core の再計算](../../crates/kawacad-core/src/document/solver.rs#L163)
 
@@ -180,7 +182,7 @@ Lean では、パラメーターの削除時に現在値を固定値として使
 
 | ファイル | 実装と検証 |
 | --- | --- |
-| [NumericalSolver.lean](models/NumericalSolver.lean) | 23種類の拘束の残差、図形と座標ベクトルの変換、中心差分のヤコビ行列、減衰付き Gauss–Newton 法。成功時は残差が許容値以内だと証明した。長さ 10 mm の線分を 20 mm に変え、固定端を保つ解を実行した |
+| [NumericalSolver.lean](models/NumericalSolver.lean) | 26種類の拘束の残差、図形と座標ベクトルの変換、中心差分のヤコビ行列、減衰付き Gauss–Newton 法。成功時は残差が許容値以内だと証明した。固定端を保つ線分長変更と、固定中心・向き・第1軸を保つ楕円の第2軸長変更を検証した |
 | [ShapeSelection.lean](models/ShapeSelection.lean) | 有限候補の列挙、アンカー・移動量・安定キーによる順位付け、具体的な複数解と承認例 |
 | [RecalculationModel.lean](models/RecalculationModel.lean) | 編集入力の適用、派生要素の参照解決、再計算と確定候補の検査をつなぐ実行モデル |
 | [DegreesOfFreedom.lean](models/DegreesOfFreedom.lean) | ヤコビ行列の数値ランクから文書と図形ごとの一次の自由度を算出する。拘束を1件外したときのランク差と残差から、冗長と競合を判定する。同じ水平拘束を2件置いても自由度が余分に減らないことと、独立した点があっても固定・水平・寸法付き線分の自由度がゼロになることを検証した |

@@ -103,7 +103,7 @@ inductive Edit (S G : Type) where
 
 def uniqueName (parameters : Table (Parameter S)) (id : Id) (name : String) : Prop :=
   ∀ key parameter, key ≠ id → parameters key = some parameter →
-    parameter.name.trim ≠ name.trim
+    parameter.name.trimAscii.toString ≠ name.trimAscii.toString
 
 /-- 編集要求を候補文書へ反映する。パラメーターを削除するときは参照を指定の固定値へ置き換える。この段階では求解や履歴への反映を行わない。 -/
 noncomputable def prepare [LE S] [OfNat S 0] (edit : Edit S G)
@@ -114,7 +114,7 @@ noncomputable def prepare [LE S] [OfNat S 0] (edit : Edit S G)
     | .addParameter id param | .updateParameter id param => do
         let expectedExisting := match edit with | .updateParameter .. => true | _ => false
         if (d.parameters id).isSome != expectedExisting then throw .invalidInput
-        if id.trim.isEmpty ∨ param.name.trim.isEmpty ∨
+        if id.trimAscii.isEmpty ∨ param.name.trimAscii.isEmpty ∨
           ¬ (0 ≤ param.valueMm ∧ uniqueName d.parameters id param.name) then
           throw .invalidInput
         return { d with parameters := write d.parameters id (some param) }
@@ -131,7 +131,7 @@ noncomputable def prepare [LE S] [OfNat S 0] (edit : Edit S G)
           derived := d.derived.map (Derived.freeze id mm) }
     | .addConstraint id rule | .updateConstraint id rule => do
         let expectedExisting := match edit with | .updateConstraint .. => true | _ => false
-        if id.trim.isEmpty || (d.constraints id).isSome != expectedExisting then
+        if id.trimAscii.isEmpty || (d.constraints id).isSome != expectedExisting then
           throw .invalidInput
         return { d with constraints := write d.constraints id (some rule) }
     | .setConstraintValue id value => do
@@ -151,7 +151,7 @@ def Edit.kind : Edit S G → EditSpecification.EditKind
     match rule with
     | .distance .. | .horizontalDistance .. | .verticalDistance ..
     | .pointLineDistance .. | .lineLineDistance .. | .segmentLength ..
-    | .angle .. | .diameter .. | .radius .. => .drivingDimension
+    | .angle .. | .diameter .. | .radius .. | .ellipseAxis .. | .ellipseAngle .. => .drivingDimension
     | _ => .other
   | .editDerived .. => .derived
   | .editGeometry .. => .source

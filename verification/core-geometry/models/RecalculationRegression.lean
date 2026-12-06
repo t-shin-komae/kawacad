@@ -74,12 +74,30 @@ private def anchoredLine (finish : Int) : Snapshot Int where
   constraints id := if id = "anchor" then some (.fixed (.control "line" (.endpoint .finish))) else none
   derivations := fun _ => none
 
+private def horizontalLine (finish : Int) : Snapshot Int :=
+  { anchoredLine finish with
+    constraints id := if id = "horizontal" then some (.horizontal (.line "line")) else none }
+
+theorem solving_a_source_edit_cannot_add_or_drop_normal_entities :
+    let before := horizontalLine 10
+    let requested := horizontalLine 20
+    let roots := fun node => node = Node.entity "line"
+    let missing := { requested with entities := fun _ => none, constraints := fun _ => none }
+    let added := { requested with
+      entities := fun id => if id = "extra" then some (.point ⟨0,0⟩) else requested.entities id }
+    ¬ CanCommit noAngles .source roots before requested missing ∧
+      ¬ CanCommit noAngles .source roots before requested added := by
+  dsimp only
+  constructor
+  · exact EditSpecification.changed_entity_membership_rejects _ _ _ _ _ _ "line" (by decide)
+  · exact EditSpecification.changed_entity_membership_rejects _ _ _ _ _ _ "extra" (by decide)
+
 /-- 同じ文書は確定条件を満たす。直後の反例と同じ固定拘束を使い、条件が充足できることも確認する。 -/
 theorem valid_fixed_snapshot_is_admissible :
     let d := anchoredLine 10
     CanCommit noAngles .other (fun _ => False) d d d := by
   dsimp only
-  refine ⟨?_, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨?_, fun _ => rfl, ?_, ?_, ?_, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro id shape present
     by_cases h : id = "line" <;> simp [anchoredLine, h] at present
     subst shape

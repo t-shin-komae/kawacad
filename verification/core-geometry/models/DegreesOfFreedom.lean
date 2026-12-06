@@ -124,7 +124,7 @@ def classifyRule (errors : Vec) (lostRank totalRemaining : Nat) (tolerance : Flo
 
 def referencedIds : Rule → List Id
   | .horizontal (.line id) | .vertical (.line id) | .segmentLength id _ | .diameter id _
-  | .radius id _ | .angle (.arc id) _ => [id]
+  | .radius id _ | .angle (.arc id) _ | .ellipseAxis id _ _ | .ellipseAngle id _ => [id]
   | .horizontal (.points a b) | .vertical (.points a b) | .coincident a b
   | .distance a b _ | .horizontalDistance a b _ | .verticalDistance a b _ => [a.owner, b.owner]
   | .parallel a b | .perpendicular a b | .equalSegmentLength a b | .lineLineDistance a b _
@@ -213,7 +213,7 @@ def naiveInitialDegrees : Entity S → Nat
   | .point _ => 2
   | .line _ | .centerLine _ => 4
   | .circle _ => 3
-  | .arc .. => 5
+  | .arc .. | .ellipse _ => 5
   | .bezier .. => 8
 
 def naiveArcEndpoint (entities : Id → Option (Entity S)) : PointTarget → Bool
@@ -233,7 +233,8 @@ def naiveReduction (entities : Id → Option (Entity S)) : Constraint S → Nat
   | .horizontal .. | .vertical .. | .parallel .. | .perpendicular .. | .tangent ..
   | .distance .. | .horizontalDistance .. | .verticalDistance .. | .pointLineDistance ..
   | .lineLineDistance .. | .pointOnLine .. | .pointOnCircle .. | .segmentLength ..
-  | .angle .. | .diameter .. | .radius .. | .equalSegmentLength .. => 1
+  | .angle .. | .diameter .. | .radius .. | .ellipseAxis .. | .ellipseAngle ..
+  | .equalSegmentLength .. => 1
 
 def naiveRemainingDegrees (entities : Id → Option (Entity S)) (component : List (Entity S))
     (satisfied : List (Constraint S)) : Nat :=

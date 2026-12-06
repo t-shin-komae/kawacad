@@ -51,6 +51,7 @@ theorem correct_offset_can_commit :
     by_cases eq : id = "base" <;> simp [scene, eq] at h
     subst shape
     exact (by decide : (⟨0,0⟩ : Point Int) ≠ ⟨10,0⟩)
+  · intros; rfl
   · intro id target h
     simp [scene] at h
   · intros
@@ -115,11 +116,57 @@ theorem wrong_side_cannot_commit :
   bad_offset_cannot_commit (-2) fun h => (by decide : ¬ 0 < (-40 : Int)) h.1.2.2
 
 open DerivedSpecification (Span)
-open Std.Internal (Rat)
-
-local instance : NatCast Rat := ⟨fun n => ((Int.ofNat n : Int) : Rat)⟩
 private def rationalAngles : Angles Rat := ⟨fun _ => 0, fun _ => 1, 3⟩
 private def half : Rat := 1 / 2
+
+private def nonuniformBezier : Span Rat := .bezier ⟨0,0⟩ ⟨1,0⟩ ⟨2,0⟩ ⟨10,0⟩
+
+theorem nonuniform_straight_bezier_has_an_exact_offset :
+    DerivedSpecification.curveOffset rationalAngles nonuniformBezier 2 (2/100) 0
+      [.line (⟨0,2⟩, ⟨10,2⟩)] := by
+  let along : Rat → Rat := fun t => (3*t + 7*t*t*t) / 10
+  refine .span (v := 1) along (by decide) (by decide) (by native_decide) (by native_decide) ?_ ?_ .done
+  · intro t w t0 tw _
+    have wt : 0 ≤ w - t := by grind
+    have w0 : 0 ≤ w := by grind
+    have tt := Rat.mul_nonneg t0 t0
+    have wt' := Rat.mul_nonneg w0 t0
+    have ww := Rat.mul_nonneg w0 w0
+    have sum : 0 ≤ 3 + 7*(w*w + w*t + t*t) := by grind
+    have product := Rat.mul_nonneg wt sum
+    dsimp [along]
+    grind
+  · intro t zero _
+    have square := Rat.mul_nonneg zero zero
+    have tangent : nonuniformBezier.tangent rationalAngles (0 + t * (1 - 0)) =
+        ⟨1 + 7*t*t, 0⟩ := by
+      simp only [nonuniformBezier, Span.tangent, DerivedSpecification.lerp, add, scale, sub, Point.mk.injEq]
+      grind
+    have position : nonuniformBezier.at rationalAngles (0 + t * (1 - 0)) =
+        ⟨3*t + 7*t*t*t, 0⟩ := by
+      simp only [nonuniformBezier, Span.at, DerivedSpecification.lerp, add, scale, sub, Point.mk.injEq]
+      grind
+    dsimp only
+    rw [tangent, position]
+    refine ⟨?_, ⟨⟨0,2⟩, ?_, ?_⟩⟩
+    · simp only [direction, sub, dot]
+      grind
+    · change (1 + 7*t*t) * 0 + 0 * 2 = 0 ∧
+        (0 : Rat)*0 + 2*2 = 2*2 ∧ 0 < ((1 + 7*t*t)*2 - 0*0)*2
+      grind
+    · simp only [DerivedSpecification.lerp, along, add, scale, sub, normSq, dot]
+      grind
+
+theorem reversed_bezier_offset_does_not_follow_the_source :
+    ¬ DerivedSpecification.curveOffset rationalAngles nonuniformBezier 2 (2/100) 0
+      [.line (⟨10,2⟩, ⟨0,2⟩)] := by
+  intro fit
+  cases fit with
+  | span _ _ _ _ _ _ matched _ =>
+    have aligned := (matched 0 (by decide) (by decide)).1
+    simp only [Rat.zero_mul, Rat.add_zero] at aligned
+    exact (by native_decide : ¬ 0 < dot (nonuniformBezier.tangent rationalAngles 0)
+      (direction (⟨10,2⟩, ⟨0,2⟩))) aligned
 
 private def crossingA : Span Rat := .line (⟨0,0⟩, ⟨4,4⟩)
 private def crossingB : Span Rat := .line (⟨0,4⟩, ⟨4,0⟩)
@@ -194,9 +241,9 @@ theorem right_angle_fillet_satisfies_geometry :
       simp only [List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl
       · exact ⟨0, 9/10, p, by native_decide, by native_decide, by native_decide,
-          rfl, by native_decide, rfl, rfl⟩
+          rfl, by native_decide, rfl, congrArg Span.line (by native_decide)⟩
       · exact ⟨1/10, 1, q, by native_decide, by native_decide, by native_decide,
-          by native_decide, rfl, rfl, rfl⟩
+          by native_decide, rfl, rfl, congrArg Span.line (by native_decide)⟩
     · intro pair member
       change pair ∈ [(entry,exit)] at member
       simp only [List.mem_singleton] at member

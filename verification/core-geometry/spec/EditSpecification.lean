@@ -117,7 +117,8 @@ def constraintInputs (d : Snapshot S) : Constraint S → List Node
   | .pointOnLine p (.offsetEdge offset source) => [pointNode p, .derived offset, .entity source]
   | .pointOnCircle p id => [pointNode p, if (d.entities id).isSome then .entity id else .derived id]
   | .segmentLength id mm | .diameter id mm | .radius id mm => .entity id :: fromLength mm
-  | .angle (.arc id) _ => [.entity id]
+  | .ellipseAxis id _ mm => .entity id :: fromLength mm
+  | .angle (.arc id) _ | .ellipseAngle id _ => [.entity id]
   | .fixed p => [pointNode p]
 
 private def canMove : Node → Prop
@@ -157,6 +158,7 @@ def geometryValid [OfNat S 0] [LT S] : Entity S → Prop
   | .circle circle => 0 < circle.radius
   | .arc circle _ sweep => 0 < circle.radius ∧ sweep ≠ 0
   | .bezier a b c d => a ≠ b ∧ c ≠ d
+  | .ellipse ellipse => ellipse.Valid
 
 private def sourceShapes (d : Snapshot S) : Node → Option (List (Entity S))
   | .entity id => (d.entities id).map (fun shape => [shape])
@@ -228,6 +230,8 @@ structure CanCommit (angles : Angles S) (kind : EditKind) (roots : Node → Prop
     (before requested after : Snapshot S) : Prop where
   /-- 候補に含まれる各通常図形が許容される形状である。 -/
   validShapes : ∀ id shape, after.entities id = some shape → geometryValid shape
+  /-- 通常図形の追加・削除は要求の反映時に行い、求解ではその ID の集合を保つ。 -/
+  entityIds : ∀ id, (after.entities id).isSome = (requested.entities id).isSome
   /-- 編集前からある固定拘束の点を候補でも同じ位置に保つ。 -/
   fixedPositions : fixedPositionsPreserved angles before after
   /-- 影響範囲外の通常図形の値を変更しない。 -/
@@ -267,6 +271,12 @@ structure CanCommit (angles : Angles S) (kind : EditKind) (roots : Node → Prop
   /-- 要求になかった派生定義を候補へ追加しない。 -/
   noNewDerivations : ∀ id item, after.derivations id = some item →
     requested.derivations id = some item
+
+theorem changed_entity_membership_rejects (angles : Angles S) (kind : EditKind)
+    (roots : Node → Prop) (before requested after : Snapshot S) (id : Id)
+    (changed : (after.entities id).isSome ≠ (requested.entities id).isSome) :
+    ¬ CanCommit angles kind roots before requested after :=
+  fun accepted => changed (accepted.entityIds id)
 
 theorem moved_fixed_point_rejects (angles : Angles S) (kind : EditKind) (roots : Node → Prop)
     (before requested after : Snapshot S) (id : Id) (target : PointTarget)

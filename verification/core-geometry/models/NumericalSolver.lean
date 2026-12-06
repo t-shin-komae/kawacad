@@ -134,6 +134,11 @@ def residual (c : Context Float) : Rule → Option Vec
   | .diameter id value => do
       return #[2 * (← circleAt c id).radius - (← lengthValue c value)]
   | .radius id value => do return #[(← radiusAt c id) - (← lengthValue c value)]
+  | .ellipseAxis id axis value => do
+      return #[(← ellipseAt c id).length axis - (← lengthValue c value)]
+  | .ellipseAngle id degrees => do
+      let ellipse ← ellipseAt c id
+      return #[(radians (ellipse.angleDegrees - degrees)).sin]
   | .equalSegmentLength a b => do
       return #[norm (direction (← lineAt c a)) - norm (direction (← lineAt c b))]
 
@@ -279,13 +284,14 @@ def succeeded (result : Result) : Bool :=
   match result with | .solved .. => true | _ => false
 
 -- 初期図形の種類と順序から、変数ベクトルの成分配置を決める。
--- 求解時には位置、寸法、円弧の開始角と掃引角を独立に変更できる。
+-- 求解時には位置、寸法、円弧や楕円の角度を独立に変更できる。
 def packEntity : Entity Float → Vec
   | .point p => xy p
   | .line (p,q) | .centerLine (p,q) => xy p ++ xy q
   | .circle c => xy c.center ++ #[c.radius]
   | .arc c start sweep => xy c.center ++ #[c.radius, start, sweep]
   | .bezier a b c d => xy a ++ xy b ++ xy c ++ xy d
+  | .ellipse e => xy e.center ++ #[e.firstAxis, e.secondAxis, e.angleDegrees]
 
 def pointIn (x : Vec) (i : Nat) : XY := ⟨x[i]!, x[i+1]!⟩
 
@@ -296,6 +302,7 @@ def unpackEntity (x : Vec) (i : Nat) : Entity Float → Entity Float
   | .circle _ => .circle ⟨pointIn x i, x[i+2]!⟩
   | .arc .. => .arc ⟨pointIn x i, x[i+2]!⟩ x[i+3]! x[i+4]!
   | .bezier .. => .bezier (pointIn x i) (pointIn x (i+2)) (pointIn x (i+4)) (pointIn x (i+6))
+  | .ellipse _ => .ellipse ⟨pointIn x i, x[i+2]!, x[i+3]!, x[i+4]!⟩
 
 def validEntity : Entity Float → Bool
   | .point _ => true
@@ -303,6 +310,7 @@ def validEntity : Entity Float → Bool
   | .circle c => c.radius > 0.000000001
   | .arc c _ sweep => c.radius > 0.000000001 && sweep.abs > 0.000000001
   | .bezier a b c d => norm (sub a b) > 0.000000001 && norm (sub c d) > 0.000000001
+  | .ellipse e => e.firstAxis > 0.000000001 && e.secondAxis > 0.000000001
 
 structure Slot where
   id : Id
@@ -353,6 +361,20 @@ def sampleLine (length : Float) : Sketch where
 def anchoredLineRules : List Rule :=
   [.fixed (.control "edge" (.endpoint .finish)), .horizontal (.line "edge"),
     .segmentLength "edge" (.parameter "length")]
+
+theorem ellipse_axis_parameter_can_cross_the_other_axis :
+    let center := PointTarget.control "ellipse" .center
+    let sketch : Sketch := {
+      entities := [("ellipse", .ellipse ⟨⟨10,20⟩, 60, 30, 30⟩)]
+      parameters := fun id => if id = "p" then some 70 else none
+      fixedAnchors := fun target => if target = center then some ⟨10,20⟩ else none }
+    (match sketch.solve [.fixed center, .ellipseAxis "ellipse" .first (.fixedMm 60),
+      .ellipseAxis "ellipse" .second (.parameter "p"), .ellipseAngle "ellipse" 210] with
+    | .solved coords _ =>
+        (coords[0]! - 10).abs < 0.00001 && (coords[1]! - 20).abs < 0.00001 &&
+        (coords[2]! - 60).abs < 0.00001 && (coords[3]! - 70).abs < 0.00001 &&
+        (coords[4]! - 30).abs < 0.00001
+    | _ => false) = true := by native_decide
 
 theorem resizing_line_can_keep_fixed_end :
     (match (sampleLine 20).solve anchoredLineRules with
