@@ -47,7 +47,7 @@ private def one : S := ((1 : Nat) : S)
 private def radial (angles : Angles S) (degrees : S) : Point S :=
   ⟨angles.cosDegrees degrees, angles.sinDegrees degrees⟩
 
-private def lerp (a b : Point S) (t : S) : Point S := add a (scale t (sub b a))
+def lerp (a b : Point S) (t : S) : Point S := add a (scale t (sub b a))
 
 def Span.at (angles : Angles S) (t : S) : Span S → Point S
   | .line (a,b) => lerp a b t
@@ -170,19 +170,22 @@ private def arcPortion (angles : Angles S) (circle : Circle S) (start sweep u v 
   ∃ θ, radial angles θ = radial angles (start + sweep * u) ∧
     result = .arc circle θ (sweep * (v - u))
 
-/-- ベジェの近似は、各線分と対応する法線オフセットの間を全区間で比較する。
-    線分のパラメーターと曲線の部分区間を対応付け、許容誤差を mm で与える。 -/
-private inductive curveOffset (angles : Angles S) (curve : Span S)
+/-- 曲線の部分区間と近似線分を、両端と進行順を保つ対応で比較する。
+    距離は全区間で評価し、曲線と線分の進み方が異なる場合も扱う。 -/
+inductive curveOffset (angles : Angles S) (curve : Span S)
     (distance tolerance : S) : S → List (Span S) → Prop where
   | done : curveOffset angles curve distance tolerance one []
-  | span {u v : S} {edge : Segment S} {rest : List (Span S)} :
+  | span {u v : S} {edge : Segment S} {rest : List (Span S)} (along : S → S) :
       u < v → v ≤ one →
+      along 0 = 0 → along one = one →
+      (∀ t w : S, 0 ≤ t → t ≤ w → w ≤ one → along t ≤ along w) →
       (∀ t : S, 0 ≤ t → t ≤ one →
         let s := u + t * (v - u)
         let tangent := curve.tangent angles s
         0 < dot tangent (direction edge) ∧
         ∃ n, signedNormal tangent n distance ∧
-          normSq (sub (lerp edge.1 edge.2 t) (add (curve.at angles s) n)) ≤ tolerance * tolerance) →
+          normSq (sub (lerp edge.1 edge.2 (along t)) (add (curve.at angles s) n)) ≤
+            tolerance * tolerance) →
       curveOffset angles curve distance tolerance v rest →
       curveOffset angles curve distance tolerance u (.line edge :: rest)
 

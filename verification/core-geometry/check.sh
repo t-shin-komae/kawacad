@@ -12,7 +12,7 @@ trap 'rm -rf "$build"' EXIT
 export LEAN_PATH="$build${LEAN_PATH:+:$LEAN_PATH}"
 mkdir -p "$build/spec" "$build/models" "$build/conformance"
 
-for module in spec.Geometry spec.Ellipse spec.PatternElements spec.Constraints spec.DerivedGeometry \
+for module in spec.Geometry spec.PatternElements spec.Constraints spec.Ellipse spec.DerivedGeometry \
   spec.EditSpecification spec.Recalculation spec.EditContract spec.GeometryPolicy spec.ShapeSelection \
   models.PatternElementsRegression models.RecalculationModel \
   models.ShapeSelection models.SolverModel models.NumericalSolver models.DegreesOfFreedom \

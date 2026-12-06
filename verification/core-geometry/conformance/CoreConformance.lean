@@ -48,6 +48,7 @@ structure Observation where
   history_agrees : Bool
   reloadable : Option Bool
   preflight : Option Bool
+  entity_ids_before : List String
   figures : List Figure
   parameter : Option Float
   derived_ids : List String
@@ -123,16 +124,17 @@ private def arcOffsetMatches (o : Observation) : Bool :=
     | _, _, _, _, _, _, _, _ => false
   | _, _ => false
 
-/-- 等間隔の制御点を持つ水平ベジェは全パラメーターで線分に一致する。
-    各近似辺の端点が期待する支持線上にあり、つながって全区間を覆うことを確認する。 -/
-private def straightBezierOffsetMatches (o : Observation) : Bool :=
-  match (resolvedFigures o "offset").mapM observedLine with
-  | some (first :: rest) =>
+/-- 水平ベジェの各近似辺が、元の進行順を保ってオフセット区間全体を覆う。 -/
+private def straightBezierOffsetMatches (endX : Float) (o : Observation) : Bool :=
+  match (figure o "base" "bezier").map (·.points), (resolvedFigures o "offset").mapM observedLine with
+  | some [[sx, sy], [ax, ay], [bx, by_], [ex, ey]], some (first :: rest) =>
     let edges := first :: rest
-    near first.1.x 0 && (edges.getLast?).any (fun last => near last.2.x 6) &&
-      edges.all (fun (a,b) => near a.y 2 && near b.y 2 && a.x < b.x) &&
+    near sx 0 && near ex endX && sx < ax && ax < bx && bx < ex &&
+      near sy 0 && near ay sy && near by_ sy && near ey sy &&
+      near first.1.x sx && (edges.getLast?).any (fun last => near last.2.x ex) &&
+      edges.all (fun (a,b) => near a.y (sy + 2) && near b.y (sy + 2) && a.x < b.x) &&
       (edges.zip rest).all (fun (a,b) => near a.2.x b.1.x)
-  | _ => false
+  | _, _ => false
 
 private def joinFrame (f : Figure) (finish : Bool) :
     Option (Constraints.Point Float × Constraints.Point Float) :=
@@ -374,16 +376,21 @@ def twoFixedArcEndsSolution (o : Observation) : Bool :=
     (figure o "arc" "arc").any (fun arc => arc.radius.any (near · 13) &&
       arc.points.any (fun p => atPoint p 0 12 || atPoint p 0 (-12)))
 
-def ellipseAxisOrder (o : Observation) : Bool := Id.run do
-  let before : Geometry.Ellipse := ⟨⟨10, 20⟩, 60, 30, 30⟩
-  let after : Geometry.Ellipse := ⟨⟨10, 20⟩, 60, 70, 30⟩
-  have _ : before.AxisEdit after .second 70 :=
-    ⟨⟨by decide, by decide⟩, rfl, rfl, rfl, rfl⟩
+private def ellipseMatches (firstAxis secondAxis angle : Float) (parameter : Option Float)
+    (o : Observation) : Bool := Id.run do
   let some ellipse := figure o "ellipse" "ellipse" | return false
   let some [first, second] := ellipse.ellipse_axes | return false
-  return near first (signedFloat after.firstAxis) && near second (signedFloat after.secondAxis) &&
-    ellipse.points.any (fun p => atPoint p (signedFloat after.center.x) (signedFloat after.center.y)) &&
-    ellipse.ellipse_angle_degrees.any (fun d => near d (signedFloat after.angleDegrees))
+  let angleMatches := fun d =>
+    near ((NumericalSolver.radians (d - angle)).sin / NumericalSolver.radians 1) 0
+  let parameterMatches := match parameter with
+    | some mm => usesParameter o mm
+    | none => o.parameter.isNone
+  return near first firstAxis && near second secondAxis &&
+    ellipse.points.any (fun p => atPoint p 10 20) && ellipse.ellipse_angle_degrees.any angleMatches &&
+    parameterMatches && o.remaining_degrees == [0] && o.reloadable == some true &&
+    ["fixed-center", "first-axis", "second-axis", "angle"].all (fun id =>
+      o.reference_nodes.any (fun node =>
+        node.id == id && node.kind == "constraint" && node.targets == ["ellipse"]))
 
 def scenarios : List Scenario :=
   [⟨"support-distance", succeed supportSolution⟩,
@@ -395,6 +402,7 @@ def scenarios : List Scenario :=
    ⟨"two-distances", succeed fun o =>
       usesParameter o 3 && pointAt o "a" 0 0 && pointAt o "b" 0 3 && pointAt o "c" 0 8⟩,
    ⟨"impossible-distances", reject (some "conflict")⟩,
+   ⟨"unproven-side-change", reject (some "unresolved")⟩,
    ⟨"fixed-end-direct", succeed fun o => usesParameter o 10 && fixedEndSolution o⟩,
    ⟨"fixed-end-parameter", succeed fun o => usesParameter o 20 && fixedEndSolution o⟩,
    ⟨"fixed-end-update", succeed fun o => usesParameter o 20 && fixedEndSolution o⟩,
@@ -414,7 +422,8 @@ def scenarios : List Scenario :=
    ⟨"line-offset-left", succeed (lineOffsetMatches 2)⟩,
    ⟨"line-offset-right", succeed (lineOffsetMatches (-2))⟩,
    ⟨"arc-offset-inward", succeed arcOffsetMatches⟩,
-   ⟨"bezier-offset-left", succeed straightBezierOffsetMatches⟩,
+   ⟨"bezier-offset-left", succeed (straightBezierOffsetMatches 6)⟩,
+   ⟨"bezier-offset-nonuniform", succeed (straightBezierOffsetMatches 10)⟩,
    ⟨"concave-fillet", fun o =>
       reject none o ++ [("preflight", o.preflight == some (Geometry.filletPreflight
         (Geometry.closedFilletConnectedPath Geometry.concaveContour)
@@ -443,7 +452,11 @@ def scenarios : List Scenario :=
    ⟨"trim-references", succeed (proposedLineMatches .trim 6)⟩,
    ⟨"extend-references", succeed (proposedLineMatches .extend 15)⟩,
    ⟨"trim-length-conflict", fun o =>
-      [("candidate-rejected-at-preview-gate", !accepted o || !proposedLineMatches .trim 6 o)]⟩,
+      if !accepted o then reject none o else
+        let target := LineEdits.target
+        let keepLength := { target with edge := (⟨-4,0⟩, ⟨6,0⟩) }
+        [("original-length-kept", segmentMatches o keepLength 1),
+         ("candidate-rejected-at-preview-gate", !proposedLineMatches .trim 6 o)]⟩,
    ⟨"vertical-positive-branch", succeed (drivenVerticalMatches 10)⟩,
    ⟨"vertical-negative-branch", succeed (drivenVerticalMatches (-10))⟩,
    ⟨"fixed-end-parallel", succeed (fixedLineRelation false)⟩,
@@ -474,7 +487,10 @@ def scenarios : List Scenario :=
       [("marker-preserved", o.marker_count == 1 && o.marker_positions.length == 1)]⟩,
    ⟨"deleted-dimension-annotation", succeed (fun o => o.dimension_label_offsets.isEmpty)⟩,
    ⟨"reused-dimension-id", succeed (fun o => o.dimension_label_offsets == [[0,0]])⟩,
-   ⟨"ellipse-axis-order", succeed ellipseAxisOrder⟩,
+   ⟨"ellipse-second-axis-order", succeed (ellipseMatches 60 70 30 (some 70))⟩,
+   ⟨"ellipse-first-axis-order", succeed (ellipseMatches 20 30 30 (some 20))⟩,
+   ⟨"ellipse-angle-period", succeed (ellipseMatches 60 30 45 none)⟩,
+   ⟨"ellipse-axis-parameter-delete", succeed (ellipseMatches 60 30 30 none)⟩,
    ⟨"registration-inside-circular-hole", registrationRules ⟨99830000, 4900000⟩⟩,
    ⟨"registration-near-circular-boundary", registrationRules ⟨100000500, 0⟩⟩,
    ⟨"registration-outside-circular-hole", registrationRules ⟨99884000, 4900000⟩⟩,
@@ -485,10 +501,24 @@ def scenarios : List Scenario :=
       [("measurement-kept", o.reference_nodes.any (fun node =>
         node.id == "readout" && node.kind == "measurement"))]⟩]
 
+/-- 複製とペーストの新 ID は転送後の参照グラフで照合する。 -/
+private def entityIdsMatch (scenario : Scenario) (o : Observation) : Bool :=
+  let before := o.entity_ids_before
+  let after := (o.reference_nodes.filter (·.kind == "entity")).map (·.id)
+  let sameIds := fun expected => after.length == expected.length && expected.all after.contains
+  if !accepted o then sameIds before else
+    match scenario.id with
+    | "duplicate-references" | "paste-references" => true
+    | "delete-references" | "delete-nested-references" => sameIds (before.filter (· != "entity:edge"))
+    | "deleted-dimension-annotation" => sameIds (before.filter (· != "old"))
+    | "reused-dimension-id" => sameIds ("new" :: before.filter (· != "old"))
+    | _ => sameIds before
+
 /-- 操作別の判定に、プレビューと確定の一致、失敗時の状態維持、履歴の往復などの共通検査を加える。 -/
 def checks (scenario : Scenario) (o : Observation) : List Check :=
   [("preview", o.preview_agrees), ("history", o.history_agrees),
    ("rollback", accepted o || o.state_unchanged),
+   ("entity-ids", entityIdsMatch scenario o),
    ("unrelated-geometry", pointAt o "unrelated-probe" 99 (-99))] ++
     (o.reloadable.map (fun ok => ("reloadable", ok))).toList ++ scenario.rules o
 

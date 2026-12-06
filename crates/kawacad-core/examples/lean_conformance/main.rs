@@ -142,6 +142,47 @@ fn two_distances(id: &'static str, value: f64) -> Observation {
     observe(id, doc, set(value), None)
 }
 
+fn unproven_side_change() -> Observation {
+    let id = "unproven-side-change";
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("edge", point(0., -10.), point(0., 10.))),
+    );
+    for (id, x) in [("point", 1.), ("anchor", -2.), ("fixed", -2.)] {
+        add(&mut doc, Cmd::AddEntity(point_entity(id, point(x, 0.))));
+    }
+    for (id, target) in [
+        ("fixed-start", point_target("edge", ControlPointKind::Start)),
+        ("fixed-end", point_target("edge", ControlPointKind::End)),
+        ("fixed-anchor", entity_target("fixed")),
+    ] {
+        add(
+            &mut doc,
+            Cmd::AddConstraint(constraint(id, K::Fixed, vec![target], None)),
+        );
+    }
+    add(
+        &mut doc,
+        rule("alias", K::Coincident, &["anchor", "fixed"], None),
+    );
+    add(
+        &mut doc,
+        rule(
+            "reach",
+            K::Distance,
+            &["point", "anchor"],
+            Some(V::FixedMm(3.)),
+        ),
+    );
+    add_param(&mut doc, 1.);
+    add(
+        &mut doc,
+        rule("offset", K::PointLineDistance, &["point", "edge"], param()),
+    );
+    observe(id, doc, set(5.), None)
+}
+
 fn fixed_end(id: &'static str, cmd: Cmd) -> Observation {
     let mut doc = document(id);
     add(
@@ -982,8 +1023,8 @@ fn single_offset(id: &'static str, source: Entity, direction: OffsetDirection) -
     )
 }
 
-fn ellipse_axis_edit() -> Observation {
-    let mut doc = ProjectDocument::new("Ellipse axis edit");
+fn ellipse_edit(id: &'static str, parameter_axis: Option<K>, cmd: Cmd) -> Observation {
+    let mut doc = ProjectDocument::new(id);
     add(
         &mut doc,
         Cmd::AddEntity(Entity::new(
@@ -998,25 +1039,35 @@ fn ellipse_axis_edit() -> Observation {
     );
     add(
         &mut doc,
-        Cmd::AddParameter(parameter("axis-size", "axis size", 30.0)),
-    );
-    add(
-        &mut doc,
         Cmd::AddConstraint(constraint(
-            "second-axis",
-            K::EllipseSecondAxis,
-            vec![entity_target("ellipse")],
-            Some(V::Parameter("axis-size".to_owned())),
+            "fixed-center",
+            K::Fixed,
+            vec![point_target("ellipse", ControlPointKind::Center)],
+            None,
         )),
     );
-    observe_edit(
-        "ellipse-axis-order",
-        doc,
-        Cmd::SetParameterValue {
-            parameter_id: "axis-size".to_owned(),
-            value_mm: 70.0,
-        },
-    )
+    for (id, kind, initial) in [
+        ("first-axis", K::EllipseFirstAxis, 60.),
+        ("second-axis", K::EllipseSecondAxis, 30.),
+    ] {
+        let value = if parameter_axis == Some(kind) {
+            add_param(&mut doc, initial);
+            param()
+        } else {
+            Some(V::FixedMm(initial))
+        };
+        add(&mut doc, rule(id, kind, &["ellipse"], value));
+    }
+    add(
+        &mut doc,
+        rule(
+            "angle",
+            K::EllipseAngle,
+            &["ellipse"],
+            Some(V::FixedDegrees(30.)),
+        ),
+    );
+    observe(id, doc, cmd, None)
 }
 
 fn registration_marks(id: &'static str, anchor: Point2) -> Observation {
@@ -1068,6 +1119,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         two_circles("two-fixed-circles", true),
         two_distances("two-distances", 3.),
         two_distances("impossible-distances", 2.),
+        unproven_side_change(),
         fixed_end(
             "fixed-end-direct",
             Cmd::SetConstraintValue {
@@ -1129,6 +1181,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     start_handle: point(2., 0.),
                     end_handle: point(4., 0.),
                     end: point(6., 0.),
+                }),
+            ),
+            OffsetDirection::Left,
+        ),
+        single_offset(
+            "bezier-offset-nonuniform",
+            Entity::new(
+                "base",
+                EntityKind::CubicBezier(kawacad_core::geometry::CubicBezier {
+                    start: point(0., 0.),
+                    start_handle: point(1., 0.),
+                    end_handle: point(2., 0.),
+                    end: point(10., 0.),
                 }),
             ),
             OffsetDirection::Left,
@@ -1200,7 +1265,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         duplicate_constraint_update(),
         duplicate_segment_dimension(false),
         duplicate_segment_dimension(true),
-        ellipse_axis_edit(),
+        ellipse_edit(
+            "ellipse-second-axis-order",
+            Some(K::EllipseSecondAxis),
+            set(70.),
+        ),
+        ellipse_edit(
+            "ellipse-first-axis-order",
+            Some(K::EllipseFirstAxis),
+            set(20.),
+        ),
+        ellipse_edit(
+            "ellipse-angle-period",
+            None,
+            Cmd::SetConstraintValue {
+                constraint_id: "angle".into(),
+                value: V::FixedDegrees(225.),
+            },
+        ),
+        ellipse_edit(
+            "ellipse-axis-parameter-delete",
+            Some(K::EllipseSecondAxis),
+            Cmd::DeleteParameter {
+                parameter_id: "p".into(),
+                replacement_value_mm: 30.,
+            },
+        ),
         registration_marks("registration-inside-circular-hole", point(99.830, 4.9)),
         registration_marks("registration-near-circular-boundary", point(100.0005, 0.)),
         registration_marks("registration-outside-circular-hole", point(99.884, 4.9)),

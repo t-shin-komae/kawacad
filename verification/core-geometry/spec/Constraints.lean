@@ -25,6 +25,32 @@ structure Circle (S : Type) where
   center : Point S
   radius : S
 
+/-- 軸は作図順で識別し、長さは軸の端から端までの寸法で表す。 -/
+structure Ellipse (S : Type) where
+  center : Point S
+  firstAxis : S
+  secondAxis : S
+  angleDegrees : S
+
+inductive EllipseAxis where
+  | first | second
+
+def Ellipse.length (e : Ellipse S) : EllipseAxis → S
+  | .first => e.firstAxis
+  | .second => e.secondAxis
+
+def EllipseAxis.other : EllipseAxis → EllipseAxis
+  | .first => .second
+  | .second => .first
+
+def Ellipse.Valid [OfNat S 0] [LT S] (e : Ellipse S) : Prop :=
+  0 < e.firstAxis ∧ 0 < e.secondAxis
+
+/-- 無向の第1軸は半回転ごとに同じ向きになる。 -/
+def sameEllipseDirection [Add S] [Mul S] [NatCast S] (a b : S) : Prop :=
+  ∃ turns : Nat, a = b + ((180 : Nat) : S) * (turns : S) ∨
+    b = a + ((180 : Nat) : S) * (turns : S)
+
 inductive End where
   | start | finish
   deriving DecidableEq
@@ -121,6 +147,8 @@ inductive Constraint (S : Type) where
   | fixed (point : PointTarget)
   | diameter (circle : Id) (value : Length S)
   | radius (circleOrArc : Id) (value : Length S)
+  | ellipseAxis (id : Id) (axis : EllipseAxis) (value : Length S)
+  | ellipseAngle (id : Id) (degrees : S)
   | equalSegmentLength (first second : Id)
 
 def Constraint.mapLength (f : Length S → Length S) : Constraint S → Constraint S
@@ -132,6 +160,7 @@ def Constraint.mapLength (f : Length S → Length S) : Constraint S → Constrai
   | .segmentLength line v => .segmentLength line (f v)
   | .diameter circle v => .diameter circle (f v)
   | .radius shape v => .radius shape (f v)
+  | .ellipseAxis id axis v => .ellipseAxis id axis (f v)
   | rule => rule
 
 inductive NewValue (S : Type) where
@@ -149,6 +178,8 @@ def Constraint.withValue (rule : Constraint S) (value : NewValue S) : Option (Co
   | .segmentLength line _, .length mm => some (.segmentLength line mm)
   | .diameter circle _, .length mm => some (.diameter circle mm)
   | .radius shape _, .length mm => some (.radius shape mm)
+  | .ellipseAxis id axis _, .length mm => some (.ellipseAxis id axis mm)
+  | .ellipseAngle id _, .degrees degrees => some (.ellipseAngle id degrees)
   | _, _ => none
 
 theorem angle_rejects_length_parameter (target : AngleTarget) (degrees : S) (parameter : Id) :
@@ -161,6 +192,7 @@ inductive Entity (S : Type) where
   | circle (circle : Circle S)
   | arc (circle : Circle S) (startDegrees sweepDegrees : S)
   | bezier (start startHandle endHandle finish : Point S)
+  | ellipse (ellipse : Ellipse S)
 
 /-- ある候補文書における参照解決と数学的演算の解釈。
     座標演算と度単位の三角関数を与え、固定点の基準 `fixedBefore` は編集前の位置から取る。
@@ -206,6 +238,7 @@ def pointAt (c : Context S) : PointTarget → Option (Point S)
       match ← c.entity id, control with
       | .line (a, b), .endpoint side | .centerLine (a, b), .endpoint side => some (side.select a b)
       | .circle circle, .center | .arc circle _ _, .center => some circle.center
+      | .ellipse ellipse, .center => some ellipse.center
       | .arc circle start sweep, .endpoint side => some (arcPoint c circle start sweep side)
       | .bezier a _ _ b, .endpoint side => some (side.select a b)
       | .bezier _ a b _, .handle side => some (side.select a b)
@@ -225,6 +258,10 @@ def radiusAt (c : Context S) (id : Id) : Option S := do
   match ← c.entity id with
   | .circle circle | .arc circle _ _ => some circle.radius
   | _ => none
+
+def ellipseAt (c : Context S) (id : Id) : Option (Ellipse S) := do
+  let .ellipse ellipse ← c.entity id | none
+  return ellipse
 
 def orientationAt (c : Context S) : OrientationTarget → Option (Segment S)
   | .line id => lineAt c id
@@ -357,6 +394,11 @@ def holds (c : Context S) : Constraint S → Prop
       has (circleAt c id) fun circle => positiveLength c value fun mm => 2 * circle.radius = mm
   | .radius id value =>
       has (radiusAt c id) fun radius => positiveLength c value fun mm => radius = mm
+  | .ellipseAxis id axis value =>
+      has (ellipseAt c id) fun ellipse =>
+        positiveLength c value fun mm => ellipse.length axis = mm
+  | .ellipseAngle id degrees =>
+      has (ellipseAt c id) fun ellipse => sameEllipseDirection ellipse.angleDegrees degrees
   | .equalSegmentLength a b =>
       has (lineAt c a) fun u => has (lineAt c b) fun v =>
         normSq (direction u) = normSq (direction v)
@@ -383,7 +425,7 @@ theorem freeze_preserves_constraint_satisfaction (c : Context S) (id : Id) (curr
   cases rule <;> try rfl
   case angle target _ => cases target <;> rfl
   all_goals simp [Constraint.mapLength, holds, positiveLength, resolve, lineAt, pointAt,
-    radiusAt, circleAt, arcPoint, radial]
+    radiusAt, circleAt, ellipseAt, arcPoint, radial]
 
 theorem satisfaction_independent_of_constraint_order (c : Context S)
     {before after : List (Constraint S)} (reordered : before.Perm after) :
