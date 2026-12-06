@@ -136,6 +136,7 @@ struct LeatherCanvasEditingActions {
   let pasteCopiedEntity: () -> Void
   let pasteCopiedEntityAtPoint: (ModelPoint) -> Void
   let duplicateSelection: () -> Void
+  var reverseLeatherDirection: (Int) -> Void = { _ in }
   var updateLeatherValue: (String) -> Void = { _ in }
   var commitLeatherPattern: () -> Void = {}
 }

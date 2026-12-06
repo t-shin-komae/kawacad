@@ -20,6 +20,11 @@ struct LeatherPatternPanel: View {
           .onSubmit { if preview.canCommit { actions.commitLeatherPattern() } }
         }
       }
+      ForEach(preview.directionLabels.indices, id: \.self) { index in
+        if let label = preview.directionLabels[index] {
+          Button(label) { actions.reverseLeatherDirection(index) }
+        }
+      }
       HStack {
         Button(AppStrings.tr("leather.cancel"), action: actions.cancelInteraction)
           .keyboardShortcut(.cancelAction)

@@ -504,6 +504,7 @@
 "status.arc_start_must_differ_from_center" = "円弧の開始点は中心と異なる位置を指定してください";
 "status.arc_click_end_point" = "円弧の終点をクリックします。";
 "status.arc_end_must_differ_angle" = "円弧の終点は開始点と異なる角度を指定してください";
+"status.arc_end_off_pinned_circle" = "中心を固定したまま両端に接続できません。同じ半径上の終点を指定してください";
 "status.rectangle_requires_area" = "幅と高さがある矩形を指定してください";
 "canvas.rectangle_width" = "幅";
 "canvas.rectangle_height" = "高さ";
@@ -967,4 +968,9 @@
 "leather.place" = "配置";
 "leather.marks_invalid" = "重なりや穴を避け、別々の表示中のパーツの内側に配置してください";
 
-"status.arc_end_off_pinned_circle" = "中心を固定したまま両端に接続できません。同じ半径上の終点を指定してください";
+"leather.pick_path_start" = "Shift＋クリックでつながる線を追加。開始点をクリックしてください";
+"leather.pick_path_end" = "Shift＋クリックでつながる線を追加。終了点をクリックしてください";
+"leather.path_disconnected" = "同じパーツ内の端点でつながる線を選んでください。切れ目や分岐がある経路は使えません";
+"leather.optional_end" = "一周分を表示しています。途中で止めるには終了点をクリックしてください";
+"leather.reverse_direction" = "進行方向を反転";
+"leather.reverse_seam" = "%d 番目の進行方向を反転";

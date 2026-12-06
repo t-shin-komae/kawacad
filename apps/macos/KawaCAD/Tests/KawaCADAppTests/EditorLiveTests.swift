@@ -625,6 +625,38 @@ struct EditorLiveTests {
     }
   }
 
+  @Test("Shiftで短い続きの線を選ぶときは開始点スナップを使わない")
+  func shortGuideContinuationUsesRawPointer() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    editor.workspacePreferences.setGridSnapEnabled(true)
+    editor.workspacePreferences.setPointSnapEnabled(true)
+    let start = ModelPoint(xMM: 0, yMM: 0)
+    let join = ModelPoint(xMM: 8, yMM: 0)
+    let end = ModelPoint(xMM: 8, yMM: 2)
+    for (index, a, b) in [(0, start, join), (1, join, end)] {
+      let line = CanvasEntity(
+        id: "seam-\(index)", label: "縫い線", kind: .lineSegment, layerID: "layer:cut-line",
+        geometry: .line(start: a, end: b, centerLine: false))
+      let request = try #require(factory.makeAddEntityCommand(line, successMessage: ""))
+      try #require(document.executeDocumentCommand(request))
+    }
+    canvas.activateTool(.stitchGuide)
+    try click(start, in: editor)
+    try click(.init(xMM: 8, yMM: 1), in: editor, modifiers: .shift) { snap in
+      #expect(snap == nil)
+    }
+    try click(start, in: editor)
+    try click(end, in: editor)
+    canvas.updateLeatherValue("2")
+    let preview = try #require(canvas.leatherPatternPreview)
+    #expect(preview.points.count == 6)
+    let finish = try #require(preview.points.last)
+    #expect(CanvasInteractionFeature.distance(finish, end) < 1e-6)
+  }
+
   @Test("菱目打ちガイドは円周を等分し、始点を重ねない")
   func stitchGuideEvenlyDividesCircle() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())
