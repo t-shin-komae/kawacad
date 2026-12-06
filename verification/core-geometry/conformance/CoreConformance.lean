@@ -136,6 +136,27 @@ private def straightBezierOffsetMatches (endX : Float) (o : Observation) : Bool 
       (edges.zip rest).all (fun (a,b) => near a.2.x b.1.x)
   | _, _ => false
 
+private def curvedBezierOffsetMatches (o : Observation) : Bool :=
+  open Constraints in
+  let curve : DerivedGeometry.Cubic := ⟨⟨0,0⟩, ⟨2,1⟩, ⟨19,18⟩, ⟨20,-5⟩⟩
+  match (resolvedFigures o "offset").mapM observedLine with
+  | some edges =>
+    (List.range 129).all fun n =>
+      match curve.offsetAt 0.3 (Float.ofNat n / 128) with
+      | .error _ => false
+      | .ok point => edges.any fun (a,b) =>
+        let axis := sub b a
+        let denominator := dot axis axis
+        let t := max 0 (min 1 (dot (sub point a) axis / denominator))
+        let delta := sub point (add a (scale t axis))
+        denominator > 0 && norm delta.x delta.y ≤ 0.020001
+  | none => false
+
+private def lineAt (o : Observation) (id : String) (ax ay bx by_ : Float) : Bool :=
+  match (figure o id "line").map (·.points) with
+  | some [a,b] => atPoint a ax ay && atPoint b bx by_
+  | _ => false
+
 private def joinFrame (f : Figure) (finish : Bool) :
     Option (Constraints.Point Float × Constraints.Point Float) :=
   open Constraints in do
@@ -478,6 +499,22 @@ def scenarios : List Scenario :=
    ⟨"offset-join-marker-cannot-switch-to-arc", fun o => reject none o ++
       [("same-stitch-position", o.marker_count == 1 &&
         o.marker_positions.any (fun p => atPoint p (5 + (0.5 : Float).sqrt) (-(0.5 : Float).sqrt)))]⟩,
+   ⟨"touching-mixed-offset", fun o => reject none o ++
+      [("contact", o.error.any (·.contains "closed offset intersects itself"))]⟩,
+   ⟨"clipboard-namespace-prefix", succeed (fun o =>
+      pointAt o "entity:copy-test:selected" 8 7 && (figure o "entity:copy-test:unselected" "point").isNone)⟩,
+   ⟨"curved-bezier-offset-error", succeed curvedBezierOffsetMatches⟩,
+   ⟨"curved-bezier-offset-foldback", fun o => reject none o ++
+      [("foldback", o.error.any (·.contains "the Bézier offset folds back"))]⟩,
+   ⟨"equal-length-cycle", succeed (fun o => o.remaining_degrees == [10,10,10])⟩,
+   ⟨"symmetric-fixed-second", succeed (fun o =>
+      pointAt o "free" 5 3 && pointAt o "fixed" (-5) 3 && lineAt o "axis" 0 (-10) 0 10)⟩,
+   ⟨"line-distance-fixed-second", succeed (fun o =>
+      lineAt o "free" 0 (-5) 10 (-5) && lineAt o "fixed" 0 10 10 10)⟩,
+   ⟨"tangent-to-fixed-arc", succeed (fun o =>
+      lineAt o "line" 5 (-5) 5 0 && (figure o "arc" "arc").any (fun arc =>
+        arc.points.any (fun point => atPoint point 0 0) && arc.radius.any (near · 5) &&
+        arc.start_degrees.any (near · 0) && arc.sweep_degrees.any (near · 90)))⟩,
    ⟨"horizontal-distance-cycles", succeed (fun o => o.remaining_degrees == List.replicate 5 6)⟩,
    ⟨"vertical-distance-cycles", succeed (fun o => o.remaining_degrees == List.replicate 5 6)⟩,
    ⟨"self-crossing-offset", reject⟩,
@@ -508,6 +545,7 @@ private def entityIdsMatch (scenario : Scenario) (o : Observation) : Bool :=
   let sameIds := fun expected => after.length == expected.length && expected.all after.contains
   if !accepted o then sameIds before else
     match scenario.id with
+    | "clipboard-namespace-prefix" => sameIds ("entity:copy-test:selected" :: before)
     | "duplicate-references" | "paste-references" => true
     | "delete-references" | "delete-nested-references" => sameIds (before.filter (· != "entity:edge"))
     | "deleted-dimension-annotation" => sameIds (before.filter (· != "old"))

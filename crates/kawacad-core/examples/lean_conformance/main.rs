@@ -1108,6 +1108,252 @@ fn registration_marks(id: &'static str, anchor: Point2) -> Observation {
     )
 }
 
+fn touching_mixed_offset() -> Observation {
+    let id = "touching-mixed-offset";
+    let mut doc = document(id);
+    let vertices = [
+        (0., 0.),
+        (8., 0.),
+        (8., 4.),
+        (20., 4.),
+        (20., 0.),
+        (26., 0.),
+        (28., 2.),
+        (28., 10.),
+        (20., 10.),
+        (20., 6.),
+        (8., 6.),
+        (8., 10.),
+        (0., 10.),
+    ];
+    let mut ids = Vec::new();
+    for (index, (&a, &b)) in vertices
+        .iter()
+        .zip(vertices.iter().cycle().skip(1))
+        .enumerate()
+    {
+        let name = format!("edge-{index}");
+        let entity = if index == 5 {
+            arc_entity(
+                &name,
+                point(26., 2.),
+                2.,
+                -std::f64::consts::FRAC_PI_2,
+                std::f64::consts::FRAC_PI_2,
+            )
+        } else {
+            line_entity(&name, point(a.0, a.1), point(b.0, b.1))
+        };
+        add(&mut doc, Cmd::AddEntity(entity));
+        ids.push(name);
+    }
+    observe(id, doc, offset(ids, 1.), None)
+}
+
+fn clipboard_namespace_prefix() -> Observation {
+    let id = "clipboard-namespace-prefix";
+    let mut source = document(id);
+    for (id, x) in [("selected", 3.), ("entity:copy-test:unselected", 100.)] {
+        add(&mut source, Cmd::AddEntity(point_entity(id, point(x, 2.))));
+    }
+    let exported = source
+        .export_selection(SelectionReference {
+            entity_ids: vec!["selected".into()],
+            ..SelectionReference::default()
+        })
+        .unwrap();
+    observe_edit(
+        id,
+        document(id),
+        Cmd::PasteSelection {
+            clipboard_json: exported.clipboard_json,
+            id_namespace: "test".into(),
+            delta: point(5., 5.),
+        },
+    )
+}
+
+fn sharply_curved_bezier(id: &'static str, distance: f64) -> Observation {
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(Entity::new(
+            "base",
+            EntityKind::CubicBezier(kawacad_core::geometry::CubicBezier {
+                start: point(0., 0.),
+                start_handle: point(2., 1.),
+                end_handle: point(19., 18.),
+                end: point(20., -5.),
+            }),
+        )),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::AddDerivedElement(DerivedElement::offset_curve(
+            "offset",
+            None,
+            OffsetCurve {
+                source_entity_ids: vec!["base".into()],
+                source_resolved_entity_ids: vec![],
+                distance: V::FixedMm(distance),
+                direction: OffsetDirection::Left,
+            },
+        )),
+        None,
+    )
+}
+
+fn equal_length_cycle() -> Observation {
+    let id = "equal-length-cycle";
+    let mut doc = document(id);
+    for (index, name) in ["a", "b", "c"].into_iter().enumerate() {
+        let y = index as f64 * 5.;
+        add(
+            &mut doc,
+            Cmd::AddEntity(line_entity(name, point(0., y), point(5., y))),
+        );
+    }
+    add(
+        &mut doc,
+        rule("ab", K::EqualSegmentLength, &["a", "b"], None),
+    );
+    add(
+        &mut doc,
+        rule("bc", K::EqualSegmentLength, &["b", "c"], None),
+    );
+    observe(
+        id,
+        doc,
+        rule("ca", K::EqualSegmentLength, &["c", "a"], None),
+        None,
+    )
+}
+
+fn fixed_axis_symmetry() -> Observation {
+    let id = "symmetric-fixed-second";
+    let mut doc = document(id);
+    for entity in [
+        point_entity("free", point(2., 1.)),
+        point_entity("fixed", point(-5., 3.)),
+        center_line_entity("axis", point(0., -10.), point(0., 10.)),
+    ] {
+        add(&mut doc, Cmd::AddEntity(entity));
+    }
+    add(&mut doc, rule("anchor", K::Fixed, &["fixed"], None));
+    for (id, endpoint) in [
+        ("start", ControlPointKind::Start),
+        ("end", ControlPointKind::End),
+    ] {
+        add(
+            &mut doc,
+            Cmd::AddConstraint(constraint(
+                id,
+                K::Fixed,
+                vec![point_target("axis", endpoint)],
+                None,
+            )),
+        );
+    }
+    observe(
+        id,
+        doc,
+        rule("symmetry", K::Symmetric, &["free", "fixed", "axis"], None),
+        None,
+    )
+}
+
+fn distance_to_second_fixed_line() -> Observation {
+    let id = "line-distance-fixed-second";
+    let mut doc = document(id);
+    for (name, y) in [("free", 0.), ("fixed", 10.)] {
+        add(
+            &mut doc,
+            Cmd::AddEntity(line_entity(name, point(0., y), point(10., y))),
+        );
+    }
+    for (id, endpoint) in [
+        ("start", ControlPointKind::Start),
+        ("end", ControlPointKind::End),
+    ] {
+        add(
+            &mut doc,
+            Cmd::AddConstraint(constraint(
+                id,
+                K::Fixed,
+                vec![point_target("fixed", endpoint)],
+                None,
+            )),
+        );
+    }
+    add(
+        &mut doc,
+        rule(
+            "distance",
+            K::LineLineDistance,
+            &["free", "fixed"],
+            Some(V::FixedMm(10.)),
+        ),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::SetConstraintValue {
+            constraint_id: "distance".into(),
+            value: V::FixedMm(15.),
+        },
+        None,
+    )
+}
+
+fn tangent_to_fixed_arc() -> Observation {
+    let id = "tangent-to-fixed-arc";
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(arc_entity(
+            "arc",
+            point(0., 0.),
+            5.,
+            0.,
+            std::f64::consts::FRAC_PI_2,
+        )),
+    );
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("line", point(0., -5.), point(5., 0.))),
+    );
+    for (id, endpoint) in [
+        ("center", ControlPointKind::Center),
+        ("start", ControlPointKind::Start),
+        ("end", ControlPointKind::End),
+    ] {
+        add(
+            &mut doc,
+            Cmd::AddConstraint(constraint(
+                id,
+                K::Fixed,
+                vec![point_target("arc", endpoint)],
+                None,
+            )),
+        );
+    }
+    let junction = vec![
+        point_target("arc", ControlPointKind::Start),
+        point_target("line", ControlPointKind::End),
+    ];
+    add(
+        &mut doc,
+        Cmd::AddConstraint(constraint("joined", K::Coincident, junction.clone(), None)),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::AddConstraint(constraint("tangent", K::Tangent, junction, None)),
+        None,
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
@@ -1254,6 +1500,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         curved_notch("inset-crosses-line-and-arc", &[(10., 8.)], 20., 1.1),
         curved_notch("inset-crosses-two-arcs", &[(16., 3.), (8., 3.)], 24., 1.3),
         offset_with_marker_on_a_disappearing_join(),
+        touching_mixed_offset(),
+        clipboard_namespace_prefix(),
+        sharply_curved_bezier("curved-bezier-offset-error", 0.3),
+        sharply_curved_bezier("curved-bezier-offset-foldback", 2.),
+        equal_length_cycle(),
+        fixed_axis_symmetry(),
+        distance_to_second_fixed_line(),
+        tangent_to_fixed_arc(),
         axis_distance_cycles("horizontal-distance-cycles", K::HorizontalDistance),
         axis_distance_cycles("vertical-distance-cycles", K::VerticalDistance),
         notched_offset("self-crossing-offset", false),

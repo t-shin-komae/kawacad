@@ -120,6 +120,20 @@ def Cubic.offsetAt (c : Cubic) (distance t : Float) : GeometryResult XY := do
   let tangent ← require .foldback (unit (c.velocity t))
   return add (c.at t) (scale distance (normal tangent))
 
+/-- 区間全体でオフセット曲線と線分補間の距離を抑える。
+    元曲線の加速度の上界と速度の下界から、単位法線の二階微分を抑える。 -/
+def Cubic.chordErrorBound (c : Cubic) (distance lo hi : Float) : Float :=
+  let acceleration := fun a b d => scale 6 (sub (sub d b) (sub b a))
+  let first := acceleration c.start c.firstHandle c.secondHandle
+  let last := acceleration c.firstHandle c.secondHandle c.finish
+  let maxAccel := max (norm (lerp first last lo)) (norm (lerp first last hi))
+  let interval := hi - lo
+  let minSpeed := norm (c.velocity ((lo + hi) / 2)) - maxAccel * interval / 2
+  if minSpeed <= epsilon then 1.0 / 0.0 else
+    let ratio := maxAccel / minSpeed
+    let normalAccel := 2 * norm (sub last first) / minSpeed + 6 * ratio * ratio
+    (maxAccel + distance.abs * normalAccel) * interval * interval / 8
+
 def bezierOffsetInterval (c : Cubic) (distance tolerance : Float) :
     Nat → Float → Float → XY → XY → GeometryResult (List Line)
   | fuel, lo, hi, start, finish => do
@@ -128,10 +142,9 @@ def bezierOffsetInterval (c : Cubic) (distance tolerance : Float) :
     let q1 ← c.offsetAt distance ((lo + mid) / 2)
     let q3 ← c.offsetAt distance ((mid + hi) / 2)
     let chord := sub finish start
-    let length := norm chord
     let progressing := (consecutive [start, q1, middle, q3, finish]).all
       (fun edge => dot (direction edge) chord > 0)
-    let flat := [q1, middle, q3].all (fun p => (cross chord (sub p start)).abs ≤ tolerance * length)
+    let flat := c.chordErrorBound distance lo hi ≤ tolerance
     if progressing && flat then
       if dot chord (sub (c.at hi) (c.at lo)) ≤ 0 then throw .foldback
       return [(start, finish)]

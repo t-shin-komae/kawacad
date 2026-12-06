@@ -132,6 +132,35 @@ pub(in crate::document) fn offset_bezier_points(
             p.y_mm + distance * tangent.x_mm / speed,
         ))
     }
+    fn bounded_chord_error(curve: CubicBezier, offset: f64, a: f64, b: f64) -> f64 {
+        let second_difference = |p: Point2, q: Point2, r: Point2| {
+            Point2::new(
+                6. * (r.x_mm - 2. * q.x_mm + p.x_mm),
+                6. * (r.y_mm - 2. * q.y_mm + p.y_mm),
+            )
+        };
+        let first = second_difference(curve.start, curve.start_handle, curve.end_handle);
+        let last = second_difference(curve.start_handle, curve.end_handle, curve.end);
+        let magnitude = |p: Point2| p.x_mm.hypot(p.y_mm);
+        let accel = |t: f64| {
+            magnitude(Point2::new(
+                first.x_mm + (last.x_mm - first.x_mm) * t,
+                first.y_mm + (last.y_mm - first.y_mm) * t,
+            ))
+        };
+        let acceleration = accel(a).max(accel(b));
+        let interval = b - a;
+        let speed = magnitude(curve.derivative((a + b) / 2.)) - acceleration * interval / 2.;
+        if speed <= GEOMETRY_EPSILON_MM {
+            return f64::INFINITY;
+        }
+        let jerk = (last.x_mm - first.x_mm).hypot(last.y_mm - first.y_mm);
+        // Bound the second derivative of the unit tangent, then use the
+        // linear interpolation error on the entire parameter interval.
+        let normal_acceleration = 2. * jerk / speed + 6. * (acceleration / speed).powi(2);
+        (acceleration + offset.abs() * normal_acceleration) * interval.powi(2) / 8.
+    }
+
     fn subdivide(
         curve: CubicBezier,
         distance: f64,
@@ -143,7 +172,6 @@ pub(in crate::document) fn offset_bezier_points(
         let mid = (a + b) / 2.0;
         let middle = offset_at(curve, distance, mid)?;
         let chord = LineSegment::new(start, end);
-        let deviation = |point| distance_between(point, project_point_onto_line(point, chord));
         let first_quarter = offset_at(curve, distance, (a + mid) / 2.0)?;
         let last_quarter = offset_at(curve, distance, (mid + b) / 2.0)?;
         let ordered = [start, first_quarter, middle, last_quarter, end]
@@ -154,12 +182,7 @@ pub(in crate::document) fn offset_bezier_points(
                     direction(chord),
                 ) > 0.0
             });
-        if ordered
-            && deviation(middle)
-                .max(deviation(first_quarter))
-                .max(deviation(last_quarter))
-                <= CURVE_TOLERANCE_MM
-        {
+        if ordered && bounded_chord_error(curve, distance, a, b) <= CURVE_TOLERANCE_MM {
             let original = LineSegment::new(curve.point(a), curve.point(b));
             if dot_product(direction(chord), direction(original)) <= 0.0 {
                 return Err(CommandError::InvalidValue {
