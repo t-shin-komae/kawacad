@@ -850,6 +850,63 @@ struct EditorLiveTests {
     #expect(String(decoding: pdfData, as: UTF8.self).contains("h S"))
   }
 
+  @Test("底と側面に同数の穴を置き、別々のパーツに保存する")
+  func pairedStitchCountOnCircleAndLine() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+
+    let radius = 120 / (2 * Double.pi)
+    let center = ModelPoint(xMM: 0, yMM: -35)
+    let join = center.translatedBy(dxMM: radius, dyMM: 0)
+    canvas.activateTool(.circle)
+    try click(center, in: editor)
+    try click(join, in: editor)
+    let circleID = try #require(document.entities.last?.id)
+    try #require(
+      document.executeDocumentCommand(
+        factory.makeCreatePartCommand(name: "底", entityIDs: [circleID])))
+
+    let start = ModelPoint(xMM: -66, yMM: 20)
+    let end = ModelPoint(xMM: 66, yMM: 20)
+    canvas.activateTool(.rectangle)
+    try click(start, in: editor)
+    try click(end.translatedBy(dxMM: 0, dyMM: 10), in: editor)
+    try #require(
+      document.executeDocumentCommand(
+        factory.makeCreatePartCommand(
+          name: "側面",
+          entityIDs: document.entities
+            .filter { $0.id != circleID }.map(\.id))))
+
+    canvas.activateTool(.stitchGuide)
+    canvas.startPairedStitchPlacement()
+    try click(join, in: editor)
+    try click(join, in: editor)
+    try click(.init(xMM: 0, yMM: 20), in: editor)
+    try click(start, in: editor)
+    try click(end, in: editor)
+    let preview = try #require(canvas.leatherPatternPreview)
+    #expect(preview.canCommit)
+    #expect(preview.points.count == 60)
+    #expect(preview.message.contains("4 mm"))
+    #expect(preview.message.contains("4.4 mm"))
+    #expect(abs(preview.points[30].xMM + 63.8) < 1e-6)
+    #expect(abs(preview.points[59].xMM - 63.8) < 1e-6)
+    canvas.reverseLeatherDirection(1)
+    let reversed = try #require(canvas.leatherPatternPreview)
+    #expect(CanvasInteractionFeature.distance(reversed.points[30], preview.points[59]) < 1e-6)
+    canvas.commitLeatherPattern()
+    #expect(document.parts.map { $0.entityIDs.count } == [31, 34])
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.parts.map { $0.entityIDs.count } == [1, 4])
+    editor.actions.uiBindings.menu.redo()
+    #expect(document.parts.map { $0.entityIDs.count } == [31, 34])
+  }
+
   private func click(
     _ target: ModelPoint, in editor: AppCoordinator, modifiers: NSEvent.ModifierFlags = [],
     checkSnap: ((ModelPoint?) throws -> Void)? = nil

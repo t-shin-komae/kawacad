@@ -72,4 +72,18 @@ abbrev outsideCircularHole (center position : Geometry.Point) (radius tolerance 
 def guideOwnersMatch (seamOwner : Option String) (guideOwners : List (Option String)) : Bool :=
   guideOwners.all (· == seamOwner)
 
+/-- 継ぎ目を空ける同数配置では、点の位置を分母が点数の2倍の分数で表す。 -/
+def matchedCenterNumerator (length index : Nat) : Nat := (2 * index + 1) * length
+
+theorem matched_centers_inside_span (length count index : Nat)
+    (positive : 0 < length) (inRange : index < count) :
+    0 < matchedCenterNumerator length index ∧ matchedCenterNumerator length index < (2 * count) * length := by
+  unfold matchedCenterNumerator
+  constructor
+  · exact Nat.mul_pos (by omega) positive
+  · exact Nat.mul_lt_mul_of_pos_right (by omega) positive
+
+/-- 両端が縫い止まりの場合、隣り合う点の間隔の数は点数より1つ少ない。 -/
+def matchedEndpointIntervals (count : Nat) : Nat := count - 1
+
 end KawaCAD.PatternElements

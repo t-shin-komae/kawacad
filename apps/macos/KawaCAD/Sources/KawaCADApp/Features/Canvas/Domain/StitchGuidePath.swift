@@ -6,6 +6,11 @@ struct StitchGuidePath {
   let length: Double
   let closed: Bool
 
+  var isSingleLine: Bool {
+    guard curves.count == 1, case .line = curves[0] else { return false }
+    return true
+  }
+
   var requiresDirection: Bool { !closed }
 
   init?(_ curves: [LeatherCurve]) {
@@ -98,6 +103,32 @@ struct StitchGuidePath {
     let index = segmentEnds.firstIndex(where: { $0 >= distance }) ?? (curves.count - 1)
     let start = index == 0 ? 0 : segmentEnds[index - 1]
     return curves[index].point(at: (distance - start) / curves[index].length)
+  }
+
+  func matchedStitches(
+    from start: Double, to finish: Double?, reversed: Bool, count: Int, halfPitch: Bool
+  ) -> (points: [ModelPoint], spacing: Double)? {
+    guard (2...1000).contains(count) else { return nil }
+    let origin: Double
+    let span: Double
+    let forward: Bool
+    if closed {
+      guard halfPitch else { return nil }
+      origin = start
+      span = 1
+      forward = !reversed
+    } else {
+      guard let finish, abs(finish - start) * length > 1e-6 else { return nil }
+      origin = reversed ? finish : start
+      span = abs(finish - start)
+      forward = reversed ? start > finish : finish > start
+    }
+    let spacing = span * length / Double(halfPitch ? count : count - 1)
+    let points = (0..<count).map { index in
+      let offset = (Double(index) + (halfPitch ? 0.5 : 0)) * spacing / length
+      return point(at: fraction(from: origin, moving: offset, forward: forward))
+    }
+    return (points, spacing)
   }
 
   func stitches(from start: Double, to end: Double? = nil, forward: Bool, pitch: Double) -> (

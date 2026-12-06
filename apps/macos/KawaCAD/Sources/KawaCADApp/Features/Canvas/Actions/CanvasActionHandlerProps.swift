@@ -163,6 +163,7 @@ extension CanvasActionHandler {
         pasteCopiedEntity: bindings.menu.pasteCopiedEntity,
         pasteCopiedEntityAtPoint: bindings.menu.pasteCopiedEntityAtPoint,
         duplicateSelection: bindings.menu.duplicateSelection,
+        startPairedStitchPlacement: startPairedStitchPlacement,
         reverseLeatherDirection: reverseLeatherDirection,
         updateLeatherValue: updateLeatherValue,
         commitLeatherPattern: commitLeatherPattern

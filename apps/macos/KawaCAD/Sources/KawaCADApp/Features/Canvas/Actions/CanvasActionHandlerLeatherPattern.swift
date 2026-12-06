@@ -2,10 +2,16 @@ import Foundation
 
 extension CanvasActionHandler {
   var stitchGuideStartPath: StitchGuidePath? {
-    guard case .guide(let draft) = canvasPresentation.leatherDraft, draft.start == nil else {
-      return nil
+    switch canvasPresentation.leatherDraft {
+    case .guide(let draft) where draft.start == nil:
+      return guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs)
+    case .pair(let draft):
+      guard let seam = draft.seams.last, let path = guidePath(id: seam.entityID),
+        !seam.isComplete(on: path)
+      else { return nil }
+      return path
+    default: return nil
     }
-    return guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs)
   }
 
   var leatherPatternPreview: LeatherPatternPreview? {
@@ -45,6 +51,8 @@ extension CanvasActionHandler {
       } else {
         preview.message = AppStrings.tr("leather.guide_invalid")
       }
+    case .pair(let draft):
+      updatePairedStitchPreview(&preview, draft: draft)
     case .compare(let draft):
       let completed = draft.intervals.filter { $0.end != nil }
       for interval in draft.intervals {
@@ -112,7 +120,7 @@ extension CanvasActionHandler {
         preview.message = AppStrings.tr("leather.pick_second_mark")
       }
     case nil:
-      break
+      preview.offersPairedPlacement = tool == .stitchGuide
     }
     return preview
   }
@@ -122,6 +130,9 @@ extension CanvasActionHandler {
     case .guide(var draft):
       draft.pitch = value
       canvasPresentation.leatherDraft = .guide(draft)
+    case .pair(var draft):
+      draft.count = value
+      canvasPresentation.leatherDraft = .pair(draft)
     case .marks(var draft):
       draft.symbol = value
       canvasPresentation.leatherDraft = .marks(draft)
@@ -134,6 +145,9 @@ extension CanvasActionHandler {
     case .guide(var draft):
       draft.forward = !(draft.forward ?? true)
       canvasPresentation.leatherDraft = .guide(draft)
+    case .pair(var draft) where draft.seams.indices.contains(index):
+      draft.seams[index].reversed.toggle()
+      canvasPresentation.leatherDraft = .pair(draft)
     case .compare(var draft) where draft.intervals.indices.contains(index):
       draft.intervals[index].forward.toggle()
       draft.intervals[index].pointIDs.removeAll()
@@ -144,7 +158,12 @@ extension CanvasActionHandler {
 
   func placeLeatherPatternPoint(_ point: ModelPoint, tolerance: Double, extendsPath: Bool) {
     switch canvasPresentation.selectedTool {
-    case .stitchGuide: placeStitchGuide(point, tolerance: tolerance, extendsPath: extendsPath)
+    case .stitchGuide:
+      if case .pair(let draft) = canvasPresentation.leatherDraft {
+        placePairedStitchPoint(point, tolerance: tolerance, draft: draft)
+      } else {
+        placeStitchGuide(point, tolerance: tolerance, extendsPath: extendsPath)
+      }
     case .seamCompare: placeSeamComparison(point, tolerance: tolerance, extendsPath: extendsPath)
     case .registrationMarks:
       var draft = RegistrationMarksDraft()
@@ -168,6 +187,11 @@ extension CanvasActionHandler {
       request = commandFactory.makeStitchGuidesCommand(
         [(entity.derivedElementID ?? entity.id, result.points)],
         layerID: activeDrawingLayerID(for: .point), styleID: drawingSharedStyleID(for: .point))
+    case .pair(let draft):
+      guard let results = pairedStitchResults(draft) else { return }
+      request = commandFactory.makeStitchGuidesCommand(
+        results.map { ($0.targetID, $0.points) }, layerID: activeDrawingLayerID(for: .point),
+        styleID: drawingSharedStyleID(for: .point))
     case .marks(let draft):
       let symbol = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines)
       let texts = draft.positions.map { position in
@@ -400,5 +424,118 @@ extension CanvasActionHandler {
 
   private func leatherNumber(_ value: Double) -> String {
     value.formatted(.number.precision(.fractionLength(0...3)))
+  }
+}
+
+extension CanvasActionHandler {
+  func startPairedStitchPlacement() {
+    guard canvasPresentation.selectedTool == .stitchGuide else { return }
+    canvasPresentation.leatherDraft = .pair(PairedStitchDraft())
+  }
+
+  private func placePairedStitchPoint(
+    _ point: ModelPoint, tolerance: Double, draft: PairedStitchDraft
+  ) {
+    var draft = draft
+    if let index = draft.seams.indices.last,
+      let path = guidePath(id: draft.seams[index].entityID),
+      !draft.seams[index].isComplete(on: path)
+    {
+      guard let fraction = path.fraction(near: point),
+        CanvasInteractionFeature.distance(path.point(at: fraction), point) <= tolerance
+      else { return }
+      if let start = draft.seams[index].start {
+        guard abs(fraction - start) * path.length > 1e-6 else { return }
+        draft.seams[index].end = fraction
+      } else {
+        draft.seams[index].start = fraction
+      }
+    } else {
+      guard draft.seams.count < 2 else { return }
+      let candidates = seamCandidates.filter { entity in
+        guard let part = leatherPart(containing: entity), part.id != draft.seams.first?.partID,
+          let path = guidePath(id: entity.id)
+        else { return false }
+        return path.isSingleLine || (draft.seams.isEmpty && path.closed)
+      }
+      guard
+        let hit = nearestLeatherCurve(
+          in: candidates, to: point, tolerance: tolerance,
+          curve: guideCurve), let part = leatherPart(containing: hit.entity)
+      else { return }
+      draft.seams.append(PairedStitchSeam(entityID: hit.entity.id, partID: part.id))
+    }
+    canvasPresentation.leatherDraft = .pair(draft)
+  }
+
+  private struct PairedGuideResult {
+    let targetID: String
+    let points: [ModelPoint]
+    let spacing: Double
+  }
+
+  private func pairedStitchResults(_ draft: PairedStitchDraft) -> [PairedGuideResult]? {
+    guard draft.seams.count == 2, let count = Int(draft.count.trimmingCharacters(in: .whitespaces)),
+      let first = draft.seams.first, let firstPath = guidePath(id: first.entityID)
+    else { return nil }
+    let results = draft.seams.compactMap { seam -> PairedGuideResult? in
+      guard let start = seam.start, let path = guidePath(id: seam.entityID),
+        let result = path.matchedStitches(
+          from: start, to: seam.end, reversed: seam.reversed, count: count,
+          halfPitch: firstPath.closed),
+        let entity = entities.first(where: { $0.id == seam.entityID })
+      else { return nil }
+      return PairedGuideResult(
+        targetID: entity.derivedElementID ?? entity.id, points: result.points,
+        spacing: result.spacing)
+    }
+    return results.count == 2 ? results : nil
+  }
+
+  private func updatePairedStitchPreview(
+    _ preview: inout LeatherPatternPreview, draft: PairedStitchDraft
+  ) {
+    if let seam = draft.seams.last, let path = guidePath(id: seam.entityID),
+      !seam.isComplete(on: path)
+    {
+      preview.message = AppStrings.tr(
+        path.closed
+          ? "leather.pick_join_reference"
+          : seam.start == nil ? "leather.pick_start" : "leather.pick_end")
+    } else if draft.seams.count < 2 {
+      preview.message = AppStrings.tr(
+        draft.seams.isEmpty
+          ? "leather.pick_pair_first"
+          : "leather.pick_pair_second")
+    } else {
+      preview.valueLabel = AppStrings.tr("leather.hole_count")
+      preview.value = draft.count
+      guard let results = pairedStitchResults(draft) else {
+        preview.message = AppStrings.tr("leather.hole_count_invalid")
+        return
+      }
+      preview.canCommit = true
+      preview.message = zip(draft.seams, results).map { seam, result in
+        let name = parts.first { $0.id == seam.partID }?.name ?? seam.partID
+        return AppStrings.tr("leather.pair_pitch", name, leatherNumber(result.spacing))
+      }.joined(separator: "\n")
+      preview.directionLabels = [1, 2].map { AppStrings.tr("leather.reverse_seam", $0) }
+      for result in results {
+        preview.points += result.points
+        let step = max(1, (result.points.count + 9) / 10)
+        preview.numberedPoints += result.points.enumerated().compactMap { offset, point in
+          let number = offset + 1
+          guard number == 1 || number == result.points.count || number.isMultiple(of: step)
+          else { return nil }
+          return (point, number)
+        }
+      }
+      return
+    }
+    for seam in draft.seams {
+      guard let start = seam.start, let path = guidePath(id: seam.entityID) else { continue }
+      preview.points.append(path.point(at: start))
+      if let end = seam.end { preview.points.append(path.point(at: end)) }
+    }
   }
 }

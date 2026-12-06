@@ -973,3 +973,11 @@
 "leather.optional_end" = "一周分を表示しています。途中で止めるには終了点をクリックしてください";
 "leather.reverse_direction" = "進行方向を反転";
 "leather.reverse_seam" = "%d 番目の進行方向を反転";
+
+"leather.match_hole_count" = "2パーツに同じ穴数を配置";
+"leather.pick_pair_first" = "底の閉じた縫い線、または1本目の線分を選択してください";
+"leather.pick_pair_second" = "別パーツの側面にある線分を選択してください";
+"leather.pick_join_reference" = "側面の継ぎ目に対応する基準点を指定してください";
+"leather.hole_count" = "共通の穴数";
+"leather.hole_count_invalid" = "2〜1,000 の整数を入力してください";
+"leather.pair_pitch" = "%@ の実ピッチ %@ mm";

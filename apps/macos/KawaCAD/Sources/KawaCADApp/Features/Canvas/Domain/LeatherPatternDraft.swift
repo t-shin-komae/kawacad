@@ -8,6 +8,7 @@ extension CanvasTool {
 
 enum LeatherPatternDraft {
   case guide(StitchGuideDraft)
+  case pair(PairedStitchDraft)
   case compare(SeamComparisonDraft)
   case marks(RegistrationMarksDraft)
 }
@@ -20,6 +21,23 @@ struct StitchGuideDraft {
   var end: Double?
   var forward: Bool?
   var pitch = "4"
+}
+
+struct PairedStitchDraft {
+  var seams: [PairedStitchSeam] = []
+  var count = "30"
+}
+
+struct PairedStitchSeam {
+  let entityID: String
+  let partID: String
+  var start: Double?
+  var end: Double?
+  var reversed = false
+
+  func isComplete(on path: StitchGuidePath) -> Bool {
+    start != nil && (path.closed || end != nil)
+  }
 }
 
 struct SeamComparisonDraft {
@@ -50,6 +68,8 @@ struct LeatherPatternPreview {
   var canCommit = false
   var points: [ModelPoint] = []
   var paths: [[ModelPoint]] = []
+  var offersPairedPlacement = false
+  var numberedPoints: [(position: ModelPoint, number: Int)] = []
   var directionLabels: [String?] = []
   var symbol: String?
 }

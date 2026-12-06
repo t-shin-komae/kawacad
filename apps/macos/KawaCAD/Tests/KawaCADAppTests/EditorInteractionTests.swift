@@ -38,6 +38,28 @@ struct EditorInteractionTests {
       ]) == nil)
   }
 
+  @Test("直線同士の同数配置は両端を含み、個別に順序を反転できる")
+  func matchedLineGuidesIncludeEndpoints() throws {
+    let start = ModelPoint(xMM: 0, yMM: 0)
+    for (length, spacing) in [(20.0, 5.0), (24.0, 6.0)] {
+      let finish = ModelPoint(xMM: length, yMM: 0)
+      let path = try #require(StitchGuidePath([.line(start, finish)]))
+      let forward = try #require(
+        path.matchedStitches(
+          from: 0, to: 1, reversed: false, count: 5, halfPitch: false))
+      let reverse = try #require(
+        path.matchedStitches(
+          from: 0, to: 1, reversed: true, count: 5, halfPitch: false))
+      #expect(forward.spacing == spacing)
+      #expect(forward.points.count == 5)
+      #expect(forward.points.first == start)
+      #expect(forward.points.last == finish)
+      for (point, reversedPoint) in zip(forward.points, reverse.points.reversed()) {
+        #expect(CanvasInteractionFeature.distance(point, reversedPoint) < 1e-7)
+      }
+    }
+  }
+
   @Test("同じ作図ツールを再選択しても始点を保持し、キャンセルで消す")
   func reselectingPlacementToolKeepsDraftPoint() {
     let editor = makeEditor()
