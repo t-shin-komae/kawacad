@@ -733,7 +733,13 @@ fn fixed_part_contents_match(
         .filter(|item| original.entity_ids.contains(&item.id))
         .cloned()
         .collect::<Vec<_>>();
-    if expected_entities != actual_entities {
+    // A constraint solve can round the coordinates of a rigidly translated arc.
+    if !entities_approximately_equal(&expected_entities, &actual_entities)
+        || expected_entities
+            .iter()
+            .zip(&actual_entities)
+            .any(|(expected, actual)| expected.style_id != actual.style_id)
+    {
         return false;
     }
 

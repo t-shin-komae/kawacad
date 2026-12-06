@@ -290,7 +290,23 @@ impl ProjectDocument {
             .find(|part| part.id == id)
             .cloned()
             .ok_or_else(|| CommandError::missing("part", id))?;
-        self.move_entities(part.entity_ids.clone(), delta, false)?;
+        // Try the rigid translation before asking the solver to move individual members.
+        let mut translated = self.entities.clone();
+        for entity in translated
+            .iter_mut()
+            .filter(|entity| part.entity_ids.contains(&entity.id))
+        {
+            *entity = translated_entity(entity, delta);
+            entity.validate().map_err(CommandError::InvalidEntity)?;
+        }
+        if self
+            .ensure_constraints_not_conflicting(translated.clone(), self.constraints.clone())
+            .is_ok()
+        {
+            self.entities = translated;
+        } else {
+            self.move_entities(part.entity_ids.clone(), delta, false)?;
+        }
         for text_id in &part.free_text_ids {
             let text = self
                 .free_texts
