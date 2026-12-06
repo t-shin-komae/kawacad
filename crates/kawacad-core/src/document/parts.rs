@@ -798,6 +798,57 @@ impl ProjectDocument {
         }
     }
 
+    pub(in crate::document) fn place_stitch_guides(
+        &mut self,
+        groups: Vec<crate::command::StitchGuideGroup>,
+    ) -> CommandResult {
+        if groups.is_empty() {
+            return Err(CommandError::InvalidValue {
+                field: "stitch guides",
+                reason: "at least one guide group is required",
+            });
+        }
+        for group in groups {
+            let target = &group.target_id;
+            if !self.entity(target).is_some_and(|entity| {
+                matches!(
+                    entity.kind,
+                    EntityKind::LineSegment(_) | EntityKind::Arc(_) | EntityKind::Circle(_)
+                )
+            }) && !self
+                .derived_element(target)
+                .is_some_and(|entity| matches!(entity.kind, DerivedElementKind::OffsetCurve(_)))
+            {
+                return Err(CommandError::InvalidValue {
+                    field: "stitch guides",
+                    reason: "target must be a stitch line",
+                });
+            }
+            if !(2..=1000).contains(&group.points.len())
+                || group
+                    .points
+                    .iter()
+                    .any(|point| !matches!(point.kind, EntityKind::Point(_)))
+            {
+                return Err(CommandError::InvalidValue {
+                    field: "stitch guides",
+                    reason: "a group must contain 2 to 1,000 points",
+                });
+            }
+            let part = self.parts.iter().position(|part| {
+                part.entity_ids.contains(target) || part.derived_element_ids.contains(target)
+            });
+            for point in group.points {
+                let id = point.id.clone();
+                self.add_entity(point)?;
+                if let Some(index) = part {
+                    self.parts[index].entity_ids.push(id);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(in crate::document) fn place_registration_marks(
         &mut self,
         marks: [crate::free_text::FreeText; 2],

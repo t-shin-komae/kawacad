@@ -1191,3 +1191,75 @@ fn exported_part_content_can_be_inserted_as_an_independent_part_in_another_proje
     assert!(target.parts().is_empty());
     assert!(target.entities().is_empty());
 }
+
+#[test]
+fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
+    use kawacad_core::command::StitchGuideGroup;
+    let mut doc = document("guide part");
+    let selected = add_rectangle(&mut doc, "body", 0., 0.);
+    doc.apply_command(DocumentCommand::AddDerivedElement(
+        DerivedElement::offset_curve(
+            "offset",
+            None,
+            OffsetCurve {
+                source_entity_ids: selected.clone(),
+                source_resolved_entity_ids: vec![],
+                distance: ConstraintValue::FixedMm(3.),
+                direction: OffsetDirection::Inward,
+            },
+        ),
+    ))
+    .unwrap();
+    doc.apply_command(DocumentCommand::CreatePart {
+        id: "body".into(),
+        name: "Body".into(),
+        origin_mm: None,
+        entity_ids: selected,
+    })
+    .unwrap();
+    doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
+        target_id: "offset".into(),
+        points: vec![
+            point_entity("guide-a", point(10., 3.)),
+            point_entity("guide-b", point(14., 3.)),
+        ],
+    }]))
+    .unwrap();
+    assert!(doc.parts()[0].entity_ids.contains(&"guide-a".into()));
+    doc.undo().unwrap();
+    assert!(doc.entity("guide-a").is_none());
+    doc.redo().unwrap();
+    doc.apply_command(DocumentCommand::MovePart {
+        part_id: "body".into(),
+        delta: point(10., 0.),
+    })
+    .unwrap();
+    assert_eq!(
+        doc.entity("guide-a").unwrap().kind,
+        EntityKind::Point(point(20., 3.))
+    );
+    doc.apply_command(DocumentCommand::DuplicatePart {
+        part_id: "body".into(),
+        new_part_id: "copy".into(),
+        new_name: "Copy".into(),
+        id_namespace: "test".into(),
+        delta: point(70., 0.),
+    })
+    .unwrap();
+    let mut doc = ProjectDocument::from_json_str(&doc.to_json_pretty_string().unwrap()).unwrap();
+    let copy = doc.parts().iter().find(|part| part.id == "copy").unwrap();
+    assert!(copy.entity_ids.iter().any(|id| doc
+        .entity(id)
+        .is_some_and(|entity| entity.kind == EntityKind::Point(point(90., 3.)))));
+    doc.apply_command(DocumentCommand::SetPartPrintable {
+        part_id: "body".into(),
+        printable: false,
+    })
+    .unwrap();
+    let output = doc.drawing_snapshot(CanvasViewMode::OutputPreview);
+    assert!(!output.entities.iter().any(|entity| entity.id == "guide-a"));
+    assert!(output
+        .entities
+        .iter()
+        .any(|entity| entity.kind == EntityKind::Point(point(90., 3.))));
+}

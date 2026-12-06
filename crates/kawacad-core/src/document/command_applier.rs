@@ -158,6 +158,7 @@ impl CommandApplier {
             DocumentCommand::PlaceRegistrationMarks(marks) => {
                 document.place_registration_marks(marks)
             }
+            DocumentCommand::PlaceStitchGuides(groups) => document.place_stitch_guides(groups),
             DocumentCommand::UpdateFreeText(free_text) => document.update_free_text(free_text),
             DocumentCommand::DeleteFreeText(free_text_id) => delete_by_id(
                 &mut document.free_texts,

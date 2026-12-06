@@ -138,7 +138,7 @@ enum CoreDocumentCommandKind: String, Codable, Hashable {
   case addDerivedElement, updateDerivedElement, setDerivedDistance, setDerivedRadius
   case setDerivedRadiusFromPoint, setDerivedDirection, setDerivedLayer, setDerivedSharedStyle,
     setFilletSources, deleteDerivedElement
-  case addFreeText, updateFreeText, deleteFreeText, placeRegistrationMarks
+  case addFreeText, updateFreeText, deleteFreeText, placeRegistrationMarks, placeStitchGuides
   case addRoundHole, updateRoundHole, createRoundHole, setRoundHoleDiameter, setRoundHoleKind,
     deleteRoundHole
   case addStitchStartPoint, placeStitchStartPoint, updateStitchStartPoint, deleteStitchStartPoint

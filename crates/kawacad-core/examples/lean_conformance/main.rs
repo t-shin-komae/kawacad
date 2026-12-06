@@ -4,7 +4,7 @@ mod observation;
 #[path = "../../tests/support.rs"]
 mod support;
 
-use kawacad_core::command::{DocumentCommand as Cmd, SelectionReference};
+use kawacad_core::command::{DocumentCommand as Cmd, SelectionReference, StitchGuideGroup};
 use kawacad_core::constraints::{ConstraintKind as K, ConstraintValue as V, ControlPointKind};
 use kawacad_core::derived::{DerivedElement, Fillet, OffsetCurve, OffsetDirection};
 use kawacad_core::document::{DerivedElementPreflightKind, ProjectDocument};
@@ -1449,6 +1449,46 @@ fn registration_marks(id: &'static str, anchor: Point2) -> Observation {
     )
 }
 
+fn stitch_guide_ownership() -> Observation {
+    let id = "stitch-guide-ownership";
+    let mut doc = document(id);
+    for (edge, (a, b)) in [
+        ("seam", ((0., 0.), (20., 0.))),
+        ("right", ((20., 0.), (20., 10.))),
+        ("top", ((20., 10.), (0., 10.))),
+        ("left", ((0., 10.), (0., 0.))),
+    ] {
+        add(
+            &mut doc,
+            Cmd::AddEntity(line_entity(edge, point(a.0, a.1), point(b.0, b.1))),
+        );
+    }
+    add(
+        &mut doc,
+        Cmd::CreatePart {
+            id: "piece".into(),
+            name: "Piece".into(),
+            origin_mm: None,
+            entity_ids: ["seam", "right", "top", "left"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+        },
+    );
+    observe(
+        id,
+        doc,
+        Cmd::PlaceStitchGuides(vec![StitchGuideGroup {
+            target_id: "seam".into(),
+            points: vec![
+                point_entity("guide-a", point(0., 0.)),
+                point_entity("guide-b", point(4., 0.)),
+            ],
+        }]),
+        None,
+    )
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
@@ -1661,6 +1701,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 replacement_value_mm: 30.,
             },
         ),
+        stitch_guide_ownership(),
         registration_marks("registration-inside-circular-hole", point(99.830, 4.9)),
         registration_marks("registration-near-circular-boundary", point(100.0005, 0.)),
         registration_marks("registration-outside-circular-hole", point(99.884, 4.9)),

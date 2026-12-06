@@ -148,6 +148,16 @@ pub struct SelectionReference {
     pub free_text_ids: Vec<String>,
 }
 
+/// A group of guide points placed relative to one stitch line.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StitchGuideGroup {
+    /// Source geometry or offset identifier.
+    pub target_id: String,
+    /// New point entities.
+    pub points: Vec<Entity>,
+}
+
 /// Rust コアが受け付ける粗い粒度のドキュメント変更。
 ///
 /// ドキュメントはコマンド適用時に ID と参照を検証するため、
@@ -292,6 +302,8 @@ pub enum DocumentCommand {
     AddFreeText(FreeText),
     /// 異なる2パーツに同じ記号の合印を配置する。
     PlaceRegistrationMarks([FreeText; 2]),
+    /// 縫い線が属するパーツにガイド点を追加する。
+    PlaceStitchGuides(Vec<StitchGuideGroup>),
     /// 既存のユーザー自由テキストを置き換える。
     UpdateFreeText(FreeText),
     /// ID を指定してユーザー自由テキストを削除する。
@@ -662,6 +674,7 @@ impl DocumentCommand {
             Self::DeleteDerivedElement(_) => "deleteDerivedElement",
             Self::AddFreeText(_) => "addFreeText",
             Self::PlaceRegistrationMarks(_) => "placeRegistrationMarks",
+            Self::PlaceStitchGuides(_) => "placeStitchGuides",
             Self::UpdateFreeText(_) => "updateFreeText",
             Self::DeleteFreeText(_) => "deleteFreeText",
             Self::AddRoundHole(_) => "addRoundHole",
