@@ -1108,9 +1108,79 @@ fn registration_marks(id: &'static str, anchor: Point2) -> Observation {
     )
 }
 
+fn zero_dimension(id: &'static str) -> Observation {
+    let mut doc = document(id);
+    for (name, x) in [
+        ("a", 0.),
+        ("b", if id == "zero-convert" { 0. } else { 10. }),
+    ] {
+        add(&mut doc, Cmd::AddEntity(point_entity(name, point(x, 0.))));
+    }
+    let targets = vec![entity_target("a"), entity_target("b")];
+    add_param(&mut doc, if id == "zero-bind" { 0. } else { 10. });
+    let rule = || rule("length", K::Distance, &["a", "b"], param());
+    if matches!(
+        id,
+        "zero-update" | "zero-set-parameter" | "zero-update-parameter" | "zero-delete-parameter"
+    ) {
+        add(&mut doc, rule());
+    }
+    if id == "zero-bind" {
+        add(
+            &mut doc,
+            self::rule("length", K::Distance, &["a", "b"], Some(V::FixedMm(10.))),
+        );
+    }
+    let command = match id {
+        "zero-add" => Cmd::AddConstraint(constraint(
+            "length",
+            K::Distance,
+            targets,
+            Some(V::FixedMm(0.)),
+        )),
+        "zero-bind" => Cmd::SetConstraintParameter {
+            constraint_id: "length".into(),
+            parameter_id: "p".into(),
+        },
+        "zero-update" => Cmd::SetConstraintValue {
+            constraint_id: "length".into(),
+            value: V::FixedMm(0.),
+        },
+        "zero-set-parameter" => set(0.),
+        "zero-update-parameter" => Cmd::UpdateParameter(parameter("p", "size", 0.)),
+        "zero-delete-parameter" => Cmd::DeleteParameter {
+            parameter_id: "p".into(),
+            replacement_value_mm: 0.,
+        },
+        "zero-convert" => {
+            add(
+                &mut doc,
+                Cmd::AddMeasurementAnnotation(measurement_annotation(
+                    "zero-readout",
+                    MeasurementAnnotationKind::Distance,
+                    targets,
+                )),
+            );
+            Cmd::ConvertMeasurementToConstraint {
+                annotation_id: "zero-readout".into(),
+                constraint_id: "length".into(),
+            }
+        }
+        _ => unreachable!(),
+    };
+    observe_edit(id, doc, command)
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
     let observations = [
+        zero_dimension("zero-add"),
+        zero_dimension("zero-bind"),
+        zero_dimension("zero-update"),
+        zero_dimension("zero-set-parameter"),
+        zero_dimension("zero-update-parameter"),
+        zero_dimension("zero-delete-parameter"),
+        zero_dimension("zero-convert"),
         support_distance("support-distance", false),
         support_distance("support-distance-reordered", true),
         fixed_circle("fixed-circle", false),

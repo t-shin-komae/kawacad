@@ -105,7 +105,19 @@ impl ProjectDocument {
             self.ensure_parameter_exists("constraint", parameter_id)?;
         }
 
-        validate_constraint_semantics(self, constraint)
+        validate_constraint_semantics(self, constraint)?;
+        if matches!(
+            constraint.value,
+            Some(ConstraintValue::FixedMm(_) | ConstraintValue::Parameter(_))
+        ) {
+            let mm = resolve_length_value_mm(
+                &self.parameters,
+                constraint.value.as_ref(),
+                "dimension value",
+            )?;
+            validate_positive_dimension("dimension value", mm)?;
+        }
+        Ok(())
     }
 
     fn solve_constraint_edit(

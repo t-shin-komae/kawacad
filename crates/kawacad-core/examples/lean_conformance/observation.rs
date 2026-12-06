@@ -279,6 +279,7 @@ pub(super) fn observe_with_options(
             reason:
                 "constraint solving did not converge" | "constraint propagation did not converge",
         } => "unresolved",
+        CommandError::InvalidValue { .. } => "invalidValue",
         CommandError::DimensionSideChangeRequiresConfirmation => "confirmationRequired",
         _ => "other",
     });
