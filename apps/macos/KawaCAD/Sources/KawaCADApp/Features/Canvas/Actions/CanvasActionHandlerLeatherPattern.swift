@@ -20,94 +20,11 @@ extension CanvasActionHandler {
     var preview = LeatherPatternPreview(title: tool.displayName, message: tool.idleMessage)
     switch canvasPresentation.leatherDraft {
     case .guide(let draft):
-      guard let path = guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs)
-      else { return preview }
-      if draft.invalidPathSelection {
-        preview.message = AppStrings.tr("leather.path_disconnected")
-        return preview
-      }
-      guard let start = draft.start else {
-        preview.message = AppStrings.tr("leather.pick_path_start")
-        return preview
-      }
-      preview.points = [path.point(at: start)]
-      if path.requiresDirection, draft.forward == nil {
-        preview.message = AppStrings.tr("leather.pick_direction")
-        return preview
-      }
-      if path.closed {
-        preview.directionLabels = [AppStrings.tr("leather.reverse_direction")]
-      }
-      preview.valueLabel = AppStrings.tr("leather.pitch")
-      preview.value = draft.pitch
-      if let result = guideStitches(draft) {
-        preview.points = result.points
-        preview.message = AppStrings.tr(
-          "leather.guide_result", result.points.count, leatherNumber(result.spacing))
-        if path.closed, draft.end == nil {
-          preview.message += "\n" + AppStrings.tr("leather.optional_end")
-        }
-        preview.canCommit = true
-      } else {
-        preview.message = AppStrings.tr("leather.guide_invalid")
-      }
+      updateStitchGuidePreview(&preview, draft: draft)
     case .pair(let draft):
       updatePairedStitchPreview(&preview, draft: draft)
     case .compare(let draft):
-      let completed = draft.intervals.filter { $0.end != nil }
-      for interval in draft.intervals {
-        guard let path = guidePath(id: interval.entityID, additionalIDs: interval.additionalIDs),
-          let start = path.fraction(near: interval.start)
-        else { continue }
-        preview.directionLabels.append(
-          path.closed && interval.end != nil
-            ? AppStrings.tr("leather.reverse_seam", preview.directionLabels.count + 1) : nil)
-        preview.points.append(path.point(at: start))
-        if let end = interval.end {
-          let forward = path.closed ? interval.forward : end >= start
-          let span = path.span(from: start, to: end, forward: forward)
-          preview.points.append(path.point(at: end))
-          preview.paths.append(
-            (0...80).map { sample in
-              path.point(
-                at: path.fraction(from: start, moving: span * Double(sample) / 80, forward: forward)
-              )
-            })
-          preview.points += leatherEntities.compactMap { entity in
-            guard interval.pointIDs.contains(entity.id), case .point(let point) = entity.geometry
-            else { return nil }
-            return point
-          }
-        }
-      }
-      if draft.intervals.last?.invalidPathSelection == true {
-        preview.message = AppStrings.tr("leather.path_disconnected")
-      } else if completed.count == 2,
-        let first = seamLength(completed[0]), let second = seamLength(completed[1])
-      {
-        let values = [first, second]
-        let lines = completed.enumerated().map { index, interval in
-          let name = parts.first { $0.id == interval.partID }?.name ?? interval.partID
-          let count = interval.pointIDs.count
-          let length = leatherNumber(values[index])
-          return count > 0
-            ? AppStrings.tr("leather.seam_length_with_points", name, length, count)
-            : AppStrings.tr("leather.seam_length", name, length)
-        }
-        var result =
-          lines + [AppStrings.tr("leather.seam_difference", leatherNumber(abs(first - second)))]
-        if completed.allSatisfy({ !$0.pointIDs.isEmpty }) {
-          result.append(
-            AppStrings.tr(
-              "leather.point_difference",
-              abs(completed[0].pointIDs.count - completed[1].pointIDs.count)))
-        }
-        preview.message = (result + [AppStrings.tr("leather.pick_points")]).joined(separator: "\n")
-      } else if completed.count < draft.intervals.count {
-        preview.message = AppStrings.tr("leather.pick_path_end")
-      } else {
-        preview.message = AppStrings.tr("leather.pick_second_line")
-      }
+      updateSeamComparisonPreview(&preview, draft: draft)
     case .marks(let draft):
       preview.points = draft.positions
       preview.symbol = draft.symbol
@@ -123,6 +40,93 @@ extension CanvasActionHandler {
       preview.offersPairedPlacement = tool == .stitchGuide
     }
     return preview
+  }
+
+  private func updateStitchGuidePreview(
+    _ preview: inout LeatherPatternPreview, draft: StitchGuideDraft
+  ) {
+    guard let path = guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs)
+    else { return }
+    if draft.invalidPathSelection {
+      preview.message = AppStrings.tr("leather.path_disconnected")
+      return
+    }
+    guard let start = draft.start else {
+      preview.message = AppStrings.tr("leather.pick_path_start")
+      return
+    }
+    preview.points = [path.point(at: start)]
+    if path.requiresDirection, draft.forward == nil {
+      preview.message = AppStrings.tr("leather.pick_direction")
+      return
+    }
+    if path.closed {
+      preview.directionLabels = [AppStrings.tr("leather.reverse_direction")]
+    }
+    preview.valueLabel = AppStrings.tr("leather.pitch")
+    preview.value = draft.pitch
+    if let result = guideStitches(draft, on: path) {
+      preview.points = result.points
+      preview.message = AppStrings.tr(
+        "leather.guide_result", result.points.count, leatherNumber(result.spacing))
+      if path.closed, draft.end == nil {
+        preview.message += "\n" + AppStrings.tr("leather.optional_end")
+      }
+      preview.canCommit = true
+    } else {
+      preview.message = AppStrings.tr("leather.guide_invalid")
+    }
+  }
+
+  private func updateSeamComparisonPreview(
+    _ preview: inout LeatherPatternPreview, draft: SeamComparisonDraft
+  ) {
+    var lengths: [Double] = []
+    let visible = leatherEntities
+    for interval in draft.intervals {
+      guard let seam = seamPath(for: interval) else { continue }
+      let section = interval.end.map {
+        seam.path.interval(from: seam.start, to: $0, forward: interval.forward)
+      }
+      preview.directionLabels.append(
+        seam.path.closed && section != nil
+          ? AppStrings.tr("leather.reverse_seam", preview.directionLabels.count + 1) : nil)
+      preview.points.append(seam.path.point(at: seam.start))
+      guard let section else { continue }
+      lengths.append(section.length)
+      preview.points.append(section.endPoint)
+      preview.paths.append(section.points(sampleCount: 80))
+      preview.points += visible.compactMap { entity in
+        guard interval.pointIDs.contains(entity.id), case .point(let point) = entity.geometry
+        else { return nil }
+        return point
+      }
+    }
+    if draft.intervals.last?.invalidPathSelection == true {
+      preview.message = AppStrings.tr("leather.path_disconnected")
+    } else if lengths.count == 2 {
+      var lines = zip(draft.intervals, lengths).map { interval, value in
+        let name = leatherPartName(interval.partID)
+        let count = interval.pointIDs.count
+        let length = leatherNumber(value)
+        return count > 0
+          ? AppStrings.tr("leather.seam_length_with_points", name, length, count)
+          : AppStrings.tr("leather.seam_length", name, length)
+      }
+      lines.append(
+        AppStrings.tr("leather.seam_difference", leatherNumber(abs(lengths[0] - lengths[1]))))
+      if draft.intervals.allSatisfy({ !$0.pointIDs.isEmpty }) {
+        lines.append(
+          AppStrings.tr(
+            "leather.point_difference",
+            abs(draft.intervals[0].pointIDs.count - draft.intervals[1].pointIDs.count)))
+      }
+      preview.message = (lines + [AppStrings.tr("leather.pick_points")]).joined(separator: "\n")
+    } else if draft.intervals.contains(where: { $0.end == nil }) {
+      preview.message = AppStrings.tr("leather.pick_path_end")
+    } else {
+      preview.message = AppStrings.tr("leather.pick_second_line")
+    }
   }
 
   func updateLeatherValue(_ value: String) {
@@ -177,23 +181,21 @@ extension CanvasActionHandler {
   }
 
   func commitLeatherPattern() {
-    guard leatherPatternPreview?.canCommit == true else { return }
+    guard canvasPresentation.selectedTool.isLeatherPatternTool else { return }
     let request: DocumentCommandRequest?
     switch canvasPresentation.leatherDraft {
     case .guide(let draft):
-      guard let result = guideStitches(draft),
-        let entity = entities.first(where: { $0.id == draft.entityID })
+      guard let path = guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs),
+        let result = guideStitches(draft, on: path),
+        let targetID = stitchGuideTargetID(draft.entityID)
       else { return }
-      request = commandFactory.makeStitchGuidesCommand(
-        [(entity.derivedElementID ?? entity.id, result.points)],
-        layerID: activeDrawingLayerID(for: .point), styleID: drawingSharedStyleID(for: .point))
+      request = stitchGuideCommand([(targetID, result.points)])
     case .pair(let draft):
       guard let results = pairedStitchResults(draft) else { return }
-      request = commandFactory.makeStitchGuidesCommand(
-        results.map { ($0.targetID, $0.points) }, layerID: activeDrawingLayerID(for: .point),
-        styleID: drawingSharedStyleID(for: .point))
+      request = stitchGuideCommand(results.map { ($0.targetID, $0.points) })
     case .marks(let draft):
       let symbol = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines)
+      guard draft.positions.count == 2, !symbol.isEmpty else { return }
       let texts = draft.positions.map { position in
         ProjectFreeText(
           id: "free-text:\(commandFactory.uuidProvider())", content: symbol,
@@ -207,6 +209,19 @@ extension CanvasActionHandler {
     }
   }
 
+  private func stitchGuideCommand(
+    _ groups: [(targetID: String, positions: [ModelPoint])]
+  ) -> DocumentCommandRequest {
+    commandFactory.makeStitchGuidesCommand(
+      groups, layerID: activeDrawingLayerID(for: .point), styleID: drawingSharedStyleID(for: .point)
+    )
+  }
+
+  private func stitchGuideTargetID(_ id: String) -> String? {
+    guard let entity = entities.first(where: { $0.id == id }) else { return nil }
+    return entity.derivedElementID ?? entity.id
+  }
+
   private func placeStitchGuide(_ point: ModelPoint, tolerance: Double, extendsPath: Bool) {
     if case .guide(var draft) = canvasPresentation.leatherDraft {
       if draft.start == nil, extendsPath {
@@ -216,8 +231,7 @@ extension CanvasActionHandler {
       } else {
         guard !draft.invalidPathSelection,
           let path = guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs),
-          let fraction = path.fraction(near: point),
-          CanvasInteractionFeature.distance(path.point(at: fraction), point) <= tolerance
+          let fraction = path.fraction(near: point, within: tolerance)
         else { return }
         if let start = draft.start {
           guard abs(fraction - start) > 1e-9 else { return }
@@ -231,8 +245,7 @@ extension CanvasActionHandler {
       return
     }
     if let hit = nearestLeatherCurve(
-      in: seamCandidates, to: point, tolerance: tolerance,
-      curve: guideCurve), guidePath(id: hit.entity.id) != nil
+      in: seamCandidates, to: point, tolerance: tolerance), guidePath(id: hit.entity.id) != nil
     {
       canvasPresentation.leatherDraft = .guide(StitchGuideDraft(entityID: hit.entity.id))
     }
@@ -279,7 +292,7 @@ extension CanvasActionHandler {
     return LeatherCurve(entity.geometry)
   }
 
-  func guidePath(id: String, additionalIDs: [String] = []) -> StitchGuidePath? {
+  private func guidePath(id: String, additionalIDs: [String] = []) -> StitchGuidePath? {
     let visible = leatherEntities
     guard let entity = visible.first(where: { $0.id == id }) else { return nil }
     guard let derivedID = entity.derivedElementID else {
@@ -308,11 +321,9 @@ extension CanvasActionHandler {
           invalid: &interval.invalidPathSelection, at: point, tolerance: tolerance)
       } else {
         guard !interval.invalidPathSelection,
-          let path = guidePath(
-            id: interval.entityID,
-            additionalIDs: interval.additionalIDs), let start = path.fraction(near: interval.start),
-          let end = path.fraction(near: point), abs(end - start) * path.length > 1e-6,
-          CanvasInteractionFeature.distance(path.point(at: end), point) <= tolerance
+          let seam = seamPath(for: interval),
+          let end = seam.path.fraction(near: point, within: tolerance),
+          abs(end - seam.start) * seam.path.length > 1e-6
         else { return }
         interval.end = end
       }
@@ -330,7 +341,7 @@ extension CanvasActionHandler {
       }
       guard
         let hit = nearestLeatherCurve(
-          in: candidates, to: point, tolerance: tolerance, curve: guideCurve),
+          in: candidates, to: point, tolerance: tolerance),
         let part = leatherPart(containing: hit.entity), let curve = guideCurve(hit.entity),
         guidePath(id: hit.entity.id) != nil
       else { return }
@@ -357,13 +368,12 @@ extension CanvasActionHandler {
   }
 
   private func nearestLeatherCurve(
-    in candidates: [CanvasEntity], to point: ModelPoint, tolerance: Double,
-    curve: (CanvasEntity) -> LeatherCurve? = { LeatherCurve($0.geometry) }
+    in candidates: [CanvasEntity], to point: ModelPoint, tolerance: Double
   ) -> (entity: CanvasEntity, fraction: Double)? {
     var nearest: (CanvasEntity, Double)?
     var distance = tolerance
     for entity in candidates.reversed() {
-      guard let curve = curve(entity), let fraction = curve.fraction(near: point)
+      guard let curve = guideCurve(entity), let fraction = curve.fraction(near: point)
       else { continue }
       let candidate = CanvasInteractionFeature.distance(curve.point(at: fraction), point)
       if candidate <= distance {
@@ -381,22 +391,14 @@ extension CanvasActionHandler {
     var nearest: (String, Int)?
     var distance = tolerance
     for (index, interval) in intervals.enumerated() {
-      guard let end = interval.end,
-        let path = guidePath(id: interval.entityID, additionalIDs: interval.additionalIDs),
-        let start = path.fraction(near: interval.start)
-      else { continue }
-      let forward = path.closed ? interval.forward : end >= start
-      let span = path.span(from: start, to: end, forward: forward)
+      guard let end = interval.end, let seam = seamPath(for: interval) else { continue }
+      let section = seam.path.interval(from: seam.start, to: end, forward: interval.forward)
       for entity in points {
-        guard case .point(let point) = entity.geometry, let fraction = path.fraction(near: point),
+        guard case .point(let point) = entity.geometry,
           leatherPart(containing: entity).map({ $0.id == interval.partID }) != false
         else { continue }
-        let offset = CanvasInteractionFeature.distance(path.point(at: fraction), point)
         let toClick = CanvasInteractionFeature.distance(click, point)
-        let along = path.span(from: start, to: fraction, forward: forward)
-        guard toClick <= distance, offset <= 1e-6, along <= span + 1e-9,
-          path.closed || (fraction >= min(start, end) - 1e-9 && fraction <= max(start, end) + 1e-9)
-        else { continue }
+        guard toClick <= distance, section.contains(point) else { continue }
         nearest = (entity.id, index)
         distance = toClick
       }
@@ -404,22 +406,25 @@ extension CanvasActionHandler {
     return nearest
   }
 
-  private func guideStitches(_ draft: StitchGuideDraft) -> (points: [ModelPoint], spacing: Double)?
-  {
+  private func guideStitches(
+    _ draft: StitchGuideDraft, on path: StitchGuidePath
+  ) -> (points: [ModelPoint], spacing: Double)? {
     guard let start = draft.start, !draft.invalidPathSelection,
-      let path = guidePath(id: draft.entityID, additionalIDs: draft.additionalIDs),
-      let pitch = Double(draft.pitch.trimmingCharacters(in: .whitespacesAndNewlines))
+      let pitch = Double(draft.pitch.trimmingCharacters(in: .whitespacesAndNewlines)),
+      !path.requiresDirection || draft.forward != nil
     else { return nil }
-    guard !path.requiresDirection || draft.forward != nil else { return nil }
     return path.stitches(from: start, to: draft.end, forward: draft.forward ?? true, pitch: pitch)
   }
 
-  private func seamLength(_ interval: SeamInterval) -> Double? {
-    guard let end = interval.end,
-      let path = guidePath(id: interval.entityID, additionalIDs: interval.additionalIDs),
+  private func seamPath(for interval: SeamInterval) -> (path: StitchGuidePath, start: Double)? {
+    guard let path = guidePath(id: interval.entityID, additionalIDs: interval.additionalIDs),
       let start = path.fraction(near: interval.start)
     else { return nil }
-    return path.span(from: start, to: end, forward: interval.forward) * path.length
+    return (path, start)
+  }
+
+  private func leatherPartName(_ id: String) -> String {
+    parts.first { $0.id == id }?.name ?? id
   }
 
   private func leatherNumber(_ value: Double) -> String {
@@ -441,9 +446,7 @@ extension CanvasActionHandler {
       let path = guidePath(id: draft.seams[index].entityID),
       !draft.seams[index].isComplete(on: path)
     {
-      guard let fraction = path.fraction(near: point),
-        CanvasInteractionFeature.distance(path.point(at: fraction), point) <= tolerance
-      else { return }
+      guard let fraction = path.fraction(near: point, within: tolerance) else { return }
       if let start = draft.seams[index].start {
         guard abs(fraction - start) * path.length > 1e-6 else { return }
         draft.seams[index].end = fraction
@@ -460,8 +463,8 @@ extension CanvasActionHandler {
       }
       guard
         let hit = nearestLeatherCurve(
-          in: candidates, to: point, tolerance: tolerance,
-          curve: guideCurve), let part = leatherPart(containing: hit.entity)
+          in: candidates, to: point, tolerance: tolerance),
+        let part = leatherPart(containing: hit.entity)
       else { return }
       draft.seams.append(PairedStitchSeam(entityID: hit.entity.id, partID: part.id))
     }
@@ -483,10 +486,10 @@ extension CanvasActionHandler {
         let result = path.matchedStitches(
           from: start, to: seam.end, reversed: seam.reversed, count: count,
           halfPitch: firstPath.closed),
-        let entity = entities.first(where: { $0.id == seam.entityID })
+        let targetID = stitchGuideTargetID(seam.entityID)
       else { return nil }
       return PairedGuideResult(
-        targetID: entity.derivedElementID ?? entity.id, points: result.points,
+        targetID: targetID, points: result.points,
         spacing: result.spacing)
     }
     return results.count == 2 ? results : nil
@@ -516,7 +519,7 @@ extension CanvasActionHandler {
       }
       preview.canCommit = true
       preview.message = zip(draft.seams, results).map { seam, result in
-        let name = parts.first { $0.id == seam.partID }?.name ?? seam.partID
+        let name = leatherPartName(seam.partID)
         return AppStrings.tr("leather.pair_pitch", name, leatherNumber(result.spacing))
       }.joined(separator: "\n")
       preview.directionLabels = [1, 2].map { AppStrings.tr("leather.reverse_seam", $0) }
