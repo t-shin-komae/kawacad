@@ -545,9 +545,9 @@ private def entityIdsMatch (scenario : Scenario) (o : Observation) : Bool :=
   let sameIds := fun expected => after.length == expected.length && expected.all after.contains
   if !accepted o then sameIds before else
     match scenario.id with
-    | "clipboard-namespace-prefix" => sameIds ("entity:copy-test:selected" :: before)
     | "duplicate-references" | "paste-references" => true
     | "delete-references" | "delete-nested-references" => sameIds (before.filter (· != "entity:edge"))
+    | "clipboard-namespace-prefix" => sameIds ("entity:copy-test:selected" :: before)
     | "deleted-dimension-annotation" => sameIds (before.filter (· != "old"))
     | "reused-dimension-id" => sameIds ("new" :: before.filter (· != "old"))
     | _ => sameIds before
