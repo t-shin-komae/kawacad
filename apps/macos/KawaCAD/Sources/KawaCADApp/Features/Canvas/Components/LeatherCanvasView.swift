@@ -874,7 +874,9 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     }
 
     let placementPoint: ModelPoint
-    if let guide = interactionInput.stitchGuideStartPath, !isSettingPartOrigin {
+    if let guide = interactionInput.stitchGuideStartPath, !isSettingPartOrigin,
+      !modifiers.forceAxis
+    {
       placementPoint = placementModelPoint(
         for: point, in: pageRect, modifiers: modifiers, stitchGuideStartPath: guide)
     } else if selectedTool.isLeatherPatternTool
