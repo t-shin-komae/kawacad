@@ -798,6 +798,34 @@ impl ProjectDocument {
         }
     }
 
+    pub(in crate::document) fn place_registration_marks(
+        &mut self,
+        marks: [crate::free_text::FreeText; 2],
+    ) -> CommandResult {
+        let [first, second] = &marks;
+        if first.content != second.content {
+            return Err(CommandError::InvalidValue {
+                field: "registration marks",
+                reason: "both marks must use the same symbol",
+            });
+        }
+        let first_part = registration_mark_part(self, first.position_mm);
+        let second_part = registration_mark_part(self, second.position_mm);
+        let (Some(first_part), Some(second_part)) = (first_part, second_part) else {
+            return Err(registration_mark_position_error());
+        };
+        if first_part == second_part {
+            return Err(registration_mark_position_error());
+        }
+
+        for (mark, index) in marks.into_iter().zip([first_part, second_part]) {
+            let id = mark.id.clone();
+            self.insert_free_text(mark)?;
+            self.parts[index].free_text_ids.push(id);
+        }
+        Ok(())
+    }
+
     pub(in crate::document) fn auto_assign_free_text_to_part(&mut self, free_text_id: &str) {
         let Some(anchor) = self
             .free_texts
@@ -1143,6 +1171,52 @@ fn validate_part_origin(origin: Point2) -> CommandResult {
     }
 }
 
+fn registration_mark_position_error() -> CommandError {
+    CommandError::InvalidValue {
+        field: "registration marks",
+        reason: "place each mark inside a different visible part",
+    }
+}
+
+fn registration_mark_part(document: &ProjectDocument, point: Point2) -> Option<usize> {
+    let mut indices = document
+        .parts
+        .iter()
+        .enumerate()
+        .filter_map(|(index, part)| {
+            if !part.visible {
+                return None;
+            }
+            let outline = part_outline_loop(document, part)?;
+            if !point_inside_polygon(point, &outline.vertices, false) {
+                return None;
+            }
+            for ids in &part.hole_entity_id_groups {
+                if registration_hole_contains(document, ids, point)? {
+                    return None;
+                }
+            }
+            Some(index)
+        });
+    let index = indices.next()?;
+    indices.next().is_none().then_some(index)
+}
+
+fn registration_hole_contains(
+    document: &ProjectDocument,
+    ids: &[String],
+    point: Point2,
+) -> Option<bool> {
+    if let [id] = ids {
+        if let EntityKind::Circle(circle) = document.entity(id)?.kind {
+            let distance = (point.x_mm - circle.center.x_mm).hypot(point.y_mm - circle.center.y_mm);
+            return Some(distance <= circle.radius_mm + PART_GEOMETRY_TOLERANCE_MM);
+        }
+    }
+    let hole = closed_loop_from_ids(document, ids)?;
+    Some(point_inside_or_on_boundary(point, &hole.vertices))
+}
+
 fn unique_containing_part_index(document: &ProjectDocument, point: Point2) -> Option<usize> {
     let matches = document
         .parts
@@ -1380,6 +1454,10 @@ fn polygon_centroid(vertices: &[Point2]) -> Point2 {
 }
 
 fn point_inside_or_on_boundary(point: Point2, vertices: &[Point2]) -> bool {
+    point_inside_polygon(point, vertices, true)
+}
+
+fn point_inside_polygon(point: Point2, vertices: &[Point2], include_boundary: bool) -> bool {
     if vertices.len() < 3 {
         return false;
     }
@@ -1399,7 +1477,7 @@ fn point_inside_or_on_boundary(point: Point2, vertices: &[Point2]) -> bool {
             if (point.x_mm - projected.x_mm).hypot(point.y_mm - projected.y_mm)
                 <= PART_GEOMETRY_TOLERANCE_MM
             {
-                return true;
+                return include_boundary;
             }
         }
     }

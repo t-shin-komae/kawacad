@@ -236,7 +236,8 @@ struct CanvasInteraction {
         command: .placePoint(input.linePoint, input.modifiers),
         shouldRedraw: false
       )
-    case .point, .circle, .roundHole, .stitchStartPoint, .arc, .freeText, .centerLine,
+    case .stitchGuide, .seamCompare, .registrationMarks,
+      .point, .circle, .roundHole, .stitchStartPoint, .arc, .freeText, .centerLine,
       .horizontalCenterLine, .verticalCenterLine:
       return CanvasInteractionResult(
         command: .placePoint(input.placementPoint, input.modifiers),

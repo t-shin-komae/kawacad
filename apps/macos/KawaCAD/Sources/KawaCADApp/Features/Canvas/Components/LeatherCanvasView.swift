@@ -261,12 +261,14 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
       ?? modelPoint(for: point, in: pageRect)
     updateHoveredConstraintMarker(for: point, in: pageRect)
     updateHoveredConstraintTarget(for: point, in: pageRect)
+    var modifiers = placementModifiers(pointerInput.modifiers)
+    modifiers.leatherHitToleranceMM = leatherHitTolerance(in: pageRect)
     let interactionResult = interactionController.mouseDownResult(
       for: CanvasMouseDownInput(
         isInsideCanvas: canvasBoundsRect(in: pageRect).contains(point),
         selectedTool: selectedTool,
         isSettingPartOrigin: isSettingPartOrigin,
-        modifiers: placementModifiers(pointerInput.modifiers),
+        modifiers: modifiers,
         placementPoint: placementPoint,
         linePoint: placementPoint,
         constraintTarget: preferredConstraintTarget(at: point, in: pageRect),
@@ -334,7 +336,8 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
   }
 
   private var hasCanvasCancellationTarget: Bool {
-    interactionController.hasCancellationTarget(
+    if selectedTool.isLeatherPatternTool { return true }
+    return interactionController.hasCancellationTarget(
       isSettingPartOrigin: isSettingPartOrigin,
       measurementAnnotationSelected: selectedMeasurementAnnotationID != nil,
       freeTextSelected: selectedFreeTextID != nil,
@@ -870,7 +873,12 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     }
 
     let placementPoint: ModelPoint
-    if selectedTool == .pointOnCirclePlacement, draftStartPoint != nil {
+    if let guide = interactionInput.stitchGuideStartCurve, !isSettingPartOrigin {
+      placementPoint = placementModelPoint(
+        for: point, in: pageRect, modifiers: modifiers, stitchGuideStartCurve: guide)
+    } else if selectedTool.isLeatherPatternTool
+      || (selectedTool == .pointOnCirclePlacement && draftStartPoint != nil)
+    {
       interactionController.clearSnap()
       placementPoint = modelPoint(for: point, in: pageRect)
     } else {

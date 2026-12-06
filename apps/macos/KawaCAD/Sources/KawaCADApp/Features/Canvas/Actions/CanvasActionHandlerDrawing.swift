@@ -378,7 +378,7 @@ extension CanvasActionHandler {
     )?.target
   }
 
-  private func activeDrawingLayerID(for tool: CanvasTool) -> String {
+  func activeDrawingLayerID(for tool: CanvasTool) -> String {
     CanvasInteractionFeature.activeDrawingLayerID(
       for: tool,
       activeLayerID: canvasPresentation.activeLayerID,

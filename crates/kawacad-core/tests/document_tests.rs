@@ -9826,3 +9826,135 @@ fn ellipses_form_part_outline_and_hole_with_rotated_output() {
         .any(|graphic| graphic.kind == OutputGraphicKind::Ellipse
             && graphic.geometry == OutputGraphicGeometry::Ellipse(outer)));
 }
+
+#[test]
+fn registration_marks_are_atomic_and_follow_fixed_parts_through_reload() {
+    let mut document = ProjectDocument::new("Registration marks");
+    for (name, x) in [("left", -25.0), ("right", 25.0)] {
+        let entity_id = format!("entity:{name}");
+        document
+            .apply_command(DocumentCommand::AddEntity(circle_entity(
+                &entity_id,
+                point(x, 0.0),
+                12.0,
+            )))
+            .unwrap();
+        document
+            .apply_command(DocumentCommand::CreatePart {
+                id: format!("part:{name}"),
+                name: name.to_owned(),
+                origin_mm: Some(point(x, 0.0)),
+                entity_ids: vec![entity_id],
+            })
+            .unwrap();
+    }
+
+    let first = FreeText::new("free-text:first", "A", point(-25.0, 0.0), 3.0);
+    let invalid = FreeText::new("free-text:invalid", "A", point(-24.0, 0.0), 3.0);
+    let previous = document.to_json_pretty_string().unwrap();
+    assert!(document
+        .apply_command(DocumentCommand::PlaceRegistrationMarks([
+            first.clone(),
+            invalid
+        ]))
+        .is_err());
+    assert_eq!(document.to_json_pretty_string().unwrap(), previous);
+
+    let second = FreeText::new("free-text:second", "A", point(25.0, 0.0), 3.0);
+    document
+        .apply_command(DocumentCommand::PlaceRegistrationMarks([first, second]))
+        .unwrap();
+    document.undo().unwrap();
+    assert!(document.free_texts().is_empty());
+    document.redo().unwrap();
+    assert_eq!(document.parts()[0].free_text_ids, ["free-text:first"]);
+    assert_eq!(document.parts()[1].free_text_ids, ["free-text:second"]);
+
+    document
+        .apply_command(DocumentCommand::MovePart {
+            part_id: "part:left".to_owned(),
+            delta: point(4.0, 5.0),
+        })
+        .unwrap();
+    let restored =
+        ProjectDocument::from_json_str(&document.to_json_pretty_string().unwrap()).unwrap();
+    assert_eq!(restored.free_texts()[0].position_mm, point(-21.0, 5.0));
+    assert_eq!(restored.free_texts()[1].position_mm, point(25.0, 0.0));
+    let output = restored
+        .build_output_document_model(BuildOutputDocumentModelOptions {
+            orientation: PrintOrientation::Portrait,
+            include_dimension_labels: false,
+            include_scale_guide: false,
+            rotation_deg: 0,
+            printable_area_mm: PrintableAreaMm {
+                left_mm: -95.0,
+                right_mm: 95.0,
+                top_mm: 138.5,
+                bottom_mm: -138.5,
+            },
+        })
+        .unwrap();
+    assert_eq!(
+        output
+            .output_document_model
+            .pages
+            .iter()
+            .flat_map(|page| &page.texts)
+            .filter(|text| text.kind == OutputTextKind::FreeText && text.content == "A")
+            .count(),
+        2
+    );
+}
+
+#[test]
+fn registration_marks_respect_the_circular_hole_boundary() {
+    let mut document = ProjectDocument::new("Circular hole");
+    for (id, x, radius) in [
+        ("entity:outline", 0.0, 120.0),
+        ("entity:hole", 0.0, 100.0),
+        ("entity:other", 150.0, 10.0),
+    ] {
+        document
+            .apply_command(DocumentCommand::AddEntity(circle_entity(
+                id,
+                point(x, 0.0),
+                radius,
+            )))
+            .unwrap();
+    }
+    for (name, entity_ids) in [
+        ("cutout", vec!["entity:outline", "entity:hole"]),
+        ("other", vec!["entity:other"]),
+    ] {
+        document
+            .apply_command(DocumentCommand::CreatePart {
+                id: format!("part:{name}"),
+                name: name.to_owned(),
+                origin_mm: None,
+                entity_ids: entity_ids.into_iter().map(str::to_owned).collect(),
+            })
+            .unwrap();
+    }
+
+    let previous = document.to_json_pretty_string().unwrap();
+    let angle = std::f64::consts::PI / 64.0;
+    let place_marks = |radius: f64| {
+        DocumentCommand::PlaceRegistrationMarks([
+            FreeText::new("free-text:other", "A", point(150.0, 0.0), 3.0),
+            FreeText::new(
+                "free-text:cutout",
+                "A",
+                point(radius * angle.cos(), radius * angle.sin()),
+                3.0,
+            ),
+        ])
+    };
+    for radius in [99.95, 100.0, 100.0005] {
+        assert!(document.apply_command(place_marks(radius)).is_err());
+        assert_eq!(document.to_json_pretty_string().unwrap(), previous);
+    }
+
+    document.apply_command(place_marks(100.002)).unwrap();
+    assert_eq!(document.parts()[0].free_text_ids, ["free-text:cutout"]);
+    assert_eq!(document.parts()[1].free_text_ids, ["free-text:other"]);
+}

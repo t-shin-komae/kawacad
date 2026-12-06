@@ -155,6 +155,9 @@ impl CommandApplier {
                 document.delete_derived_element(&derived_element_id)
             }
             DocumentCommand::AddFreeText(free_text) => document.add_free_text(free_text),
+            DocumentCommand::PlaceRegistrationMarks(marks) => {
+                document.place_registration_marks(marks)
+            }
             DocumentCommand::UpdateFreeText(free_text) => document.update_free_text(free_text),
             DocumentCommand::DeleteFreeText(free_text_id) => delete_by_id(
                 &mut document.free_texts,
@@ -561,6 +564,13 @@ impl ProjectDocument {
 
     /// ドキュメントへ自由テキストを追加する。
     pub(crate) fn add_free_text(&mut self, free_text: FreeText) -> CommandResult {
+        let id = free_text.id.clone();
+        self.insert_free_text(free_text)?;
+        self.auto_assign_free_text_to_part(&id);
+        Ok(())
+    }
+
+    pub(in crate::document) fn insert_free_text(&mut self, free_text: FreeText) -> CommandResult {
         free_text
             .validate()
             .map_err(|error| CommandError::InvalidValue {
@@ -583,9 +593,7 @@ impl ProjectDocument {
             "free text",
             &free_text.id,
         )?;
-        let free_text_id = free_text.id.clone();
         self.free_texts.push(free_text);
-        self.auto_assign_free_text_to_part(&free_text_id);
         Ok(())
     }
 

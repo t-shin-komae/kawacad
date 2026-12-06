@@ -437,8 +437,14 @@ impl ProjectDocument {
         let driving = shape_selection::driving_edit(&command);
         let mut candidate = self.clone();
         candidate.document_warnings.clear();
+        let mark_ids = match &command {
+            DocumentCommand::PlaceRegistrationMarks(marks) => {
+                marks.iter().map(|mark| mark.id.clone()).collect::<Vec<_>>()
+            }
+            _ => Vec::new(),
+        };
         CommandApplier::apply_to_candidate(&mut candidate, command)?;
-        candidate.finalize_candidate(self)?;
+        candidate.finalize_candidate(self, &mark_ids)?;
         candidate.history = self.history.clone();
         candidate.refresh_constraint_statuses();
         let mut side_changes = Vec::new();
@@ -460,7 +466,7 @@ impl ProjectDocument {
         })
     }
 
-    fn finalize_candidate(&mut self, previous: &Self) -> CommandResult {
+    fn finalize_candidate(&mut self, previous: &Self, mark_ids: &[String]) -> CommandResult {
         self.prune_unresolvable_derived_elements();
         let has_derived_geometry_constraint = self.constraints.iter().any(|constraint| {
             constraint.kind == ConstraintKind::PointOnCircle
@@ -510,7 +516,7 @@ impl ProjectDocument {
             .retain(|annotation| dimensions.contains(annotation.constraint_id.as_str()));
         self.prune_unresolvable_measurement_annotations();
         self.reconcile_parts();
-        ensure_locked_parts_unchanged(previous, self)
+        ensure_locked_parts_unchanged(previous, self, mark_ids)
     }
 
     /// ID でエンティティを検索する。
@@ -658,6 +664,7 @@ impl ProjectDocument {
 fn ensure_locked_parts_unchanged(
     before: &ProjectDocument,
     after: &ProjectDocument,
+    mark_ids: &[String],
 ) -> CommandResult {
     for original in &before.parts {
         let Some(updated) = after.parts.iter().find(|part| part.id == original.id) else {
@@ -672,7 +679,10 @@ fn ensure_locked_parts_unchanged(
             || original.hole_entity_id_groups != updated.hole_entity_id_groups
             || original.entity_ids != updated.entity_ids
             || original.derived_element_ids != updated.derived_element_ids
-            || original.free_text_ids != updated.free_text_ids
+            || !original.free_text_ids.iter().eq(updated
+                .free_text_ids
+                .iter()
+                .filter(|id| !mark_ids.contains(id)))
             || original.measurement_annotation_ids != updated.measurement_annotation_ids
         {
             return Err(locked_part_error());

@@ -182,6 +182,9 @@ struct KawaCADCommands: Commands {
       Button(AppStrings.tr("tool.stitch_start_point")) {
         uiBindings.menu.activateTool(.stitchStartPoint)
       }
+      ForEach([CanvasTool.stitchGuide, .seamCompare, .registrationMarks]) { tool in
+        Button(tool.displayName) { uiBindings.menu.activateTool(tool) }
+      }
       Button(AppStrings.tr("tool.free_text")) { uiBindings.menu.activateTool(.freeText) }
       Divider()
       Button(AppStrings.tr("tool.center_line")) {

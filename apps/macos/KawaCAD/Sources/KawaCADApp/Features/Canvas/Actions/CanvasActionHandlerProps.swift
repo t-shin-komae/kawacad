@@ -71,7 +71,8 @@ extension CanvasActionHandler {
         draftEllipseAxisPoint: canvasPresentation.draftEllipseAxisPoint,
         draftBezierPoints: canvasPresentation.draftBezierPoints,
         draftCurrentPoint: canvasPresentation.draftCurrentPoint,
-        draftArcSweepAngleRad: canvasPresentation.draftArcSweepAngleRad
+        draftArcSweepAngleRad: canvasPresentation.draftArcSweepAngleRad,
+        leatherPreview: leatherPatternPreview
       ),
       viewport: LeatherCanvasViewportDisplay(
         viewMode: canvasPresentation.viewMode,
@@ -92,7 +93,8 @@ extension CanvasActionHandler {
   var canvasInteractionInput: LeatherCanvasInteractionInput {
     LeatherCanvasInteractionInput(
       isSettingPartOrigin: inspectorPresentation.isSettingPartOrigin,
-      freeTextInlineEditRequestID: canvasPresentation.freeTextInlineEditRequestID
+      freeTextInlineEditRequestID: canvasPresentation.freeTextInlineEditRequestID,
+      stitchGuideStartCurve: stitchGuideStartCurve
     )
   }
 
@@ -160,7 +162,9 @@ extension CanvasActionHandler {
         copySelection: bindings.menu.copySelection,
         pasteCopiedEntity: bindings.menu.pasteCopiedEntity,
         pasteCopiedEntityAtPoint: bindings.menu.pasteCopiedEntityAtPoint,
-        duplicateSelection: bindings.menu.duplicateSelection
+        duplicateSelection: bindings.menu.duplicateSelection,
+        updateLeatherValue: updateLeatherValue,
+        commitLeatherPattern: commitLeatherPattern
       )
     )
   }

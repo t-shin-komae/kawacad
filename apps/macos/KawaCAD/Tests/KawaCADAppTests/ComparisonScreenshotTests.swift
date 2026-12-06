@@ -51,6 +51,19 @@ final class ComparisonScreenshotTests: XCTestCase {
 
       let line = try XCTUnwrap(editor.actions.document.entities.first)
       if case .line(let start, let end, _) = line.geometry {
+        let canvas = editor.actions.canvas
+        canvas.activateTool(.stitchGuide)
+        canvas.handleCanvasPlacement(start)
+        canvas.handleCanvasPlacement(start)
+        canvas.handleCanvasPlacement(end)
+        try await capture(
+          MainWindowView().environmentObject(editor),
+          size: CGSize(width: 1440, height: 780), scheme: scheme, appearance: appearance,
+          includeWindowFrame: true,
+          to: destination.appendingPathComponent("swift-stitch-guide-\(theme).png"))
+        canvas.activateTool(.select)
+        canvas.selectEntity(line.id)
+
         let factory = DocumentCommandFactory()
         let value = ["fixedMm": CanvasInteractionFeature.distance(start, end)]
         XCTAssertTrue(
