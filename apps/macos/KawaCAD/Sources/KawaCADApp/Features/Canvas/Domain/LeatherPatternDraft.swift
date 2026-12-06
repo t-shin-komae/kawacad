@@ -15,7 +15,7 @@ enum LeatherPatternDraft {
 struct StitchGuideDraft {
   let entityID: String
   var start: Double?
-  var end: Double?
+  var forward: Bool?
   var pitch = "4"
 }
 
@@ -101,20 +101,4 @@ enum LeatherCurve {
     }
   }
 
-  func stitches(from start: Double, to end: Double?, pitch: Double) -> (
-    points: [ModelPoint], spacing: Double
-  )? {
-    guard pitch.isFinite, pitch > 0 else { return nil }
-    let maximum = 1000.0
-    if let end {
-      let steps = abs(end - start) * length / pitch
-      let count = floor(steps + 1e-10) + 1
-      guard count >= 2, count <= maximum else { return nil }
-      let increment = (end > start ? pitch : -pitch) / length
-      return ((0..<Int(count)).map { point(at: start + Double($0) * increment) }, pitch)
-    }
-    let count = max(2, (length / pitch).rounded())
-    guard count <= maximum else { return nil }
-    return ((0..<Int(count)).map { point(at: start + Double($0) / count) }, length / count)
-  }
 }

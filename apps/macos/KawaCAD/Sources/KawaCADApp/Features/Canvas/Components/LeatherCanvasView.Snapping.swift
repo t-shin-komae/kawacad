@@ -21,12 +21,12 @@ extension LeatherCanvasView {
     for point: CGPoint,
     in pageRect: CGRect,
     excluding excludedTarget: CanvasSelectionTarget? = nil,
-    stitchGuideStartCurve: LeatherCurve? = nil
+    stitchGuideStartPath: StitchGuidePath? = nil
   ) -> ModelPoint {
     let rawPoint = modelPoint(for: point, in: pageRect)
     if pointSnapEnabled,
       let nearest = nearestSnapPoint(
-        to: rawPoint, in: pageRect, excluding: excludedTarget, on: stitchGuideStartCurve)
+        to: rawPoint, in: pageRect, excluding: excludedTarget, on: stitchGuideStartPath)
     {
       interactionController.updateSnap(
         indicator: nearest.point, kind: nearest.kind, suppression: nil)
@@ -40,7 +40,7 @@ extension LeatherCanvasView {
       xMM: (rawPoint.xMM / gridSpacingMM).rounded() * gridSpacingMM,
       yMM: (rawPoint.yMM / gridSpacingMM).rounded() * gridSpacingMM
     )
-    if let curve = stitchGuideStartCurve {
+    if let curve = stitchGuideStartPath {
       guard let rawFraction = curve.fraction(near: rawPoint),
         distance(curve.point(at: rawFraction), rawPoint) <= leatherHitTolerance(in: pageRect),
         let snappedFraction = curve.fraction(near: snapped)
@@ -59,7 +59,7 @@ extension LeatherCanvasView {
     in pageRect: CGRect,
     modifiers: CanvasPlacementModifiers,
     excluding excludedTarget: CanvasSelectionTarget? = nil,
-    stitchGuideStartCurve: LeatherCurve? = nil
+    stitchGuideStartPath: StitchGuidePath? = nil
   ) -> ModelPoint {
     guard !modifiers.suppressesSnap else {
       let rawPoint = modelPoint(for: point, in: pageRect)
@@ -68,7 +68,7 @@ extension LeatherCanvasView {
     }
     return snappedModelPoint(
       for: point, in: pageRect, excluding: excludedTarget,
-      stitchGuideStartCurve: stitchGuideStartCurve)
+      stitchGuideStartPath: stitchGuideStartPath)
   }
 
   func leatherHitTolerance(in pageRect: CGRect) -> Double {
@@ -79,7 +79,7 @@ extension LeatherCanvasView {
     to point: ModelPoint,
     in pageRect: CGRect,
     excluding excludedTarget: CanvasSelectionTarget?,
-    on curve: LeatherCurve?
+    on curve: StitchGuidePath?
   ) -> (point: ModelPoint, kind: CanvasSnapKind)? {
     let thresholdMM = 10.0 / canvasScale(in: pageRect)
     let entities = visibleEntities

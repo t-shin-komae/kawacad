@@ -116,6 +116,30 @@ final class ComparisonScreenshotTests: XCTestCase {
         to: destination.appendingPathComponent("swift-canvas-empty-\(theme).png"))
     }
 
+    let offsetEditor = AppCoordinator()
+    let offsetCanvas = offsetEditor.actions.canvas
+    offsetEditor.workspacePreferences.setGridSnapEnabled(false)
+    offsetEditor.workspacePreferences.setPointSnapEnabled(false)
+    offsetCanvas.activateTool(.rectangle)
+    offsetCanvas.handleCanvasPlacement(.init(xMM: -42, yMM: -25))
+    offsetCanvas.handleCanvasPlacement(.init(xMM: 42, yMM: 25))
+    let offset = ProjectDerivedElement(
+      id: "derived:guide-review", layerID: "layer:cut-line",
+      sourceEntityIDs: offsetEditor.actions.document.entities.map(\.id),
+      distanceMM: 5, distanceParameterID: nil, direction: .inward)
+    XCTAssertTrue(
+      offsetEditor.actions.document.executeDocumentCommand(
+        DocumentCommandFactory().makeAddDerivedElementCommand(offset)))
+    offsetCanvas.activateTool(.stitchGuide)
+    offsetCanvas.handleCanvasPlacement(.init(xMM: 0, yMM: -20))
+    offsetCanvas.handleCanvasPlacement(.init(xMM: 0, yMM: -20))
+    XCTAssertEqual(offsetCanvas.leatherPatternPreview?.canCommit, true)
+    try await capture(
+      MainWindowView().environmentObject(offsetEditor),
+      size: CGSize(width: 1440, height: 780), scheme: .light, appearance: .aqua,
+      includeWindowFrame: true,
+      to: destination.appendingPathComponent("swift-stitch-guide-closed-offset-light.png"))
+
     let rectangleEditor = AppCoordinator()
     rectangleEditor.actions.uiBindings.menu.activateTool(.rectangle)
     rectangleEditor.actions.canvas.handleCanvasPlacement(ModelPoint(xMM: -50, yMM: -30))

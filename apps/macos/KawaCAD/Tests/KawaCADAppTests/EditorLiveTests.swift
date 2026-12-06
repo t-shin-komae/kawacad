@@ -519,6 +519,68 @@ struct EditorLiveTests {
     #expect(document.freeTexts.isEmpty)
   }
 
+  @Test("レンズケースの底に相当する閉じたオフセットを一周するガイド点を配置する")
+  func stitchGuideFollowsClosedOffset() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+
+    let radius = 42.0
+    let halfChord = 20.0
+    let chordY = -(radius * radius - halfChord * halfChord).squareRoot()
+    let center = ModelPoint(xMM: 0, yMM: 0)
+    let start = ModelPoint(xMM: -halfChord, yMM: chordY)
+    let end = ModelPoint(xMM: halfChord, yMM: chordY)
+    let sources = [
+      CanvasEntity(
+        id: "entity:chord", label: "Chord", kind: .lineSegment, layerID: "layer:cut-line",
+        geometry: .line(start: start, end: end, centerLine: false)),
+      CanvasEntity(
+        id: "entity:arc", label: "Arc", kind: .arc, layerID: "layer:cut-line",
+        geometry: .arc(
+          center: center, radiusMM: radius, startAngleRad: atan2(chordY, -halfChord),
+          sweepAngleRad: -(2 * Double.pi - 2 * asin(halfChord / radius)))),
+    ]
+    for entity in sources {
+      let request = try #require(factory.makeAddEntityCommand(entity, successMessage: ""))
+      try #require(document.executeDocumentCommand(request))
+    }
+    let offset = ProjectDerivedElement(
+      id: "derived:lens-case", layerID: "layer:cut-line", sourceEntityIDs: sources.map(\.id),
+      distanceMM: 3, distanceParameterID: nil, direction: .inward)
+    try #require(document.executeDocumentCommand(factory.makeAddDerivedElementCommand(offset)))
+
+    let guideY = chordY + 3
+    canvas.activateTool(.stitchGuide)
+    try click(.init(xMM: -8, yMM: guideY), in: editor)
+    try click(.init(xMM: 0, yMM: guideY), in: editor)
+
+    let preview = try #require(canvas.leatherPatternPreview)
+    let offsetRadius = radius - 3
+    let halfOffsetChord = (offsetRadius * offsetRadius - guideY * guideY).squareRoot()
+    let perimeter =
+      2 * halfOffsetChord
+      + offsetRadius * (2 * Double.pi - 2 * acos(-guideY / offsetRadius))
+    let count = Int((perimeter / 4).rounded())
+    #expect(preview.canCommit)
+    #expect(preview.points.count == count)
+    let next = try #require(preview.points.dropFirst().first)
+    #expect(abs(abs(next.xMM) - perimeter / Double(count)) < 1e-6)
+    #expect(abs(next.yMM - guideY) < 1e-6)
+    #expect(preview.points.contains { $0.yMM > 30 })
+    #expect(
+      preview.points.allSatisfy {
+        abs($0.yMM - guideY) < 1e-6 || abs(hypot($0.xMM, $0.yMM) - offsetRadius) < 1e-6
+      })
+    canvas.commitLeatherPattern()
+    #expect(document.entities.filter { $0.kind == .point }.count == count)
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.entities.allSatisfy { $0.kind != .point })
+  }
+
   @Test("菱目打ちガイドの開始点は対象線上の点やグリッドに吸着する")
   func stitchGuideSnapsItsStart() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

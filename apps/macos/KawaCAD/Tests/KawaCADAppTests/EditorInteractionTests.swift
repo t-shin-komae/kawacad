@@ -5,6 +5,18 @@ import Testing
 
 @MainActor
 struct EditorInteractionTests {
+  @Test("開いた縫い線のガイド点は線分と円弧の継ぎ目でピッチを引き継ぐ")
+  func stitchGuidePathCarriesPitchAcrossSegments() throws {
+    let line = LeatherCurve.line(.init(xMM: 0, yMM: 0), .init(xMM: 10, yMM: 0))
+    let arc = LeatherCurve.circular(
+      center: .init(xMM: 10, yMM: 5), radius: 5, start: -.pi / 2, sweep: .pi / 2)
+    let path = try #require(StitchGuidePath([line, arc]))
+    let result = try #require(path.stitches(from: 0, forward: true, pitch: 4))
+    #expect(result.points.count == 5)
+    let expected = arc.point(at: 2 / arc.length)
+    #expect(CanvasInteractionFeature.distance(result.points[3], expected) < 1e-6)
+  }
+
   @Test("同じ作図ツールを再選択しても始点を保持し、キャンセルで消す")
   func reselectingPlacementToolKeepsDraftPoint() {
     let editor = makeEditor()
