@@ -3,6 +3,7 @@ import models.DrivingEdits
 import models.DerivedGeometry
 import spec.GeometryPolicy
 import spec.Ellipse
+import spec.PatternElements
 import Lean
 
 /-!
@@ -314,6 +315,16 @@ def closedSquareFillet (radius : Int) : Rules := fun o =>
    ("accepts-fitting-radius", accepted o == acceptExpected),
    ("fillet-pieces", if acceptExpected then intendedGeometry else resolved.isEmpty)]
 
+/-- 円の多角形近似で見落とされる穴の縁でも、実際の円との距離で合印を判定する。
+    入力の整数座標は nm 単位。100 mm の丸穴と 0.001 mm の境界許容差を使う。 -/
+private def registrationRules (anchor : Geometry.Point) : Rules := fun o =>
+  if PatternElements.outsideCircularHole ⟨0, 0⟩ anchor 100000000 1000 then
+    let owns (part text : String) := o.reference_nodes.any fun node =>
+      node.id == part && node.kind == "part" && node.targets.contains text
+    succeed (fun _ => owns "part:cutout" "mark:cutout" && owns "part:other" "mark:other") o
+  else
+    reject none o ++ [("no-partial-marks", !o.reference_nodes.any (·.kind == "freeText"))]
+
 structure Scenario where
   id : String
   rules : Rules
@@ -464,6 +475,9 @@ def scenarios : List Scenario :=
    ⟨"deleted-dimension-annotation", succeed (fun o => o.dimension_label_offsets.isEmpty)⟩,
    ⟨"reused-dimension-id", succeed (fun o => o.dimension_label_offsets == [[0,0]])⟩,
    ⟨"ellipse-axis-order", succeed ellipseAxisOrder⟩,
+   ⟨"registration-inside-circular-hole", registrationRules ⟨99830000, 4900000⟩⟩,
+   ⟨"registration-near-circular-boundary", registrationRules ⟨100000500, 0⟩⟩,
+   ⟨"registration-outside-circular-hole", registrationRules ⟨99884000, 4900000⟩⟩,
    ⟨"duplicate-constraint-update", reject (some "duplicateConstraint")⟩,
    ⟨"duplicate-segment-dimension", reject (some "duplicateConstraint")⟩,
    ⟨"duplicate-segment-dimension-from-measurement", fun o =>
