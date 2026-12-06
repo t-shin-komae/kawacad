@@ -14,7 +14,10 @@ enum LeatherPatternDraft {
 
 struct StitchGuideDraft {
   let entityID: String
+  var additionalIDs: [String] = []
+  var invalidPathSelection = false
   var start: Double?
+  var end: Double?
   var forward: Bool?
   var pitch = "4"
 }
@@ -26,7 +29,10 @@ struct SeamComparisonDraft {
 struct SeamInterval {
   let entityID: String
   let partID: String
-  let start: Double
+  let start: ModelPoint
+  var additionalIDs: [String] = []
+  var invalidPathSelection = false
+  var forward = true
   var end: Double?
   var pointIDs: Set<String> = []
 }
@@ -44,6 +50,7 @@ struct LeatherPatternPreview {
   var canCommit = false
   var points: [ModelPoint] = []
   var paths: [[ModelPoint]] = []
+  var directionLabels: [String?] = []
   var symbol: String?
 }
 
@@ -61,6 +68,14 @@ enum LeatherCurve {
     default: return nil
     }
     guard length.isFinite, length > 0 else { return nil }
+  }
+
+  var reversed: Self {
+    switch self {
+    case .line(let start, let end): return .line(end, start)
+    case .circular(let center, let radius, let start, let sweep):
+      return .circular(center: center, radius: radius, start: start + sweep, sweep: -sweep)
+    }
   }
 
   var length: Double {

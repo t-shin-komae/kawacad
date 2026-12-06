@@ -966,3 +966,10 @@
 "leather.cancel" = "終了";
 "leather.place" = "配置";
 "leather.marks_invalid" = "重なりや穴を避け、別々の表示中のパーツの内側に配置してください";
+
+"leather.pick_path_start" = "Shift＋クリックでつながる線を追加。開始点をクリックしてください";
+"leather.pick_path_end" = "Shift＋クリックでつながる線を追加。終了点をクリックしてください";
+"leather.path_disconnected" = "同じパーツ内の端点でつながる線を選んでください。切れ目や分岐がある経路は使えません";
+"leather.optional_end" = "一周分を表示しています。途中で止めるには終了点をクリックしてください";
+"leather.reverse_direction" = "進行方向を反転";
+"leather.reverse_seam" = "%d 番目の進行方向を反転";

@@ -601,7 +601,8 @@ extension CanvasActionHandler {
       }
 
     case .stitchGuide, .seamCompare, .registrationMarks:
-      placeLeatherPatternPoint(point, tolerance: modifiers.leatherHitToleranceMM)
+      placeLeatherPatternPoint(
+        point, tolerance: modifiers.leatherHitToleranceMM, extendsPath: modifiers.forceAxis)
 
     case .stitchStartPoint:
       applyStitchStartPointCommand(at: point)
