@@ -429,7 +429,7 @@ theorem square_nonnegative (x : Int) : 0 ≤ x*x := by
   · exact Int.mul_nonneg_of_nonpos_of_nonpos (by omega) (by omega)
 
 /-- 両端点に接続する円弧の中心は、両端から等距離にある。 -/
-def compatibleArcCenter (center start finish : Point) : Prop :=
+abbrev compatibleArcCenter (center start finish : Point) : Prop :=
   start ≠ finish ∧ squaredDistance center start = squaredDistance center finish
 
 example : compatibleArcCenter ⟨0, 37⟩ ⟨-20, 0⟩ ⟨20, 0⟩ := by decide
