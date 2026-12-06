@@ -136,13 +136,15 @@ private def straightBezierOffsetMatches (endX : Float) (o : Observation) : Bool 
       (edges.zip rest).all (fun (a,b) => near a.2.x b.1.x)
   | _, _ => false
 
-private def curvedBezierOffsetMatches (o : Observation) : Bool :=
+private def curvedBezierOffsetMatches (curve : DerivedGeometry.Cubic) (distance : Float)
+    (o : Observation) : Bool :=
   open Constraints in
-  let curve : DerivedGeometry.Cubic := ⟨⟨0,0⟩, ⟨2,1⟩, ⟨19,18⟩, ⟨20,-5⟩⟩
   match (resolvedFigures o "offset").mapM observedLine with
   | some edges =>
-    (List.range 129).all fun n =>
-      match curve.offsetAt 0.3 (Float.ofNat n / 128) with
+    let regular := (List.range 129).map (fun n => Float.ofNat n / 128)
+    let nearStart := (List.range 28).map (fun n => 1 / Float.ofNat (2^n))
+    (regular ++ nearStart).all fun t =>
+      match curve.offsetAt distance t with
       | .error _ => false
       | .ok point => edges.any fun (a,b) =>
         let axis := sub b a
@@ -504,7 +506,10 @@ def scenarios : List Scenario :=
       [("contact", o.error.any (·.contains "closed offset intersects itself"))]⟩,
    ⟨"clipboard-namespace-prefix", succeed (fun o =>
       pointAt o "entity:copy-test:selected" 8 7 && (figure o "entity:copy-test:unselected" "point").isNone)⟩,
-   ⟨"curved-bezier-offset-error", succeed curvedBezierOffsetMatches⟩,
+   ⟨"curved-bezier-offset-error",
+      succeed (curvedBezierOffsetMatches ⟨⟨0,0⟩, ⟨2,1⟩, ⟨19,18⟩, ⟨20,-5⟩⟩ 0.3)⟩,
+   ⟨"curved-bezier-offset-short-handle",
+      succeed (curvedBezierOffsetMatches ⟨⟨0,0⟩, ⟨0.001,0⟩, ⟨10,1⟩, ⟨20,2⟩⟩ (-1))⟩,
    ⟨"curved-bezier-offset-foldback", fun o => reject none o ++
       [("foldback", o.error.any (·.contains "the Bézier offset folds back"))]⟩,
    ⟨"equal-length-cycle", succeed (fun o => o.remaining_degrees == [10,10,10])⟩,

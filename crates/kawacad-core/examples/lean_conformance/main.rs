@@ -1269,6 +1269,38 @@ fn single_offset(id: &'static str, source: Entity, direction: OffsetDirection) -
     )
 }
 
+fn offset_almost_straight_bezier() -> Observation {
+    let id = "curved-bezier-offset-short-handle";
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(Entity::new(
+            "base",
+            EntityKind::CubicBezier(kawacad_core::geometry::CubicBezier {
+                start: point(0., 0.),
+                start_handle: point(0.001, 0.),
+                end_handle: point(10., 1.),
+                end: point(20., 2.),
+            }),
+        )),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::AddDerivedElement(DerivedElement::offset_curve(
+            "offset",
+            None,
+            OffsetCurve {
+                source_entity_ids: vec!["base".into()],
+                source_resolved_entity_ids: vec![],
+                distance: V::FixedMm(1.),
+                direction: OffsetDirection::Right,
+            },
+        )),
+        None,
+    )
+}
+
 fn ellipse_edit(id: &'static str, parameter_axis: Option<K>, cmd: Cmd) -> Observation {
     let mut doc = ProjectDocument::new(id);
     add(
@@ -1516,6 +1548,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         touching_mixed_offset(),
         clipboard_namespace_prefix(),
         sharply_curved_bezier("curved-bezier-offset-error", 0.3),
+        offset_almost_straight_bezier(),
         sharply_curved_bezier("curved-bezier-offset-foldback", 2.),
         equal_length_cycle(),
         fixed_axis_symmetry(),

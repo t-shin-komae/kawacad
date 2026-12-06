@@ -141,23 +141,49 @@ pub(in crate::document) fn offset_bezier_points(
         };
         let first = second_difference(curve.start, curve.start_handle, curve.end_handle);
         let last = second_difference(curve.start_handle, curve.end_handle, curve.end);
+        let jerk = Point2::new(last.x_mm - first.x_mm, last.y_mm - first.y_mm);
+        let accel = |t: f64| Point2::new(first.x_mm + jerk.x_mm * t, first.y_mm + jerk.y_mm * t);
         let magnitude = |p: Point2| p.x_mm.hypot(p.y_mm);
-        let accel = |t: f64| {
-            magnitude(Point2::new(
-                first.x_mm + (last.x_mm - first.x_mm) * t,
-                first.y_mm + (last.y_mm - first.y_mm) * t,
-            ))
-        };
-        let acceleration = accel(a).max(accel(b));
         let interval = b - a;
-        let speed = magnitude(curve.derivative((a + b) / 2.)) - acceleration * interval / 2.;
+        let start_accel = accel(a);
+        let acceleration = magnitude(start_accel).max(magnitude(accel(b)));
+        let start_velocity = curve.derivative(a);
+        let middle_velocity = curve.derivative((a + b) / 2.);
+        let end_velocity = curve.derivative(b);
+        let mut speed = magnitude(middle_velocity) - acceleration * interval / 2.;
+        if magnitude(middle_velocity) > GEOMETRY_EPSILON_MM {
+            // The velocity is quadratic. Its projections lie within the
+            // projections of the three Bernstein control vectors.
+            let axis = normalized_direction(Point2::new(0., 0.), middle_velocity);
+            let velocity_control = Point2::new(
+                start_velocity.x_mm + start_accel.x_mm * interval / 2.,
+                start_velocity.y_mm + start_accel.y_mm * interval / 2.,
+            );
+            let projected = [start_velocity, velocity_control, end_velocity]
+                .map(|velocity| dot_product(axis, velocity));
+            speed = speed.max(projected[0].min(projected[1]).min(projected[2]));
+        }
         if speed <= GEOMETRY_EPSILON_MM {
             return f64::INFINITY;
         }
-        let jerk = (last.x_mm - first.x_mm).hypot(last.y_mm - first.y_mm);
-        // Bound the second derivative of the unit tangent, then use the
-        // linear interpolation error on the entire parameter interval.
-        let normal_acceleration = 2. * jerk / speed + 6. * (acceleration / speed).powi(2);
+        // For the velocity angle θ, θ' = cross(v, a) / |v|². Bounding
+        // this numerator separately avoids treating tangential acceleration
+        // as a change in the normal direction. The numerator is quadratic.
+        let cross_start = cross_product(start_velocity, start_accel);
+        let cross_end = cross_product(end_velocity, accel(b));
+        let cross_rate_start = cross_product(start_velocity, jerk);
+        let cross_rate_end = cross_product(end_velocity, jerk);
+        let cross_control = cross_start + cross_rate_start * interval / 2.;
+        let cross_bound = cross_start
+            .abs()
+            .max(cross_control.abs())
+            .max(cross_end.abs());
+        let cross_rate_bound = cross_rate_start.abs().max(cross_rate_end.abs());
+        let angle_rate = cross_bound / speed / speed;
+        let angle_acceleration =
+            cross_rate_bound / speed / speed + 2. * angle_rate * acceleration / speed;
+        let normal_acceleration = angle_acceleration + angle_rate.powi(2);
+        // Linear interpolation of the offset has error at most M Δt²/8.
         (acceleration + offset.abs() * normal_acceleration) * interval.powi(2) / 8.
     }
 
@@ -168,6 +194,13 @@ pub(in crate::document) fn offset_bezier_points(
         depth: usize,
         points: &mut Vec<Point2>,
     ) -> CommandResult {
+        // Preserve the former segment budget while allowing local refinement.
+        if depth > 28 || points.len() > (1 << 15) {
+            return Err(CommandError::InvalidValue {
+                field: "offset distance",
+                reason: "the Bézier offset cannot be resolved at this distance",
+            });
+        }
         let [(a, start), (b, end)] = range;
         let mid = (a + b) / 2.0;
         let middle = offset_at(curve, distance, mid)?;
@@ -192,12 +225,6 @@ pub(in crate::document) fn offset_bezier_points(
             }
             points.push(end);
             return Ok(());
-        }
-        if depth >= 15 {
-            return Err(CommandError::InvalidValue {
-                field: "offset distance",
-                reason: "the Bézier offset cannot be resolved at this distance",
-            });
         }
         subdivide(
             curve,
