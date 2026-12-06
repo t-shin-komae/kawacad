@@ -1306,6 +1306,29 @@ struct DocumentCommandFactory {
     )
   }
 
+  func makeStitchGuidesCommand(
+    _ groups: [(targetID: String, positions: [ModelPoint])],
+    layerID: String,
+    styleID: String?
+  ) -> DocumentCommandRequest {
+    let payload = groups.map { group -> [String: Any] in
+      let points = group.positions.map { point -> [String: Any] in
+        var entity: [String: Any] = [
+          "id": "entity:point-\(uuidProvider())",
+          "layerId": layerID,
+          "kind": ["point": point.jsonObject],
+        ]
+        if let styleID { entity["styleId"] = styleID }
+        return entity
+      }
+      return ["targetId": group.targetID, "points": points]
+    }
+    return DocumentCommandRequest(
+      payload: ["kind": "placeStitchGuides", "payload": payload],
+      successMessage: AppStrings.tr("leather.guide_added", groups.reduce(0) { $0 + $1.positions.count })
+    )
+  }
+
   func makeRegistrationMarksCommand(_ texts: [ProjectFreeText]) -> DocumentCommandRequest {
     DocumentCommandRequest(
       payload: ["kind": "placeRegistrationMarks", "payload": texts.map(\.jsonObject)],

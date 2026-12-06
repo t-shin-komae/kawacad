@@ -68,4 +68,8 @@ def seamDifference (first second : Nat) : Nat := seamSpanLength first second
 abbrev outsideCircularHole (center position : Geometry.Point) (radius tolerance : Int) : Prop :=
   (radius + tolerance)^2 < Geometry.squaredDistance center position
 
+/-- ガイドの所属は、選択した縫い線の所属と一致する。 -/
+def guideOwnersMatch (seamOwner : Option String) (guideOwners : List (Option String)) : Bool :=
+  guideOwners.all (· == seamOwner)
+
 end KawaCAD.PatternElements

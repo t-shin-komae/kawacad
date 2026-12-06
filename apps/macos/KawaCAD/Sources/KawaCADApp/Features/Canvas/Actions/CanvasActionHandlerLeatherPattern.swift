@@ -127,16 +127,12 @@ extension CanvasActionHandler {
     let request: DocumentCommandRequest?
     switch canvasPresentation.leatherDraft {
     case .guide(let draft):
-      guard let result = guideStitches(draft) else { return }
-      let layer = activeDrawingLayerID(for: .point)
-      let style = drawingSharedStyleID(for: .point)
-      let commands = result.points.compactMap { point in
-        commandFactory.makeAddEntityCommand(
-          tool: .point, start: point, end: point, layerID: layer, styleID: style)?.request
-      }
-      guard commands.count == result.points.count else { return }
-      request = commandFactory.makeCompoundCommand(
-        commands, successMessage: AppStrings.tr("leather.guide_added", commands.count))
+      guard let result = guideStitches(draft),
+        let entity = entities.first(where: { $0.id == draft.entityID })
+      else { return }
+      request = commandFactory.makeStitchGuidesCommand(
+        [(entity.derivedElementID ?? entity.id, result.points)],
+        layerID: activeDrawingLayerID(for: .point), styleID: drawingSharedStyleID(for: .point))
     case .marks(let draft):
       let symbol = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines)
       let texts = draft.positions.map { position in
