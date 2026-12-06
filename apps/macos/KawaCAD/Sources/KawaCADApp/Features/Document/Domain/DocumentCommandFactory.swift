@@ -1325,7 +1325,8 @@ struct DocumentCommandFactory {
     }
     return DocumentCommandRequest(
       payload: ["kind": "placeStitchGuides", "payload": payload],
-      successMessage: AppStrings.tr("leather.guide_added", groups.reduce(0) { $0 + $1.positions.count })
+      successMessage: AppStrings.tr(
+        "leather.guide_added", groups.reduce(0) { $0 + $1.positions.count })
     )
   }
 
