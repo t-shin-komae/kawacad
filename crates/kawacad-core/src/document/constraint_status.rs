@@ -220,6 +220,7 @@ fn component_remaining_dof_by_entity(
 
     let mut reduction_by_root = std::collections::BTreeMap::<String, usize>::new();
     let mut independent_coincidences = TargetGroups::new();
+    let mut independent_equal_lengths = TargetGroups::new();
     let mut independent_axis_differences = [TargetGroups::new(), TargetGroups::new()];
     for constraint in &document.constraints {
         if constraint.targets.is_empty() || !constraint_is_satisfied(document, constraint) {
@@ -247,6 +248,9 @@ fn component_remaining_dof_by_entity(
                     .iter_mut()
                     .filter_map(|axis| axis.union(first, second).then_some(()))
                     .count()
+            }
+            (ConstraintKind::EqualSegmentLength, [first, second]) => {
+                usize::from(independent_equal_lengths.union(first, second))
             }
             (ConstraintKind::HorizontalDistance | ConstraintKind::Vertical, [first, second]) => {
                 usize::from(independent_axis_differences[0].union(first, second))

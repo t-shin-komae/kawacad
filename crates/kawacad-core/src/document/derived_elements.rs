@@ -268,11 +268,40 @@ impl ProjectDocument {
         Ok(resolved
             .into_iter()
             .filter_map(|edge| {
-                let source = origins.get(&edge.id)?;
+                let OffsetPieceOrigin::Source(source, _, _) = origins.get(&edge.id)? else {
+                    return None;
+                };
                 let root = roots.get(source)?;
                 Some((edge, root.clone()))
             })
             .collect())
+    }
+
+    pub(super) fn offset_piece_origin(
+        &self,
+        target: &str,
+        piece: &str,
+    ) -> CommandResult<Option<OffsetPieceOrigin>> {
+        let Some(derived) = self.derived_element(target) else {
+            return Ok(None);
+        };
+        let DerivedElementKind::OffsetCurve(offset) = &derived.kind else {
+            return Ok(None);
+        };
+        let sources = self.resolve_offset_sources(offset, &mut vec![derived.id.clone()])?;
+        let mut origins = std::collections::BTreeMap::new();
+        let distance =
+            resolve_length_value_mm(&self.parameters, Some(&offset.distance), "offset distance")?;
+        offset_entities_for_sources(
+            &derived.id,
+            derived.layer_id.clone(),
+            derived.style_id.clone(),
+            &sources,
+            distance,
+            offset.direction,
+            &mut origins,
+        )?;
+        Ok(origins.remove(piece))
     }
 
     fn line_source_roots(
@@ -1551,6 +1580,12 @@ fn positive_sweep(start_angle_rad: f64, end_angle_rad: f64) -> f64 {
     }
 }
 
+#[derive(PartialEq, Eq)]
+pub(super) enum OffsetPieceOrigin {
+    Source(String, usize, usize),
+    Join(String, String),
+}
+
 fn offset_entities_for_sources(
     derived_id: &str,
     layer_id: Option<String>,
@@ -1558,7 +1593,7 @@ fn offset_entities_for_sources(
     sources: &[Entity],
     distance_mm: f64,
     direction: OffsetDirection,
-    line_origins: &mut std::collections::BTreeMap<String, String>,
+    origins: &mut std::collections::BTreeMap<String, OffsetPieceOrigin>,
 ) -> CommandResult<Vec<Entity>> {
     let ordered_sources = order_continuous_sources(sources)?;
     let sources = ordered_sources.as_slice();
@@ -1581,10 +1616,11 @@ fn offset_entities_for_sources(
             style_id: style_id.clone(),
             index: generated_index,
         })?;
-        for edge in &offset_entities {
-            if matches_line_entity(&edge.kind) {
-                line_origins.insert(edge.id.clone(), source.id.clone());
-            }
+        for (index, edge) in offset_entities.iter().enumerate() {
+            origins.insert(
+                edge.id.clone(),
+                OffsetPieceOrigin::Source(source.id.clone(), index, offset_entities.len()),
+            );
         }
         generated_index += offset_entities.len();
 
@@ -1592,7 +1628,7 @@ fn offset_entities_for_sources(
             if let Some(previous_end) = previous_end {
                 if let Some(vertex) = shared_vertex(&sources[source_index - 1], source) {
                     if !points_approximately_equal(previous_end, start) {
-                        entities.push(offset_connector_arc(
+                        let connector = offset_connector_arc(
                             derived_id,
                             generated_index,
                             layer_id.clone(),
@@ -1600,7 +1636,15 @@ fn offset_entities_for_sources(
                             vertex,
                             previous_end,
                             start,
-                        )?);
+                        )?;
+                        origins.insert(
+                            connector.id.clone(),
+                            OffsetPieceOrigin::Join(
+                                sources[source_index - 1].id.clone(),
+                                source.id.clone(),
+                            ),
+                        );
+                        entities.push(connector);
                         generated_index += 1;
                     }
                 }
@@ -1621,6 +1665,7 @@ fn offset_entities_for_sources(
             entities,
             sources,
             &source_indices,
+            origins,
         );
     }
 
@@ -1634,6 +1679,7 @@ fn connect_closed_offset_entities(
     mut entities: Vec<Entity>,
     sources: &[Entity],
     source_indices: &[usize],
+    origins: &mut std::collections::BTreeMap<String, OffsetPieceOrigin>,
 ) -> CommandResult<Vec<Entity>> {
     if entities.len() <= 1 {
         return Ok(entities);
@@ -1740,6 +1786,15 @@ fn connect_closed_offset_entities(
                         next_start,
                     )?);
                 }
+                if let Some(connector) = connected.last() {
+                    origins.insert(
+                        connector.id.clone(),
+                        OffsetPieceOrigin::Join(
+                            entities[index].id.clone(),
+                            entities[next_index].id.clone(),
+                        ),
+                    );
+                }
                 generated_index += 1;
             }
         }
@@ -1748,7 +1803,14 @@ fn connect_closed_offset_entities(
         && connected.iter().enumerate().any(|(index, entity)| {
             connected[index + 1..]
                 .iter()
-                .any(|other| offset_pieces_cross(entity, other))
+                .enumerate()
+                .any(|(offset, other)| {
+                    let other_index = index + 1 + offset;
+                    let adjacent = other_index == index + 1
+                        || (index == 0 && other_index + 1 == connected.len());
+                    offset_pieces_cross(entity, other)
+                        || offset_pieces_touch(entity, other, adjacent)
+                })
         })
     {
         return Err(CommandError::InvalidValue {
@@ -1780,6 +1842,101 @@ fn offset_pieces_cross(first: &Entity, second: &Entity) -> bool {
                 )
             }),
     }
+}
+
+fn offset_pieces_touch(first: &Entity, second: &Entity, adjacent: bool) -> bool {
+    let endpoints = |entity: &Entity| [source_start_point(entity), source_end_point(entity)];
+    let touches = |from: &Entity, to: &Entity| {
+        endpoints(from).into_iter().flatten().any(|point| {
+            let shared = endpoints(to)
+                .into_iter()
+                .flatten()
+                .any(|end| points_approximately_equal(point, end));
+            if adjacent && shared {
+                return false;
+            }
+            match to.kind {
+                EntityKind::Arc(arc) => {
+                    shared
+                        || ((distance_between(point, arc.center) - arc.radius_mm).abs()
+                            <= GEOMETRY_EPSILON_MM
+                            && inside_offset_arc(arc, point))
+                }
+                _ => line_for_miter(to).is_some_and(|line| {
+                    let along = dot_product(
+                        Point2::new(point.x_mm - line.start.x_mm, point.y_mm - line.start.y_mm),
+                        direction(line),
+                    );
+                    point_line_distance(point, line) <= GEOMETRY_EPSILON_MM
+                        && (-GEOMETRY_EPSILON_MM..=line.length_mm() + GEOMETRY_EPSILON_MM)
+                            .contains(&along)
+                }),
+            }
+        })
+    };
+    if touches(first, second) || touches(second, first) {
+        return true;
+    }
+    match (&first.kind, &second.kind) {
+        (EntityKind::Arc(a), EntityKind::Arc(b)) => {
+            let separation = distance_between(a.center, b.center);
+            let radius_difference = (a.radius_mm - b.radius_mm).abs();
+            if separation <= GEOMETRY_EPSILON_MM {
+                let middle =
+                    |arc: &Arc| point_on_arc(arc, arc.start_angle_rad + arc.sweep_angle_rad / 2.);
+                return radius_difference <= GEOMETRY_EPSILON_MM
+                    && (inside_offset_arc(*a, middle(b)) || inside_offset_arc(*b, middle(a)));
+            }
+            let outer = a.radius_mm + b.radius_mm;
+            if (separation - outer).abs() > GEOMETRY_EPSILON_MM
+                && (separation - radius_difference).abs() > GEOMETRY_EPSILON_MM
+            {
+                return false;
+            }
+            let unit = normalized_direction(a.center, b.center);
+            let toward = if b.radius_mm > a.radius_mm
+                && (separation - radius_difference).abs() <= GEOMETRY_EPSILON_MM
+            {
+                -a.radius_mm
+            } else {
+                a.radius_mm
+            };
+            let point = add_scaled(a.center, (unit.x_mm, unit.y_mm), toward);
+            inside_offset_arc(*a, point) && inside_offset_arc(*b, point)
+        }
+        (EntityKind::Arc(arc), _) => {
+            line_for_miter(second).is_some_and(|line| offset_line_touches_arc(line, *arc))
+        }
+        (_, EntityKind::Arc(arc)) => {
+            line_for_miter(first).is_some_and(|line| offset_line_touches_arc(line, *arc))
+        }
+        _ => line_for_miter(first)
+            .zip(line_for_miter(second))
+            .is_some_and(|(a, b)| {
+                points_approximately_equal(a.start, b.start)
+                    && points_approximately_equal(a.end, b.end)
+                    || points_approximately_equal(a.start, b.end)
+                        && points_approximately_equal(a.end, b.start)
+            }),
+    }
+}
+
+fn offset_line_touches_arc(line: LineSegment, arc: Arc) -> bool {
+    let contact = project_point_onto_line(arc.center, line);
+    if (distance_between(contact, arc.center) - arc.radius_mm).abs() > GEOMETRY_EPSILON_MM {
+        return false;
+    }
+    let tangent = direction(line);
+    let along = dot_product(
+        Point2::new(
+            contact.x_mm - line.start.x_mm,
+            contact.y_mm - line.start.y_mm,
+        ),
+        tangent,
+    );
+    along > GEOMETRY_EPSILON_MM
+        && along < line.length_mm() - GEOMETRY_EPSILON_MM
+        && inside_offset_arc(arc, contact)
 }
 
 fn offset_arc_progress(arc: Arc, point: Point2) -> f64 {

@@ -120,28 +120,74 @@ def Cubic.offsetAt (c : Cubic) (distance t : Float) : GeometryResult XY := do
   let tangent ← require .foldback (unit (c.velocity t))
   return add (c.at t) (scale distance (normal tangent))
 
+/-- 区間全体でオフセット曲線と線分補間の距離を抑える。
+    元曲線の加速度の上界と速度の下界から、単位法線の二階微分を抑える。 -/
+def Cubic.chordErrorBound (c : Cubic) (distance lo hi : Float) : Float :=
+  let acceleration := fun a b d => scale 6 (sub (sub d b) (sub b a))
+  let first := acceleration c.start c.firstHandle c.secondHandle
+  let last := acceleration c.firstHandle c.secondHandle c.finish
+  let accel := lerp first last
+  let jerk := sub last first
+  let startAccel := accel lo
+  let endAccel := accel hi
+  let maxAccel := max (norm startAccel) (norm endAccel)
+  let interval := hi - lo
+  let mid := (lo + hi) / 2
+  let v0 := c.velocity lo
+  let v1 := add v0 (scale (interval / 2) startAccel)
+  let v2 := c.velocity hi
+  let midSpeed := norm (c.velocity mid)
+  let minSpeed := midSpeed - maxAccel * interval / 2
+  let minSpeed := match unit (c.velocity mid) with
+    | some axis => max minSpeed (min (dot axis v0) (min (dot axis v1) (dot axis v2)))
+    | none => minSpeed
+  if minSpeed <= epsilon then 1.0 / 0.0 else
+    let crossStart := cross v0 startAccel
+    let crossEnd := cross v2 endAccel
+    let rateStart := cross v0 jerk
+    let rateEnd := cross v2 jerk
+    let crossControl := crossStart + rateStart * interval / 2
+    let crossBound := max crossStart.abs (max crossControl.abs crossEnd.abs)
+    let rateBound := max rateStart.abs rateEnd.abs
+    let angleRate := crossBound / minSpeed / minSpeed
+    let angleAcceleration := rateBound / minSpeed / minSpeed + 2 * angleRate * maxAccel / minSpeed
+    let normalAccel := angleAcceleration + angleRate * angleRate
+    (maxAccel + distance.abs * normalAccel) * interval * interval / 8
+
 def bezierOffsetInterval (c : Cubic) (distance tolerance : Float) :
-    Nat → Float → Float → XY → XY → GeometryResult (List Line)
-  | fuel, lo, hi, start, finish => do
+    Nat → Nat → Float → Float → XY → XY → GeometryResult (List Line × Nat)
+  | fuel, budget, lo, hi, start, finish => do
+    if budget == 0 then throw .tolerance
     let mid := (lo + hi) / 2
     let middle ← c.offsetAt distance mid
     let q1 ← c.offsetAt distance ((lo + mid) / 2)
     let q3 ← c.offsetAt distance ((mid + hi) / 2)
     let chord := sub finish start
-    let length := norm chord
     let progressing := (consecutive [start, q1, middle, q3, finish]).all
       (fun edge => dot (direction edge) chord > 0)
-    let flat := [q1, middle, q3].all (fun p => (cross chord (sub p start)).abs ≤ tolerance * length)
+    let flat := c.chordErrorBound distance lo hi ≤ tolerance
     if progressing && flat then
       if dot chord (sub (c.at hi) (c.at lo)) ≤ 0 then throw .foldback
-      return [(start, finish)]
+      return ([(start, finish)], budget - 1)
     else
       match fuel with
       | 0 => throw .tolerance
       | fuel + 1 =>
-        let before ← bezierOffsetInterval c distance tolerance fuel lo mid start middle
-        let after ← bezierOffsetInterval c distance tolerance fuel mid hi middle finish
-        return before ++ after
+        let (before, remaining) ← bezierOffsetInterval c distance tolerance fuel budget lo mid start middle
+        let (after, remaining) ← bezierOffsetInterval c distance tolerance fuel remaining mid hi middle finish
+        return (before ++ after, remaining)
+
+/-- A monotone straight curve has constant direction, including near short handles. -/
+def Cubic.forwardStraight (c : Cubic) : Bool :=
+  let axis := sub c.finish c.start
+  let first := sub c.firstHandle c.start
+  let middle := sub c.secondHandle c.firstHandle
+  let last := sub c.finish c.secondHandle
+  let a := dot axis first
+  let b := dot axis middle
+  let d := dot axis last
+  [first, middle, last].all (fun v => cross axis v == 0) &&
+    a > 0 && d > 0 && b > -(a.sqrt * d.sqrt)
 
 def shiftedPiece (source : Piece) (leftDistance : Float) : GeometryResult (List Piece) := do
   match source with
@@ -152,7 +198,8 @@ def shiftedPiece (source : Piece) (leftDistance : Float) : GeometryResult (List 
   | .bezier curve =>
     let start ← curve.offsetAt leftDistance 0
     let finish ← curve.offsetAt leftDistance 1
-    let edges ← bezierOffsetInterval curve leftDistance 0.02 15 0 1 start finish
+    if curve.forwardStraight then return [.line (start, finish)]
+    let (edges, _) ← bezierOffsetInterval curve leftDistance 0.02 28 32768 0 1 start finish
     return edges.map Piece.line
   | .circle _ => throw .unsupported
 
