@@ -117,7 +117,7 @@ test("staged Swift metadata contains the shared product information without a bu
   );
   assert.match(
     developmentPlist,
-    /<key>CFBundleShortVersionString<\/key><string>0\.7\.0<\/string>/u,
+    /<key>CFBundleShortVersionString<\/key><string>0\.8\.0<\/string>/u,
   );
   assert.match(
     developmentPlist,
