@@ -156,6 +156,18 @@ def bezierOffsetInterval (c : Cubic) (distance tolerance : Float) :
         let after ← bezierOffsetInterval c distance tolerance fuel mid hi middle finish
         return before ++ after
 
+/-- A monotone straight curve has constant direction, including near short handles. -/
+def Cubic.forwardStraight (c : Cubic) : Bool :=
+  let axis := sub c.finish c.start
+  let first := sub c.firstHandle c.start
+  let middle := sub c.secondHandle c.firstHandle
+  let last := sub c.finish c.secondHandle
+  let a := dot axis first
+  let b := dot axis middle
+  let d := dot axis last
+  [first, middle, last].all (fun v => cross axis v == 0) &&
+    a > 0 && d > 0 && b > -(a.sqrt * d.sqrt)
+
 def shiftedPiece (source : Piece) (leftDistance : Float) : GeometryResult (List Piece) := do
   match source with
   | .line line => return [.line (← offsetLine line leftDistance)]
@@ -165,6 +177,7 @@ def shiftedPiece (source : Piece) (leftDistance : Float) : GeometryResult (List 
   | .bezier curve =>
     let start ← curve.offsetAt leftDistance 0
     let finish ← curve.offsetAt leftDistance 1
+    if curve.forwardStraight then return [.line (start, finish)]
     let edges ← bezierOffsetInterval curve leftDistance 0.02 15 0 1 start finish
     return edges.map Piece.line
   | .circle _ => throw .unsupported

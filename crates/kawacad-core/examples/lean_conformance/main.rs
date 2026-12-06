@@ -1432,6 +1432,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             OffsetDirection::Left,
         ),
         single_offset(
+            "bezier-offset-short-handle",
+            Entity::new(
+                "base",
+                EntityKind::CubicBezier(kawacad_core::geometry::CubicBezier {
+                    start: point(0., 0.),
+                    start_handle: point(0.001, 0.),
+                    end_handle: point(10., 0.),
+                    end: point(20., 0.),
+                }),
+            ),
+            OffsetDirection::Left,
+        ),
+        single_offset(
             "bezier-offset-nonuniform",
             Entity::new(
                 "base",

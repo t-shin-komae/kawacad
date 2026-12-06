@@ -216,6 +216,34 @@ pub(in crate::document) fn offset_bezier_points(
     }
     let start = offset_at(curve, distance, 0.0)?;
     let end = offset_at(curve, distance, 1.0)?;
+    // An exactly straight, forward curve has no geometric chord error even
+    // when the rate of travel changes rapidly near a short endpoint handle.
+    let control_edges = [
+        LineSegment::new(curve.start, curve.start_handle),
+        LineSegment::new(curve.start_handle, curve.end_handle),
+        LineSegment::new(curve.end_handle, curve.end),
+    ];
+    let chord = Point2::new(
+        curve.end.x_mm - curve.start.x_mm,
+        curve.end.y_mm - curve.start.y_mm,
+    );
+    let tangents = control_edges.map(|edge| {
+        Point2::new(
+            edge.end.x_mm - edge.start.x_mm,
+            edge.end.y_mm - edge.start.y_mm,
+        )
+    });
+    if tangents
+        .into_iter()
+        .all(|tangent| cross_product(chord, tangent) == 0.)
+    {
+        let [first, middle, last] = tangents.map(|tangent| dot_product(chord, tangent));
+        // The quadratic derivative in Bernstein form is strictly positive
+        // when its two end coefficients are positive and b > -sqrt(a*c).
+        if first > 0. && last > 0. && middle > -(first.sqrt() * last.sqrt()) {
+            return Ok(vec![start, end]);
+        }
+    }
     let mut points = vec![start];
     subdivide(curve, distance, [(0.0, start), (1.0, end)], 0, &mut points)?;
     Ok(points)

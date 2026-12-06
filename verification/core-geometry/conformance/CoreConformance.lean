@@ -444,6 +444,7 @@ def scenarios : List Scenario :=
    ⟨"line-offset-right", succeed (lineOffsetMatches (-2))⟩,
    ⟨"arc-offset-inward", succeed arcOffsetMatches⟩,
    ⟨"bezier-offset-left", succeed (straightBezierOffsetMatches 6)⟩,
+   ⟨"bezier-offset-short-handle", succeed (straightBezierOffsetMatches 20)⟩,
    ⟨"bezier-offset-nonuniform", succeed (straightBezierOffsetMatches 10)⟩,
    ⟨"concave-fillet", fun o =>
       reject none o ++ [("preflight", o.preflight == some (Geometry.filletPreflight
