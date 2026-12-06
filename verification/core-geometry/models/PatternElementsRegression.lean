@@ -24,4 +24,11 @@ example : ¬ outsideCircularHole ⟨0, 0⟩ ⟨100000, 0⟩ 100000 1 := by decid
 example : ¬ outsideCircularHole ⟨0, 0⟩ ⟨100001, 0⟩ 100000 1 := by decide
 example : outsideCircularHole ⟨0, 0⟩ ⟨99884, 4900⟩ 100000 1 := by decide
 
+example : distanceIntoSegment 10 12 = 2 ∧ openGuideCount (10 + 7) 4 = 5 := by decide
+example : seamDifference (10 + 7) 19 = 2 := by decide
+
+example : matchedCenterNumerator 132 0 = 132 ∧
+    60 * 132 - matchedCenterNumerator 132 29 = 132 := by decide
+example : 20 / matchedEndpointIntervals 5 = 5 ∧ 24 / matchedEndpointIntervals 5 = 6 := by decide
+
 end KawaCAD.PatternElements

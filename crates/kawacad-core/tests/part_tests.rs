@@ -1263,3 +1263,117 @@ fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
         .iter()
         .any(|entity| entity.kind == EntityKind::Point(point(90., 3.))));
 }
+
+#[test]
+fn a_constrained_arc_and_its_stitch_guides_translate_without_reshaping() {
+    use kawacad_core::command::StitchGuideGroup;
+    use kawacad_core::constraints::ControlPointKind;
+
+    let mut doc = document("constrained bottom");
+    let center = point(-12.2, 76.9);
+    let radius: f64 = 42.;
+    let half_chord: f64 = 20.;
+    let chord_y = center.y_mm - (radius.powi(2) - half_chord.powi(2)).sqrt();
+    let angle = (chord_y - center.y_mm).atan2(-half_chord);
+    let major_sweep = -(2. * std::f64::consts::PI - 2. * (half_chord / radius).asin());
+    let chord_start = point(center.x_mm - half_chord, chord_y);
+    let chord_end = point(center.x_mm + half_chord, chord_y);
+    for entity in [
+        line_entity("chord", chord_start, chord_end),
+        arc_entity("arc", center, radius, angle, major_sweep),
+    ] {
+        doc.apply_command(DocumentCommand::AddEntity(entity))
+            .unwrap();
+    }
+    for (name, kind, ids, value) in [
+        (
+            "horizontal",
+            ConstraintKind::Horizontal,
+            vec![entity_target("chord")],
+            None,
+        ),
+        (
+            "length",
+            ConstraintKind::SegmentLength,
+            vec![entity_target("chord")],
+            Some(ConstraintValue::FixedMm(40.)),
+        ),
+        (
+            "radius",
+            ConstraintKind::Radius,
+            vec![entity_target("arc")],
+            Some(ConstraintValue::FixedMm(42.)),
+        ),
+        (
+            "start",
+            ConstraintKind::Coincident,
+            vec![
+                point_target("arc", ControlPointKind::Start),
+                point_target("chord", ControlPointKind::Start),
+            ],
+            None,
+        ),
+        (
+            "end",
+            ConstraintKind::Coincident,
+            vec![
+                point_target("arc", ControlPointKind::End),
+                point_target("chord", ControlPointKind::End),
+            ],
+            None,
+        ),
+    ] {
+        doc.apply_command(DocumentCommand::AddConstraint(constraint(
+            name, kind, ids, value,
+        )))
+        .unwrap();
+    }
+    doc.apply_command(DocumentCommand::CreatePart {
+        id: "bottom".into(),
+        name: "Bottom".into(),
+        origin_mm: None,
+        entity_ids: vec!["chord".into(), "arc".into()],
+    })
+    .unwrap();
+    doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
+        target_id: "chord".into(),
+        points: vec![
+            point_entity("guide-1", point(-12., chord_y)),
+            point_entity("guide-2", point(-8., chord_y)),
+        ],
+    }]))
+    .unwrap();
+
+    let EntityKind::Arc(original_arc) = doc.entity("arc").unwrap().kind else {
+        panic!("missing arc")
+    };
+    for (x, y) in [(10., 0.), (0., 10.)] {
+        let mut candidate = doc.clone();
+        candidate
+            .apply_command(DocumentCommand::MovePart {
+                part_id: "bottom".into(),
+                delta: point(x, y),
+            })
+            .unwrap();
+        let EntityKind::Arc(arc) = candidate.entity("arc").unwrap().kind else {
+            panic!("missing arc")
+        };
+        assert_eq!(
+            arc.center,
+            point(original_arc.center.x_mm + x, original_arc.center.y_mm + y)
+        );
+        assert_eq!(arc.start_angle_rad, original_arc.start_angle_rad);
+        assert_eq!(arc.sweep_angle_rad, original_arc.sweep_angle_rad);
+        assert_eq!(
+            candidate.entity("guide-1").unwrap().kind,
+            EntityKind::Point(point(-12. + x, chord_y + y))
+        );
+        candidate.undo().unwrap();
+        assert_eq!(candidate.entities(), doc.entities());
+        candidate.redo().unwrap();
+        assert_eq!(
+            candidate.entity("guide-1").unwrap().kind,
+            EntityKind::Point(point(-12. + x, chord_y + y))
+        );
+    }
+}

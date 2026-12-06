@@ -20,6 +20,15 @@ struct LeatherPatternPanel: View {
           .onSubmit { if preview.canCommit { actions.commitLeatherPattern() } }
         }
       }
+      if preview.offersPairedPlacement {
+        Button(
+          AppStrings.tr("leather.match_hole_count"), action: actions.startPairedStitchPlacement)
+      }
+      ForEach(preview.directionLabels.indices, id: \.self) { index in
+        if let label = preview.directionLabels[index] {
+          Button(label) { actions.reverseLeatherDirection(index) }
+        }
+      }
       HStack {
         Button(AppStrings.tr("leather.cancel"), action: actions.cancelInteraction)
           .keyboardShortcut(.cancelAction)
@@ -49,6 +58,15 @@ extension CanvasDrawing {
       }
       path.lineWidth = 3
       path.stroke()
+    }
+    for label in preview.numberedPoints {
+      let point = canvasPoint(for: label.position, in: pageRect)
+      ("\(label.number)" as NSString).draw(
+        at: CGPoint(x: point.x + 4, y: point.y + 1),
+        withAttributes: [
+          .foregroundColor: color,
+          .font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold),
+        ])
     }
     for position in preview.points {
       let point = canvasPoint(for: position, in: pageRect)

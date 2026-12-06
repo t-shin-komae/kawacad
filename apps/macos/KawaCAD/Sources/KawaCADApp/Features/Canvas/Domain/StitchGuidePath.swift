@@ -3,8 +3,13 @@ import Foundation
 struct StitchGuidePath {
   private let curves: [LeatherCurve]
   private let segmentEnds: [Double]
-  private let length: Double
-  private let closed: Bool
+  let length: Double
+  let closed: Bool
+
+  var isSingleLine: Bool {
+    guard curves.count == 1, case .line = curves[0] else { return false }
+    return true
+  }
 
   var requiresDirection: Bool { !closed }
 
@@ -37,6 +42,47 @@ struct StitchGuidePath {
     }
   }
 
+  /// Orders a selection of curves with unambiguous endpoint connections.
+  static func connected(_ curves: [LeatherCurve]) -> Self? {
+    guard curves.count > 1 else { return Self(curves) }
+    func touches(_ point: ModelPoint, _ candidate: ModelPoint) -> Bool {
+      CanvasInteractionFeature.distance(point, candidate) <= 0.001
+    }
+    let endpoints = curves.flatMap { [$0.point(at: 0), $0.point(at: 1)] }
+    guard
+      (0..<curves.count).allSatisfy({
+        !touches(endpoints[2 * $0], endpoints[2 * $0 + 1])
+      })
+    else { return nil }
+    let neighbors = endpoints.map { point in
+      endpoints.indices.filter { touches(point, endpoints[$0]) }
+    }
+    guard neighbors.allSatisfy({ $0.count <= 2 }) else { return nil }
+    var endpoint = neighbors.firstIndex { $0.count == 1 } ?? 0
+    var visited = Set<Int>()
+    var ordered = [LeatherCurve]()
+    while visited.insert(endpoint / 2).inserted {
+      ordered.append(
+        endpoint.isMultiple(of: 2) ? curves[endpoint / 2] : curves[endpoint / 2].reversed)
+      let other = endpoint ^ 1
+      guard let next = neighbors[other].first(where: { $0 != other }) else { break }
+      endpoint = next
+    }
+    guard ordered.count == curves.count else { return nil }
+    return Self(ordered)
+  }
+
+  func span(from start: Double, to end: Double, forward: Bool) -> Double {
+    let distance = (end - start) * (forward ? 1 : -1)
+    if closed { return distance < 0 ? 1 + distance : distance }
+    return abs(distance)
+  }
+
+  func fraction(from start: Double, moving distance: Double, forward: Bool) -> Double {
+    let position = start + (forward ? distance : -distance)
+    return closed ? position - floor(position) : position
+  }
+
   func fraction(near point: ModelPoint) -> Double? {
     var closestDistance = Double.infinity
     var closestFraction: Double?
@@ -59,27 +105,53 @@ struct StitchGuidePath {
     return curves[index].point(at: (distance - start) / curves[index].length)
   }
 
-  func stitches(from start: Double, forward: Bool, pitch: Double) -> (
+  func matchedStitches(
+    from start: Double, to finish: Double?, reversed: Bool, count: Int, halfPitch: Bool
+  ) -> (points: [ModelPoint], spacing: Double)? {
+    guard (2...1000).contains(count) else { return nil }
+    let origin: Double
+    let span: Double
+    let forward: Bool
+    if closed {
+      guard halfPitch else { return nil }
+      origin = start
+      span = 1
+      forward = !reversed
+    } else {
+      guard let finish, abs(finish - start) * length > 1e-6 else { return nil }
+      origin = reversed ? finish : start
+      span = abs(finish - start)
+      forward = reversed ? start > finish : finish > start
+    }
+    let spacing = span * length / Double(halfPitch ? count : count - 1)
+    let points = (0..<count).map { index in
+      let offset = (Double(index) + (halfPitch ? 0.5 : 0)) * spacing / length
+      return point(at: fraction(from: origin, moving: offset, forward: forward))
+    }
+    return (points, spacing)
+  }
+
+  func stitches(from start: Double, to end: Double? = nil, forward: Bool, pitch: Double) -> (
     points: [ModelPoint], spacing: Double
   )? {
     guard pitch.isFinite, pitch > 0 else { return nil }
 
     let spacing: Double
     let count: Double
-    if closed {
+    if closed, end == nil {
       count = max(2, (length / pitch).rounded())
       spacing = length / count
     } else {
-      let available = (forward ? 1 - start : start) * length
+      let available =
+        (end.map { span(from: start, to: $0, forward: forward) }
+          ?? (forward ? 1 - start : start)) * length
       count = floor(available / pitch + 1e-10) + 1
       spacing = pitch
     }
     guard count >= 2, count <= 1000 else { return nil }
 
-    let increment = (forward ? spacing : -spacing) / length
     let points = (0..<Int(count)).map { index in
-      let fraction = start + Double(index) * increment
-      return point(at: closed ? fraction - floor(fraction) : fraction)
+      point(at: fraction(from: start, moving: Double(index) * spacing / length, forward: forward))
     }
     return (points, spacing)
   }

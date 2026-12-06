@@ -625,6 +625,38 @@ struct EditorLiveTests {
     }
   }
 
+  @Test("Shiftで短い続きの線を選ぶときは開始点スナップを使わない")
+  func shortGuideContinuationUsesRawPointer() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    editor.workspacePreferences.setGridSnapEnabled(true)
+    editor.workspacePreferences.setPointSnapEnabled(true)
+    let start = ModelPoint(xMM: 0, yMM: 0)
+    let join = ModelPoint(xMM: 8, yMM: 0)
+    let end = ModelPoint(xMM: 8, yMM: 2)
+    for (index, a, b) in [(0, start, join), (1, join, end)] {
+      let line = CanvasEntity(
+        id: "seam-\(index)", label: "縫い線", kind: .lineSegment, layerID: "layer:cut-line",
+        geometry: .line(start: a, end: b, centerLine: false))
+      let request = try #require(factory.makeAddEntityCommand(line, successMessage: ""))
+      try #require(document.executeDocumentCommand(request))
+    }
+    canvas.activateTool(.stitchGuide)
+    try click(start, in: editor)
+    try click(.init(xMM: 8, yMM: 1), in: editor, modifiers: .shift) { snap in
+      #expect(snap == nil)
+    }
+    try click(start, in: editor)
+    try click(end, in: editor)
+    canvas.updateLeatherValue("2")
+    let preview = try #require(canvas.leatherPatternPreview)
+    #expect(preview.points.count == 6)
+    let finish = try #require(preview.points.last)
+    #expect(CanvasInteractionFeature.distance(finish, end) < 1e-6)
+  }
+
   @Test("菱目打ちガイドは円周を等分し、始点を重ねない")
   func stitchGuideEvenlyDividesCircle() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())
@@ -848,6 +880,117 @@ struct EditorLiveTests {
     #expect(output.pageCount == 1)
     let pdfData = try Data(contentsOf: pdf)
     #expect(String(decoding: pdfData, as: UTF8.self).contains("h S"))
+  }
+
+  @Test("円弧の両端を線分にスナップし、一致拘束付きで確定する")
+  func snappedArcConnectsChord() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    let left = ModelPoint(xMM: -20, yMM: 0)
+    let right = ModelPoint(xMM: 20, yMM: 0)
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(true)
+    canvas.activateTool(.line)
+    try click(left, in: editor)
+    try click(right, in: editor)
+    let chord = try #require(document.entities.first)
+    let baselineConstraints = document.constraints
+    canvas.activateTool(.arc)
+    try click(.init(xMM: 3, yMM: 33), in: editor)
+    try click(left, in: editor)
+    for point in [
+      ModelPoint(xMM: -40, yMM: 33), .init(xMM: 0, yMM: 72), .init(xMM: 42, yMM: 33),
+    ] {
+      canvas.handleCanvasHover(point)
+    }
+    try click(right, in: editor)
+    let arc = try #require(document.entities.first { $0.kind == .arc })
+    #expect(document.constraints.filter { $0.rawKind == "coincident" }.count == 2)
+    guard case .arc(let center, _, _, let sweep) = arc.geometry else { return }
+    #expect(abs(center.xMM) < 1e-7)
+    #expect(abs(sweep) > .pi)
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.entities.count == 1)
+    #expect(document.constraints == baselineConstraints)
+    editor.actions.uiBindings.menu.redo()
+    #expect(document.entities.count == 2)
+    #expect(document.constraints.count == baselineConstraints.count + 2)
+    try #require(
+      document.executeDocumentCommand(
+        factory.makeAddConstraintCommand(
+          kind: "radius", displayName: "半径",
+          targets: [CoreConstraintTarget.entity(arc.id).jsonObject],
+          value: ["fixedMm": 42])))
+    let updated = try #require(document.entities.first { $0.id == arc.id })
+    guard case .arc(let updatedCenter, let radius, let start, let updatedSweep) = updated.geometry
+    else { return }
+    #expect(abs(radius - 42) < 1e-7)
+    let leftEnd = updatedCenter.translatedBy(dxMM: radius * cos(start), dyMM: radius * sin(start))
+    let rightEnd = updatedCenter.translatedBy(
+      dxMM: radius * cos(start + updatedSweep), dyMM: radius * sin(start + updatedSweep))
+    let updatedChord = try #require(document.entities.first { $0.id == chord.id })
+    guard case .line(let chordStart, let chordEnd, _) = updatedChord.geometry else { return }
+    #expect(CanvasInteractionFeature.distance(leftEnd, chordStart) < 1e-7)
+    #expect(CanvasInteractionFeature.distance(rightEnd, chordEnd) < 1e-7)
+  }
+
+  @Test("底と側面に同数の穴を置き、別々のパーツに保存する")
+  func pairedStitchCountOnCircleAndLine() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+
+    let radius = 120 / (2 * Double.pi)
+    let center = ModelPoint(xMM: 0, yMM: -35)
+    let join = center.translatedBy(dxMM: radius, dyMM: 0)
+    canvas.activateTool(.circle)
+    try click(center, in: editor)
+    try click(join, in: editor)
+    let circleID = try #require(document.entities.last?.id)
+    try #require(
+      document.executeDocumentCommand(
+        factory.makeCreatePartCommand(name: "底", entityIDs: [circleID])))
+
+    let start = ModelPoint(xMM: -66, yMM: 20)
+    let end = ModelPoint(xMM: 66, yMM: 20)
+    canvas.activateTool(.rectangle)
+    try click(start, in: editor)
+    try click(end.translatedBy(dxMM: 0, dyMM: 10), in: editor)
+    try #require(
+      document.executeDocumentCommand(
+        factory.makeCreatePartCommand(
+          name: "側面",
+          entityIDs: document.entities
+            .filter { $0.id != circleID }.map(\.id))))
+
+    canvas.activateTool(.stitchGuide)
+    canvas.startPairedStitchPlacement()
+    try click(join, in: editor)
+    try click(join, in: editor)
+    try click(.init(xMM: 0, yMM: 20), in: editor)
+    try click(start, in: editor)
+    try click(end, in: editor)
+    let preview = try #require(canvas.leatherPatternPreview)
+    #expect(preview.canCommit)
+    #expect(preview.points.count == 60)
+    #expect(preview.message.contains("4 mm"))
+    #expect(preview.message.contains("4.4 mm"))
+    #expect(abs(preview.points[30].xMM + 63.8) < 1e-6)
+    #expect(abs(preview.points[59].xMM - 63.8) < 1e-6)
+    canvas.reverseLeatherDirection(1)
+    let reversed = try #require(canvas.leatherPatternPreview)
+    #expect(CanvasInteractionFeature.distance(reversed.points[30], preview.points[59]) < 1e-6)
+    canvas.commitLeatherPattern()
+    #expect(document.parts.map { $0.entityIDs.count } == [31, 34])
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.parts.map { $0.entityIDs.count } == [1, 4])
+    editor.actions.uiBindings.menu.redo()
+    #expect(document.parts.map { $0.entityIDs.count } == [31, 34])
   }
 
   private func click(

@@ -117,7 +117,16 @@ extension CanvasDrawing {
       path.setLineDash([6, 4], count: 2, phase: 0)
       path.stroke()
     case .arc:
-      if let arcStartPoint = draftArcStartPoint {
+      for connection in connectedArc?.connections ?? [] {
+        let position = canvasPoint(for: connection, in: pageRect)
+        let marker = NSBezierPath(
+          rect: CGRect(
+            x: position.x - 6, y: position.y - 6, width: 12, height: 12))
+        marker.lineWidth = 1.5
+        marker.stroke()
+      }
+      if let arcStartPoint = connectedArc?.start ?? draftArcStartPoint {
+        let center = connectedArc?.center ?? draftStartPoint
         let startPoint = canvasPoint(for: arcStartPoint, in: pageRect)
         let startMarkerRect = CGRect(x: startPoint.x - 4, y: startPoint.y - 4, width: 8, height: 8)
         let startMarker = NSBezierPath(ovalIn: startMarkerRect)
@@ -126,7 +135,7 @@ extension CanvasDrawing {
 
         guard
           let preview = draftArcPreview(
-            center: draftStartPoint,
+            center: center,
             start: arcStartPoint,
             end: draftCurrentPoint,
             sweepAngleRad: draftArcSweepAngleRad,
@@ -137,7 +146,7 @@ extension CanvasDrawing {
         }
         let path = NSBezierPath()
         path.appendArc(
-          withCenter: start,
+          withCenter: canvasPoint(for: center, in: pageRect),
           radius: preview.radius,
           startAngle: preview.startAngleDeg,
           endAngle: preview.endAngleDeg,

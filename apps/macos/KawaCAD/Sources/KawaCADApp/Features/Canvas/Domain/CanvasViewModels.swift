@@ -6,6 +6,7 @@ struct CanvasPlacementModifiers: Hashable {
   var suppressesSnap: Bool = false
   var duplicatesOnDrag: Bool = false
   var keepsGeometricSnapPosition: Bool = false
+  var pointSnapTarget: CanvasSelectionTarget?
   var leatherHitToleranceMM: Double = 2
 
   init(forceAxis: Bool = false, suppressesSnap: Bool = false, duplicatesOnDrag: Bool = false) {

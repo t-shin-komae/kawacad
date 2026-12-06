@@ -856,6 +856,7 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     var placement = modifiers
     let snap = interactionController.snapshot
     placement.keepsGeometricSnapPosition = snap.snapIndicatorPoint != nil && snap.snapKind != .point
+    placement.pointSnapTarget = interactionController.pointSnapTarget
     return placement
   }
 
@@ -873,7 +874,9 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
     }
 
     let placementPoint: ModelPoint
-    if let guide = interactionInput.stitchGuideStartPath, !isSettingPartOrigin {
+    if let guide = interactionInput.stitchGuideStartPath, !isSettingPartOrigin,
+      !modifiers.forceAxis
+    {
       placementPoint = placementModelPoint(
         for: point, in: pageRect, modifiers: modifiers, stitchGuideStartPath: guide)
     } else if selectedTool.isLeatherPatternTool
