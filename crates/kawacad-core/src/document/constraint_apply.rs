@@ -116,14 +116,42 @@ pub(in crate::document) fn solve_constraint_system(
         {
             continue;
         }
-        apply_constraint_effect_to_entities(parameters, &mut updated_entities, constraint)?;
+        let fixed = |target: &ConstraintTarget| solver_target_is_fixed(constraints, target);
+        let fixed_line = |target: &ConstraintTarget| {
+            let entity_id = constraint_target_entity_id(target);
+            fixed(target)
+                || [ControlPointKind::Start, ControlPointKind::End]
+                    .into_iter()
+                    .all(|point| {
+                        fixed(&ConstraintTarget::ControlPoint {
+                            entity_id: entity_id.to_owned(),
+                            point,
+                        })
+                    })
+        };
+        let reverse = match (constraint.kind, constraint.targets.as_slice()) {
+            (ConstraintKind::Symmetric, [first, second, axis]) => {
+                fixed_line(axis) && fixed(second) && !fixed(first)
+            }
+            (ConstraintKind::LineLineDistance, [first, second]) => {
+                fixed_line(second) && !fixed_line(first)
+            }
+            _ => false,
+        };
+        if reverse {
+            let mut reversed = constraint.clone();
+            reversed.targets.swap(0, 1);
+            apply_constraint_effect_to_entities(parameters, &mut updated_entities, &reversed)?;
+        } else {
+            apply_constraint_effect_to_entities(parameters, &mut updated_entities, constraint)?;
+        }
     }
     solve_axis_distance_pairs(parameters, &mut updated_entities, constraints)?;
     for constraint in constraints
         .iter()
         .filter(|constraint| matches!(constraint.kind, ConstraintKind::Tangent))
     {
-        apply_constraint_effect_to_entities(parameters, &mut updated_entities, constraint)?;
+        apply_tangent_with_fixed_targets(&mut updated_entities, constraint, constraints)?;
     }
     preserve_line_endpoint_shapes_after_coincident(parameters, &mut updated_entities, constraints)?;
     solve_axis_aligned_line_rectangles(parameters, &mut updated_entities, constraints)?;
@@ -701,6 +729,75 @@ pub(in crate::document) fn apply_perpendicular_constraint(
             reason: "perpendicular constraints require exactly two line targets",
         }),
     }
+}
+
+fn solver_target_is_fixed(constraints: &[Constraint], target: &ConstraintTarget) -> bool {
+    constraints.iter().any(|rule| {
+        rule.kind == ConstraintKind::Fixed && rule.targets.as_slice() == [target.clone()]
+    })
+}
+
+fn apply_tangent_with_fixed_targets(
+    entities: &mut [Entity],
+    constraint: &Constraint,
+    constraints: &[Constraint],
+) -> CommandResult {
+    let tangent = tangent_targets_from_entities(entities, &constraint.targets)?;
+    let arc_id = constraint_target_entity_id(&tangent.arc_target);
+    let fixed_arc = [
+        ControlPointKind::Center,
+        ControlPointKind::Start,
+        ControlPointKind::End,
+    ]
+    .into_iter()
+    .all(|point| {
+        solver_target_is_fixed(
+            constraints,
+            &ConstraintTarget::ControlPoint {
+                entity_id: arc_id.to_owned(),
+                point,
+            },
+        )
+    });
+    if !fixed_arc {
+        return apply_tangent_constraint(entities, constraint);
+    }
+    let ConstraintTarget::ControlPoint { entity_id, point } = tangent.line_target else {
+        return apply_tangent_constraint(entities, constraint);
+    };
+    let angle = tangent.arc.start_angle_rad
+        + if tangent.arc_endpoint == ControlPointKind::End {
+            tangent.arc.sweep_angle_rad
+        } else {
+            0.
+        };
+    let signed = tangent.arc.sweep_angle_rad.signum();
+    let direction = Point2::new(-angle.sin() * signed, angle.cos() * signed);
+    let incoming = arc_tangent_direction_for_line_continuation(direction, tangent.arc_endpoint)?;
+    let opposite = ConstraintTarget::ControlPoint {
+        entity_id,
+        point: if point == ControlPointKind::Start {
+            ControlPointKind::End
+        } else {
+            ControlPointKind::Start
+        },
+    };
+    let current = point_for_target(entities, &opposite)?;
+    let delta = Point2::new(
+        tangent.connection_point.x_mm - current.x_mm,
+        tangent.connection_point.y_mm - current.y_mm,
+    );
+    let projection = dot_product(delta, incoming);
+    let length = if projection > GEOMETRY_EPSILON_MM {
+        projection
+    } else {
+        distance_between(current, tangent.connection_point)
+    };
+    let position = Point2::new(
+        tangent.connection_point.x_mm - length * incoming.x_mm,
+        tangent.connection_point.y_mm - length * incoming.y_mm,
+    );
+    set_point_for_target(entities, &opposite, position)
 }
 
 pub(in crate::document) fn apply_tangent_constraint(

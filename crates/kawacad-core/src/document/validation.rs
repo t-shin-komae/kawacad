@@ -81,6 +81,20 @@ pub(in crate::document) fn validate_non_negative_finite(
     Ok(())
 }
 
+pub(in crate::document) fn validate_positive_dimension(
+    field: &'static str,
+    value: f64,
+) -> CommandResult {
+    if value.is_finite() && value > 0.0 {
+        Ok(())
+    } else {
+        Err(CommandError::InvalidValue {
+            field,
+            reason: "must be a positive finite value",
+        })
+    }
+}
+
 pub(in crate::document) fn validate_collection_ids<'a>(
     items: impl Iterator<Item = (&'static str, &'a str)>,
     kind: &'static str,

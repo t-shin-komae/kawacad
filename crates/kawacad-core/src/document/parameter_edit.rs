@@ -20,6 +20,7 @@ impl ProjectDocument {
         validate_parameter(&parameter)?;
         ensure_unique_parameter_name(self.parameters.iter(), &parameter.name, Some(&parameter.id))?;
         let parameter_id = parameter.id.clone();
+        self.validate_parameter_dimension_value(&parameter_id, parameter.value_mm)?;
         let existing = self
             .parameters
             .iter_mut()
@@ -36,6 +37,7 @@ impl ProjectDocument {
         replacement_value_mm: f64,
     ) -> CommandResult {
         validate_non_negative_finite("replacement value", replacement_value_mm)?;
+        self.validate_parameter_dimension_value(parameter_id, replacement_value_mm)?;
         delete_by_id(
             &mut self.parameters,
             "parameter",
@@ -82,6 +84,7 @@ impl ProjectDocument {
         value_mm: f64,
     ) -> CommandResult {
         validate_non_negative_finite("parameter value", value_mm)?;
+        self.validate_parameter_dimension_value(parameter_id, value_mm)?;
         let parameter = self
             .parameters
             .iter_mut()
@@ -90,6 +93,31 @@ impl ProjectDocument {
 
         parameter.value_mm = value_mm;
         self.resolve_parameter_edit()
+    }
+
+    fn validate_parameter_dimension_value(
+        &self,
+        parameter_id: &str,
+        value_mm: f64,
+    ) -> CommandResult {
+        let refers_to_parameter = |value: &ConstraintValue| matches!(value, ConstraintValue::Parameter(id) if id == parameter_id);
+        let used_as_dimension = self
+            .constraints
+            .iter()
+            .any(|rule| rule.value.as_ref().is_some_and(refers_to_parameter))
+            || self
+                .derived_elements
+                .iter()
+                .any(|element| match &element.kind {
+                    DerivedElementKind::OffsetCurve(offset) => {
+                        refers_to_parameter(&offset.distance)
+                    }
+                    DerivedElementKind::Fillet(fillet) => refers_to_parameter(&fillet.radius),
+                });
+        if used_as_dimension {
+            validate_positive_dimension("dimension value", value_mm)?;
+        }
+        Ok(())
     }
 
     fn resolve_parameter_edit(&mut self) -> CommandResult {

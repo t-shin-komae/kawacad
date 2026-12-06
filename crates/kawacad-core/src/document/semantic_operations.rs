@@ -118,57 +118,24 @@ impl ProjectDocument {
                 reason: "clipboard token is invalid",
             })?;
         let mut staging = clipboard.source_document;
+        let first_entities = staging.entities.len();
+        let first_derived = staging.derived_elements.len();
+        let first_free_texts = staging.free_texts.len();
+        let first_round_holes = staging.round_holes.len();
+        let first_constraints = staging.constraints.len();
+        let first_measurements = staging.measurement_annotations().len();
+        let first_dimensions = staging.dimension_constraint_annotations().len();
+        let first_stitches = staging.stitch_start_points.len();
         staging.duplicate_selection(clipboard.selection, id_namespace, delta)?;
 
-        let prefix = |kind: &str| format!("{kind}:copy-{id_namespace}:");
-        let entities = staging
-            .entities
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("entity")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let derived = staging
-            .derived_elements
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("derived")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let free_texts = staging
-            .free_texts
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("free-text")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let round_holes = staging
-            .round_holes
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("round-hole")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let constraints = staging
-            .constraints
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("constraint")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let measurements = staging
-            .measurement_annotations()
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("measurement")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let dimensions = staging
-            .dimension_constraint_annotations()
-            .iter()
-            .filter(|item| item.constraint_id.starts_with(&prefix("constraint")))
-            .cloned()
-            .collect::<Vec<_>>();
-        let stitches = staging
-            .stitch_start_points
-            .iter()
-            .filter(|item| item.id.starts_with(&prefix("stitch")))
-            .cloned()
-            .collect::<Vec<_>>();
+        let entities = staging.entities[first_entities..].to_vec();
+        let derived = staging.derived_elements[first_derived..].to_vec();
+        let free_texts = staging.free_texts[first_free_texts..].to_vec();
+        let round_holes = staging.round_holes[first_round_holes..].to_vec();
+        let constraints = staging.constraints[first_constraints..].to_vec();
+        let measurements = staging.measurement_annotations()[first_measurements..].to_vec();
+        let dimensions = staging.dimension_constraint_annotations()[first_dimensions..].to_vec();
+        let stitches = staging.stitch_start_points[first_stitches..].to_vec();
 
         let layer_ids = entities
             .iter()

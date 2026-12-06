@@ -178,3 +178,40 @@ fn separate_quantities_can_have_independent_dimensions_with_equal_values() {
     );
     assert_eq!(doc.constraints().len(), 3);
 }
+
+#[test]
+fn existing_zero_dimension_round_trips_but_cannot_be_reassigned() {
+    let mut doc = document("legacy-zero");
+    for (id, y) in [("a", 0.), ("b", 10.)] {
+        add(&mut doc, Cmd::AddEntity(point_entity(id, point(0., y))));
+    }
+    let legacy = constraint(
+        "legacy",
+        K::HorizontalDistance,
+        vec![entity_target("a"), entity_target("b")],
+        Some(V::FixedMm(0.)),
+    );
+    let mut json = serde_json::to_value(&doc).unwrap();
+    json["constraints"] = serde_json::json!([legacy]);
+    let mut loaded = ProjectDocument::from_json_str(&json.to_string()).unwrap();
+    assert_eq!(loaded.constraints()[0].value, Some(V::FixedMm(0.)));
+    add(
+        &mut loaded,
+        Cmd::AddEntity(point_entity("c", point(5., 5.))),
+    );
+    let saved = loaded.to_json_pretty_string().unwrap();
+    assert_eq!(
+        ProjectDocument::from_json_str(&saved)
+            .unwrap()
+            .constraints()[0]
+            .value,
+        Some(V::FixedMm(0.))
+    );
+    assert!(matches!(
+        loaded.apply_command(Cmd::SetConstraintValue {
+            constraint_id: "legacy".into(),
+            value: V::FixedMm(0.),
+        }),
+        Err(CommandError::InvalidValue { .. })
+    ));
+}

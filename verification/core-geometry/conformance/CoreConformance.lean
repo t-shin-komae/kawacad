@@ -136,6 +136,29 @@ private def straightBezierOffsetMatches (endX : Float) (o : Observation) : Bool 
       (edges.zip rest).all (fun (a,b) => near a.2.x b.1.x)
   | _, _ => false
 
+private def curvedBezierOffsetMatches (curve : DerivedGeometry.Cubic) (distance : Float)
+    (o : Observation) : Bool :=
+  open Constraints in
+  match (resolvedFigures o "offset").mapM observedLine with
+  | some edges =>
+    let regular := (List.range 129).map (fun n => Float.ofNat n / 128)
+    let nearStart := (List.range 28).map (fun n => 1 / Float.ofNat (2^n))
+    (regular ++ nearStart).all fun t =>
+      match curve.offsetAt distance t with
+      | .error _ => false
+      | .ok point => edges.any fun (a,b) =>
+        let axis := sub b a
+        let denominator := dot axis axis
+        let t := max 0 (min 1 (dot (sub point a) axis / denominator))
+        let delta := sub point (add a (scale t axis))
+        denominator > 0 && norm delta.x delta.y ≤ 0.020001
+  | none => false
+
+private def lineAt (o : Observation) (id : String) (ax ay bx by_ : Float) : Bool :=
+  match (figure o id "line").map (·.points) with
+  | some [a,b] => atPoint a ax ay && atPoint b bx by_
+  | _ => false
+
 private def joinFrame (f : Figure) (finish : Bool) :
     Option (Constraints.Point Float × Constraints.Point Float) :=
   open Constraints in do
@@ -393,7 +416,14 @@ private def ellipseMatches (firstAxis secondAxis angle : Float) (parameter : Opt
         node.id == id && node.kind == "constraint" && node.targets == ["ellipse"]))
 
 def scenarios : List Scenario :=
-  [⟨"support-distance", succeed supportSolution⟩,
+  [⟨"zero-add", reject (some "invalidValue")⟩,
+   ⟨"zero-bind", reject (some "invalidValue")⟩,
+   ⟨"zero-update", reject (some "invalidValue")⟩,
+   ⟨"zero-set-parameter", reject (some "invalidValue")⟩,
+   ⟨"zero-update-parameter", reject (some "invalidValue")⟩,
+   ⟨"zero-delete-parameter", reject (some "invalidValue")⟩,
+   ⟨"zero-convert", reject (some "invalidValue")⟩,
+   ⟨"support-distance", succeed supportSolution⟩,
    ⟨"support-distance-reordered", succeed supportSolution⟩,
    ⟨"fixed-circle", succeed fixedCircleSolution⟩,
    ⟨"fixed-circle-reversed", succeed fixedCircleSolution⟩,
@@ -423,6 +453,7 @@ def scenarios : List Scenario :=
    ⟨"line-offset-right", succeed (lineOffsetMatches (-2))⟩,
    ⟨"arc-offset-inward", succeed arcOffsetMatches⟩,
    ⟨"bezier-offset-left", succeed (straightBezierOffsetMatches 6)⟩,
+   ⟨"bezier-offset-short-handle", succeed (straightBezierOffsetMatches 20)⟩,
    ⟨"bezier-offset-nonuniform", succeed (straightBezierOffsetMatches 10)⟩,
    ⟨"concave-fillet", fun o =>
       reject none o ++ [("preflight", o.preflight == some (Geometry.filletPreflight
@@ -478,6 +509,25 @@ def scenarios : List Scenario :=
    ⟨"offset-join-marker-cannot-switch-to-arc", fun o => reject none o ++
       [("same-stitch-position", o.marker_count == 1 &&
         o.marker_positions.any (fun p => atPoint p (5 + (0.5 : Float).sqrt) (-(0.5 : Float).sqrt)))]⟩,
+   ⟨"touching-mixed-offset", fun o => reject none o ++
+      [("contact", o.error.any (·.contains "closed offset intersects itself"))]⟩,
+   ⟨"clipboard-namespace-prefix", succeed (fun o =>
+      pointAt o "entity:copy-test:selected" 8 7 && (figure o "entity:copy-test:unselected" "point").isNone)⟩,
+   ⟨"curved-bezier-offset-error",
+      succeed (curvedBezierOffsetMatches ⟨⟨0,0⟩, ⟨2,1⟩, ⟨19,18⟩, ⟨20,-5⟩⟩ 0.3)⟩,
+   ⟨"curved-bezier-offset-short-handle",
+      succeed (curvedBezierOffsetMatches ⟨⟨0,0⟩, ⟨0.001,0⟩, ⟨10,1⟩, ⟨20,2⟩⟩ (-1))⟩,
+   ⟨"curved-bezier-offset-foldback", fun o => reject none o ++
+      [("foldback", o.error.any (·.contains "the Bézier offset folds back"))]⟩,
+   ⟨"equal-length-cycle", succeed (fun o => o.remaining_degrees == [10,10,10])⟩,
+   ⟨"symmetric-fixed-second", succeed (fun o =>
+      pointAt o "free" 5 3 && pointAt o "fixed" (-5) 3 && lineAt o "axis" 0 (-10) 0 10)⟩,
+   ⟨"line-distance-fixed-second", succeed (fun o =>
+      lineAt o "free" 0 (-5) 10 (-5) && lineAt o "fixed" 0 10 10 10)⟩,
+   ⟨"tangent-to-fixed-arc", succeed (fun o =>
+      lineAt o "line" 5 (-5) 5 0 && (figure o "arc" "arc").any (fun arc =>
+        arc.points.any (fun point => atPoint point 0 0) && arc.radius.any (near · 5) &&
+        arc.start_degrees.any (near · 0) && arc.sweep_degrees.any (near · 90)))⟩,
    ⟨"horizontal-distance-cycles", succeed (fun o => o.remaining_degrees == List.replicate 5 6)⟩,
    ⟨"vertical-distance-cycles", succeed (fun o => o.remaining_degrees == List.replicate 5 6)⟩,
    ⟨"self-crossing-offset", reject⟩,
@@ -517,6 +567,7 @@ private def entityIdsMatch (scenario : Scenario) (o : Observation) : Bool :=
     | "stitch-guide-ownership" => sameIds ("guide-a" :: "guide-b" :: before)
     | "duplicate-references" | "paste-references" => true
     | "delete-references" | "delete-nested-references" => sameIds (before.filter (· != "entity:edge"))
+    | "clipboard-namespace-prefix" => sameIds ("entity:copy-test:selected" :: before)
     | "deleted-dimension-annotation" => sameIds (before.filter (· != "old"))
     | "reused-dimension-id" => sameIds ("new" :: before.filter (· != "old"))
     | _ => sameIds before

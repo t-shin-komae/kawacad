@@ -1096,12 +1096,19 @@ pub(super) fn ensure_stitch_start_points_preserve_targets(
                     && old.target_id == marker.target_id
                     && old.resolved_index == marker.resolved_index
             })
-            && stitch_start_target_entity(previous, marker).is_ok_and(|old| old.id != target.id)
         {
-            return Err(CommandError::InvalidValue {
-                field: "stitch start point resolvedIndex",
-                reason: "edit would replace the referenced stitch geometry",
-            });
+            if let Ok(old) = stitch_start_target_entity(previous, marker) {
+                if old.id != target.id
+                    || std::mem::discriminant(&old.kind) != std::mem::discriminant(&target.kind)
+                    || previous.offset_piece_origin(&marker.target_id, &old.id)?
+                        != candidate.offset_piece_origin(&marker.target_id, &target.id)?
+                {
+                    return Err(CommandError::InvalidValue {
+                        field: "stitch start point resolvedIndex",
+                        reason: "edit would replace the referenced stitch geometry",
+                    });
+                }
+            }
         }
     }
     Ok(())
