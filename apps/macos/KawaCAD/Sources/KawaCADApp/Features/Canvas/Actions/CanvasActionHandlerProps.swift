@@ -94,7 +94,7 @@ extension CanvasActionHandler {
     LeatherCanvasInteractionInput(
       isSettingPartOrigin: inspectorPresentation.isSettingPartOrigin,
       freeTextInlineEditRequestID: canvasPresentation.freeTextInlineEditRequestID,
-      stitchGuideStartCurve: stitchGuideStartCurve
+      stitchGuideStartPath: stitchGuideStartPath
     )
   }
 
