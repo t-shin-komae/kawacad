@@ -1192,8 +1192,7 @@ fn registration_mark_part(document: &ProjectDocument, point: Point2) -> Option<u
                 return None;
             }
             for ids in &part.hole_entity_id_groups {
-                let hole = closed_loop_from_ids(document, ids)?;
-                if point_inside_or_on_boundary(point, &hole.vertices) {
+                if registration_hole_contains(document, ids, point)? {
                     return None;
                 }
             }
@@ -1201,6 +1200,21 @@ fn registration_mark_part(document: &ProjectDocument, point: Point2) -> Option<u
         });
     let index = indices.next()?;
     indices.next().is_none().then_some(index)
+}
+
+fn registration_hole_contains(
+    document: &ProjectDocument,
+    ids: &[String],
+    point: Point2,
+) -> Option<bool> {
+    if let [id] = ids {
+        if let EntityKind::Circle(circle) = document.entity(id)?.kind {
+            let distance = (point.x_mm - circle.center.x_mm).hypot(point.y_mm - circle.center.y_mm);
+            return Some(distance <= circle.radius_mm + PART_GEOMETRY_TOLERANCE_MM);
+        }
+    }
+    let hole = closed_loop_from_ids(document, ids)?;
+    Some(point_inside_or_on_boundary(point, &hole.vertices))
 }
 
 fn unique_containing_part_index(document: &ProjectDocument, point: Point2) -> Option<usize> {
