@@ -850,6 +850,60 @@ struct EditorLiveTests {
     #expect(String(decoding: pdfData, as: UTF8.self).contains("h S"))
   }
 
+  @Test("円弧の両端を線分にスナップし、一致拘束付きで確定する")
+  func snappedArcConnectsChord() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    let left = ModelPoint(xMM: -20, yMM: 0)
+    let right = ModelPoint(xMM: 20, yMM: 0)
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(true)
+    canvas.activateTool(.line)
+    try click(left, in: editor)
+    try click(right, in: editor)
+    let chord = try #require(document.entities.first)
+    let baselineConstraints = document.constraints
+    canvas.activateTool(.arc)
+    try click(.init(xMM: 3, yMM: 33), in: editor)
+    try click(left, in: editor)
+    for point in [
+      ModelPoint(xMM: -40, yMM: 33), .init(xMM: 0, yMM: 72), .init(xMM: 42, yMM: 33),
+    ] {
+      canvas.handleCanvasHover(point)
+    }
+    try click(right, in: editor)
+    let arc = try #require(document.entities.first { $0.kind == .arc })
+    #expect(document.constraints.filter { $0.rawKind == "coincident" }.count == 2)
+    guard case .arc(let center, _, _, let sweep) = arc.geometry else { return }
+    #expect(abs(center.xMM) < 1e-7)
+    #expect(abs(sweep) > .pi)
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.entities.count == 1)
+    #expect(document.constraints == baselineConstraints)
+    editor.actions.uiBindings.menu.redo()
+    #expect(document.entities.count == 2)
+    #expect(document.constraints.count == baselineConstraints.count + 2)
+    try #require(
+      document.executeDocumentCommand(
+        factory.makeAddConstraintCommand(
+          kind: "radius", displayName: "半径",
+          targets: [CoreConstraintTarget.entity(arc.id).jsonObject],
+          value: ["fixedMm": 42])))
+    let updated = try #require(document.entities.first { $0.id == arc.id })
+    guard case .arc(let updatedCenter, let radius, let start, let updatedSweep) = updated.geometry
+    else { return }
+    #expect(abs(radius - 42) < 1e-7)
+    let leftEnd = updatedCenter.translatedBy(dxMM: radius * cos(start), dyMM: radius * sin(start))
+    let rightEnd = updatedCenter.translatedBy(
+      dxMM: radius * cos(start + updatedSweep), dyMM: radius * sin(start + updatedSweep))
+    let updatedChord = try #require(document.entities.first { $0.id == chord.id })
+    guard case .line(let chordStart, let chordEnd, _) = updatedChord.geometry else { return }
+    #expect(CanvasInteractionFeature.distance(leftEnd, chordStart) < 1e-7)
+    #expect(CanvasInteractionFeature.distance(rightEnd, chordEnd) < 1e-7)
+  }
+
   @Test("底と側面に同数の穴を置き、別々のパーツに保存する")
   func pairedStitchCountOnCircleAndLine() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

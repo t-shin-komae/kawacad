@@ -28,11 +28,12 @@ extension CanvasActionHandler {
     center: ModelPoint,
     start: ModelPoint,
     end: ModelPoint,
-    sweepReferenceRad: Double
-  ) {
+    sweepReferenceRad: Double,
+    connections: [(CoreControlPoint, CoreConstraintTarget)]
+  ) -> Bool {
     guard cadSession.hasDocument else {
       statusMessage = AppStrings.tr("status.document_disconnected")
-      return
+      return false
     }
     guard
       let request = commandFactory.makeAddArcEntityCommand(
@@ -41,20 +42,22 @@ extension CanvasActionHandler {
         end: end,
         sweepReferenceRad: sweepReferenceRad,
         layerID: activeDrawingLayerID(for: .arc),
-        styleID: drawingSharedStyleID(for: .arc)
+        styleID: drawingSharedStyleID(for: .arc),
+        connections: connections
       )
     else {
       statusMessage = AppStrings.tr("status.arc_requires_distinct_start_and_sweep")
-      return
+      return false
     }
     let success = executeDocumentCommand(request)
     guard success, let createdEntityID = currentDocumentState?.mutation?.created.entityIDs.last
     else {
-      return
+      return false
     }
     canvasPresentation.setPrimaryEntityID(createdEntityID)
     canvasPresentation.setEntityIDs([createdEntityID])
     statusMessage = AppStrings.tr("status.arc_added_with_edit_hint")
+    return true
   }
 
   func applyRoundHoleCommand(center: ModelPoint) {
@@ -328,29 +331,74 @@ extension CanvasActionHandler {
     to point: ModelPoint,
     modifiers: CanvasPlacementModifiers = CanvasPlacementModifiers()
   ) -> ModelPoint? {
-    let candidate = drawingPlacementPoint(point, modifiers: modifiers)
-    guard CanvasInteractionFeature.distance(center, candidate) > 0.0001 else {
-      return nil
-    }
-    return candidate
+    let candidate =
+      arcEndpointTarget(modifiers) == nil
+      ? drawingPlacementPoint(point, modifiers: modifiers) : point
+    return CanvasInteractionFeature.distance(center, candidate) > 0.0001 ? candidate : nil
   }
 
-  func arcPlacementEndPoint(
-    center: ModelPoint,
-    start: ModelPoint,
-    to point: ModelPoint,
-    previousSweepAngleRad: Double?,
-    modifiers: CanvasPlacementModifiers
-  ) -> ArcPlacementResult? {
-    let candidate = drawingPlacementPoint(point, modifiers: modifiers)
-    return CanvasInteractionFeature.arcPlacementEndPoint(
-      center: center,
-      start: start,
-      candidate: candidate,
-      previousSweepAngleRad: previousSweepAngleRad,
-      forceAxis: modifiers.forceAxis,
-      angleSnapStepRad: Self.arcAngleSnapStepRad
-    )
+  func arcEndpointTarget(_ modifiers: CanvasPlacementModifiers) -> CanvasSelectionTarget? {
+    guard let target = modifiers.pointSnapTarget, target.isPointTarget,
+      entities.contains(where: { $0.id == target.entityID && $0.derivedElementID == nil })
+    else { return nil }
+    switch target.controlPoint {
+    case nil, .start, .end, .arcStart, .arcEnd: return target
+    default: return nil
+    }
+  }
+
+  func connectedArcPlacement(
+    center: ModelPoint, start: ModelPoint, to point: ModelPoint,
+    endTarget: CanvasSelectionTarget?, modifiers: CanvasPlacementModifiers
+  ) -> ConnectedArcPlacement? {
+    let startAttached = canvasPresentation.draftArcStartTarget != nil
+    var adjustedCenter = center
+    var adjustedStart = start
+    if endTarget != nil {
+      let endRadius = CanvasInteractionFeature.distance(center, point)
+      guard CanvasInteractionFeature.distance(start, point) > 0.0001 else { return nil }
+      if startAttached {
+        if canvasPresentation.draftArcCenterPinned {
+          guard abs(endRadius - CanvasInteractionFeature.distance(center, start)) <= 1e-7
+          else { return nil }
+        } else {
+          let dx = point.xMM - start.xMM
+          let dy = point.yMM - start.yMM
+          let midX = start.xMM + dx / 2
+          let midY = start.yMM + dy / 2
+          let projection =
+            ((center.xMM - midX) * dx + (center.yMM - midY) * dy) / (dx * dx + dy * dy)
+          adjustedCenter = center.translatedBy(dxMM: -projection * dx, dyMM: -projection * dy)
+        }
+      } else {
+        let startRadius = CanvasInteractionFeature.distance(center, start)
+        guard endRadius > 0.0001, startRadius > 0.0001 else { return nil }
+        let scale = endRadius / startRadius
+        adjustedStart = center.translatedBy(
+          dxMM: (start.xMM - center.xMM) * scale, dyMM: (start.yMM - center.yMM) * scale)
+      }
+    }
+    let candidate = endTarget == nil ? drawingPlacementPoint(point, modifiers: modifiers) : point
+    guard
+      let end = CanvasInteractionFeature.arcPlacementEndPoint(
+        center: adjustedCenter, start: adjustedStart, candidate: candidate,
+        previousSweepAngleRad: canvasPresentation.draftArcSweepAngleRad,
+        forceAxis: endTarget == nil && modifiers.forceAxis,
+        angleSnapStepRad: Self.arcAngleSnapStepRad)
+    else { return nil }
+    return ConnectedArcPlacement(
+      center: adjustedCenter, start: adjustedStart, end: end,
+      connections: [startAttached ? adjustedStart : nil, endTarget != nil ? end.point : nil]
+        .compactMap { $0 })
+  }
+
+  func arcPlacementFailure(endTarget: CanvasSelectionTarget?) -> String {
+    if endTarget != nil, canvasPresentation.draftArcCenterPinned,
+      canvasPresentation.draftArcStartTarget != nil
+    {
+      return AppStrings.tr("status.arc_end_off_pinned_circle")
+    }
+    return AppStrings.tr("status.arc_end_must_differ_angle")
   }
 
   func linePlacementEndPoint(
@@ -392,4 +440,11 @@ extension CanvasActionHandler {
       activePatternDrawingStyleID: activePatternDrawingStyleID
     )
   }
+}
+
+struct ConnectedArcPlacement {
+  let center: ModelPoint
+  let start: ModelPoint
+  let end: ArcPlacementResult
+  let connections: [ModelPoint]
 }

@@ -504,6 +504,7 @@
 "status.arc_start_must_differ_from_center" = "円弧の開始点は中心と異なる位置を指定してください";
 "status.arc_click_end_point" = "円弧の終点をクリックします。";
 "status.arc_end_must_differ_angle" = "円弧の終点は開始点と異なる角度を指定してください";
+"status.arc_end_off_pinned_circle" = "中心を固定したまま両端に接続できません。同じ半径上の終点を指定してください";
 "status.rectangle_requires_area" = "幅と高さがある矩形を指定してください";
 "canvas.rectangle_width" = "幅";
 "canvas.rectangle_height" = "高さ";

@@ -195,6 +195,7 @@ struct CanvasInteractionController {
   private var hoveredConstraintTarget: CanvasSelectionTarget?
   private var constraintHoverPoint: CGPoint?
   private var interactionState = CanvasInteractionState()
+  private(set) var pointSnapTarget: CanvasSelectionTarget?
   private var snapIndicatorPoint: ModelPoint?
   private var snapKind: CanvasSnapKind = .point
   private var snapSuppressionPoint: ModelPoint?
@@ -231,14 +232,17 @@ struct CanvasInteractionController {
   }
 
   mutating func updateSnap(
-    indicator: ModelPoint?, kind: CanvasSnapKind = .point, suppression: ModelPoint?
+    indicator: ModelPoint?, kind: CanvasSnapKind = .point, suppression: ModelPoint?,
+    target: CanvasSelectionTarget? = nil
   ) {
     snapIndicatorPoint = indicator
     snapKind = kind
+    pointSnapTarget = target
     snapSuppressionPoint = suppression
   }
 
   mutating func clearSnap() {
+    pointSnapTarget = nil
     snapIndicatorPoint = nil
     snapSuppressionPoint = nil
   }

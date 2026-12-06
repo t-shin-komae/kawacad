@@ -611,45 +611,45 @@ extension CanvasActionHandler {
       guard let center = canvasPresentation.draftStartPoint else {
         canvasPresentation.setDraftStartPoint(point)
         canvasPresentation.setDraftCurrentPoint(point)
-        canvasPresentation.setDraftArcStartPoint(nil)
-        canvasPresentation.setDraftArcSweepAngle(nil)
+        canvasPresentation.draftArcCenterPinned = modifiers.pointSnapTarget?.isPointTarget == true
         statusMessage = CanvasTool.arc.placementContinuationMessage
         return
       }
 
-      guard let startPoint = canvasPresentation.draftArcStartPoint else {
-        guard
-          let startPoint = arcPlacementStartPoint(center: center, to: point, modifiers: modifiers)
+      guard let start = canvasPresentation.draftArcStartPoint else {
+        guard let start = arcPlacementStartPoint(center: center, to: point, modifiers: modifiers)
         else {
           statusMessage = AppStrings.tr("status.arc_start_must_differ_from_center")
           return
         }
-        canvasPresentation.setDraftArcStartPoint(startPoint)
-        canvasPresentation.setDraftCurrentPoint(startPoint)
-        canvasPresentation.setDraftArcSweepAngle(nil)
+        canvasPresentation.draftArcStartTarget = arcEndpointTarget(modifiers)
+        canvasPresentation.setDraftArcStartPoint(start)
+        canvasPresentation.setDraftCurrentPoint(start)
         statusMessage = AppStrings.tr("status.arc_click_end_point")
         return
       }
 
+      let endTarget = arcEndpointTarget(modifiers)
       guard
-        let placement = arcPlacementEndPoint(
-          center: center,
-          start: startPoint,
-          to: point,
-          previousSweepAngleRad: canvasPresentation.draftArcSweepAngleRad,
-          modifiers: modifiers
-        )
+        let placement = connectedArcPlacement(
+          center: center, start: start, to: point, endTarget: endTarget, modifiers: modifiers)
       else {
-        statusMessage = AppStrings.tr("status.arc_end_must_differ_angle")
+        statusMessage = arcPlacementFailure(endTarget: endTarget)
         return
       }
-      clearPlacementDraft()
-      applyArcEntityCommand(
-        center: center,
-        start: startPoint,
-        end: placement.point,
-        sweepReferenceRad: placement.sweepAngleRad
-      )
+      var connections: [(CoreControlPoint, CoreConstraintTarget)] = []
+      if let startTarget = canvasPresentation.draftArcStartTarget {
+        connections.append((.start, startTarget.wireTarget))
+      }
+      if let endTarget {
+        connections.append((.end, endTarget.wireTarget))
+      }
+      if applyArcEntityCommand(
+        center: placement.center, start: placement.start, end: placement.end.point,
+        sweepReferenceRad: placement.end.sweepAngleRad, connections: connections)
+      {
+        clearPlacementDraft()
+      }
 
     case .regularPentagon, .regularHexagon, .regularOctagon:
       let vertex = drawingPlacementPoint(point, modifiers: modifiers)
@@ -815,17 +815,18 @@ extension CanvasActionHandler {
       canvasPresentation.setDraftCurrentPoint(drawingPlacementPoint(point, modifiers: modifiers))
     } else if canvasPresentation.selectedTool == .arc {
       if let arcStartPoint = canvasPresentation.draftArcStartPoint {
-        let placement = arcPlacementEndPoint(
-          center: start,
-          start: arcStartPoint,
-          to: point,
-          previousSweepAngleRad: canvasPresentation.draftArcSweepAngleRad,
-          modifiers: modifiers
+        let endTarget = arcEndpointTarget(modifiers)
+        let placement = connectedArcPlacement(
+          center: start, start: arcStartPoint, to: point, endTarget: endTarget, modifiers: modifiers
         )
-        canvasPresentation.setDraftCurrentPoint(placement?.point)
+        canvasPresentation.draftConnectedArc = placement
+        canvasPresentation.setDraftCurrentPoint(placement?.end.point)
         if let placement {
-          canvasPresentation.setDraftArcSweepAngle(placement.sweepAngleRad)
+          canvasPresentation.setDraftArcSweepAngle(placement.end.sweepAngleRad)
         }
+        statusMessage =
+          placement == nil && endTarget != nil
+          ? arcPlacementFailure(endTarget: endTarget) : AppStrings.tr("status.arc_click_end_point")
       } else {
         canvasPresentation.setDraftCurrentPoint(
           arcPlacementStartPoint(center: start, to: point, modifiers: modifiers))
