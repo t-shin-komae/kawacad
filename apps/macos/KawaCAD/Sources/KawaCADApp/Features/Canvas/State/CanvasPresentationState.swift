@@ -46,6 +46,9 @@ final class CanvasPresentationState: ObservableObject {
   @Published private(set) var draftCurrentPoint: ModelPoint?
   @Published var draftEllipseAxisPoint: ModelPoint?
   @Published private(set) var draftArcStartPoint: ModelPoint?
+  var draftArcCenterPinned = false
+  var draftArcStartTarget: CanvasSelectionTarget?
+  @Published var draftConnectedArc: ConnectedArcPlacement?
   @Published private(set) var draftArcSweepAngleRad: Double?
   @Published private(set) var zoomScale = 1.0
   @Published private(set) var panOffset: CGSize = .zero
@@ -306,6 +309,9 @@ final class CanvasPresentationState: ObservableObject {
     draftCurrentPoint = nil
     draftEllipseAxisPoint = nil
     draftArcStartPoint = nil
+    draftArcCenterPinned = false
+    draftArcStartTarget = nil
+    draftConnectedArc = nil
     draftArcSweepAngleRad = nil
   }
 

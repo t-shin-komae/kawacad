@@ -72,7 +72,8 @@ extension CanvasActionHandler {
         draftBezierPoints: canvasPresentation.draftBezierPoints,
         draftCurrentPoint: canvasPresentation.draftCurrentPoint,
         draftArcSweepAngleRad: canvasPresentation.draftArcSweepAngleRad,
-        leatherPreview: leatherPatternPreview
+        leatherPreview: leatherPatternPreview,
+        connectedArc: canvasPresentation.draftConnectedArc
       ),
       viewport: LeatherCanvasViewportDisplay(
         viewMode: canvasPresentation.viewMode,

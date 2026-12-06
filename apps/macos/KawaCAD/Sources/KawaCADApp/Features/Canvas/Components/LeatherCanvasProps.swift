@@ -44,6 +44,7 @@ struct LeatherCanvasDraftDisplay {
   let draftCurrentPoint: ModelPoint?
   let draftArcSweepAngleRad: Double?
   var leatherPreview: LeatherPatternPreview?
+  var connectedArc: ConnectedArcPlacement?
 }
 
 struct LeatherCanvasViewportDisplay {
@@ -195,6 +196,7 @@ extension CanvasGeometrySource {
   var viewMode: CanvasViewMode { renderInput.viewport.viewMode }
   var selectedTool: CanvasTool { renderInput.draft.selectedTool }
   var draftStartPoint: ModelPoint? { renderInput.draft.draftStartPoint }
+  var connectedArc: ConnectedArcPlacement? { renderInput.draft.connectedArc }
   var draftArcStartPoint: ModelPoint? { renderInput.draft.draftArcStartPoint }
   var draftCurrentPoint: ModelPoint? { renderInput.draft.draftCurrentPoint }
   var draftArcSweepAngleRad: Double? { renderInput.draft.draftArcSweepAngleRad }

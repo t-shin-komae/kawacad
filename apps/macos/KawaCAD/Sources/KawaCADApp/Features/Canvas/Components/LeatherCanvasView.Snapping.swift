@@ -29,7 +29,7 @@ extension LeatherCanvasView {
         to: rawPoint, in: pageRect, excluding: excludedTarget, on: stitchGuideStartPath)
     {
       interactionController.updateSnap(
-        indicator: nearest.point, kind: nearest.kind, suppression: nil)
+        indicator: nearest.point, kind: nearest.kind, suppression: nil, target: nearest.target)
       return nearest.point
     }
     guard gridSnapEnabled else {
@@ -80,25 +80,31 @@ extension LeatherCanvasView {
     in pageRect: CGRect,
     excluding excludedTarget: CanvasSelectionTarget?,
     on curve: StitchGuidePath?
-  ) -> (point: ModelPoint, kind: CanvasSnapKind)? {
+  ) -> (point: ModelPoint, kind: CanvasSnapKind, target: CanvasSelectionTarget?)? {
     let thresholdMM = 10.0 / canvasScale(in: pageRect)
     let entities = visibleEntities
     let entitySnapPoints = entities.flatMap(\.snapPointTargets).compactMap {
       item
-        -> (point: ModelPoint, kind: CanvasSnapKind, distanceMM: Double)? in
+        -> (
+          point: ModelPoint, kind: CanvasSnapKind, distanceMM: Double,
+          target: CanvasSelectionTarget?
+        )? in
       let distanceMM = distance(item.point, point)
       guard distanceMM <= thresholdMM, item.target == nil || item.target != excludedTarget else {
         return nil
       }
-      return (item.point, item.target == nil ? .midpoint : .point, distanceMM)
+      return (item.point, item.target == nil ? .midpoint : .point, distanceMM, item.target)
     }
     let intersections = lineIntersectionSnapPoints(
       near: point, radiusMM: thresholdMM, entities: entities
     )
-    .compactMap { candidate -> (point: ModelPoint, kind: CanvasSnapKind, distanceMM: Double)? in
+    .compactMap {
+      candidate -> (
+        point: ModelPoint, kind: CanvasSnapKind, distanceMM: Double, target: CanvasSelectionTarget?
+      )? in
       let distanceMM = distance(candidate, point)
       guard distanceMM <= thresholdMM else { return nil }
-      return (candidate, .intersection, distanceMM)
+      return (candidate, .intersection, distanceMM, nil)
     }
     let candidates = (entitySnapPoints + intersections).filter { candidate in
       guard let curve else { return true }
@@ -113,7 +119,7 @@ extension LeatherCanvasView {
         if first.kind == second.kind { return first.distanceMM < second.distanceMM }
         return first.kind.priority < second.kind.priority
       }
-      .map { ($0.point, $0.kind) }
+      .map { ($0.point, $0.kind, $0.target) }
   }
 
   private func lineIntersectionSnapPoints(
