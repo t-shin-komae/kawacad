@@ -72,13 +72,13 @@ struct StitchGuidePath {
     return Self(ordered)
   }
 
-  func span(from start: Double, to end: Double, forward: Bool) -> Double {
+  private func span(from start: Double, to end: Double, forward: Bool) -> Double {
     let distance = (end - start) * (forward ? 1 : -1)
     if closed { return distance < 0 ? 1 + distance : distance }
     return abs(distance)
   }
 
-  func fraction(from start: Double, moving distance: Double, forward: Bool) -> Double {
+  private func fraction(from start: Double, moving distance: Double, forward: Bool) -> Double {
     let position = start + (forward ? distance : -distance)
     return closed ? position - floor(position) : position
   }
@@ -96,6 +96,46 @@ struct StitchGuidePath {
       }
     }
     return closestFraction
+  }
+
+  func fraction(near point: ModelPoint, within tolerance: Double) -> Double? {
+    guard let fraction = fraction(near: point),
+      CanvasInteractionFeature.distance(self.point(at: fraction), point) <= tolerance
+    else { return nil }
+    return fraction
+  }
+
+  func interval(from start: Double, to end: Double, forward: Bool) -> Interval {
+    Interval(path: self, start: start, end: end, forward: closed ? forward : end >= start)
+  }
+
+  struct Interval {
+    fileprivate let path: StitchGuidePath
+    fileprivate let start: Double
+    fileprivate let end: Double
+    fileprivate let forward: Bool
+
+    private var span: Double { path.span(from: start, to: end, forward: forward) }
+
+    var length: Double { span * path.length }
+    var endPoint: ModelPoint { path.point(at: end) }
+
+    func points(sampleCount: Int) -> [ModelPoint] {
+      let span = self.span
+      return (0...sampleCount).map { sample in
+        path.point(
+          at: path.fraction(
+            from: start, moving: span * Double(sample) / Double(sampleCount), forward: forward))
+      }
+    }
+
+    func contains(_ point: ModelPoint) -> Bool {
+      guard let fraction = path.fraction(near: point, within: 1e-6) else { return false }
+      let along = path.span(from: start, to: fraction, forward: forward)
+      return along <= span + 1e-9
+        && (path.closed
+          || (fraction >= min(start, end) - 1e-9 && fraction <= max(start, end) + 1e-9))
+    }
   }
 
   func point(at fraction: Double) -> ModelPoint {
