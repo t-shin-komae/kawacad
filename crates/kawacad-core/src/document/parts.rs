@@ -826,20 +826,17 @@ impl ProjectDocument {
         }
         for group in groups {
             let target = &group.target_id;
-            if !self.entity(target).is_some_and(|entity| {
-                matches!(
-                    entity.kind,
-                    EntityKind::LineSegment(_) | EntityKind::Arc(_) | EntityKind::Circle(_)
-                )
-            }) && !self
-                .derived_element(target)
-                .is_some_and(|entity| matches!(entity.kind, DerivedElementKind::OffsetCurve(_)))
-            {
-                return Err(CommandError::InvalidValue {
-                    field: "stitch guides",
-                    reason: "target must be a stitch line",
-                });
-            }
+            let targets = std::iter::once(target)
+                .chain(&group.additional_target_ids)
+                .map(|id| {
+                    self.stitch_guide_target_pieces(id)
+                        .map(|pieces| (id.clone(), pieces))
+                        .ok_or(CommandError::InvalidValue {
+                            field: "stitch guides",
+                            reason: "target must be a stitch line",
+                        })
+                })
+                .collect::<CommandResult<Vec<_>>>()?;
             if !(2..=1000).contains(&group.points.len())
                 || group
                     .points
@@ -851,12 +848,36 @@ impl ProjectDocument {
                     reason: "a group must contain 2 to 1,000 points",
                 });
             }
-            let part = self.parts.iter().position(|part| {
-                part.entity_ids.contains(target) || part.derived_element_ids.contains(target)
-            });
+            let owner = |target: &str| {
+                self.parts.iter().position(|part| {
+                    part.entity_ids.iter().any(|id| id == target)
+                        || part.derived_element_ids.iter().any(|id| id == target)
+                })
+            };
+            let part = owner(target);
+            if group
+                .additional_target_ids
+                .iter()
+                .any(|id| owner(id) != part)
+            {
+                return Err(CommandError::InvalidValue {
+                    field: "stitch guides",
+                    reason: "all selected stitch sections must belong to the same part",
+                });
+            }
             for point in group.points {
                 let id = point.id.clone();
+                let EntityKind::Point(position) = point.kind else {
+                    unreachable!()
+                };
+                let anchor = self.anchor_stitch_guide(position, &targets).ok_or(
+                    CommandError::InvalidValue {
+                        field: "stitch guides",
+                        reason: "guide must be on the selected stitch line",
+                    },
+                )?;
                 self.add_entity(point)?;
+                self.stitch_guide_anchors.insert(id.clone(), anchor);
                 if let Some(index) = part {
                     self.parts[index].entity_ids.push(id);
                 }

@@ -67,6 +67,21 @@
       },
       "default": []
     },
+    "stitchGuideAnchors": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["targetId", "positionRatio"],
+        "properties": {
+          "targetId": { "$ref": "#/$defs/id" },
+          "resolvedIndex": { "type": "integer", "minimum": 0 },
+          "positionRatio": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      },
+      "default": {}
+    },
     "stitchStartPoints": {
       "type": "array",
       "items": {

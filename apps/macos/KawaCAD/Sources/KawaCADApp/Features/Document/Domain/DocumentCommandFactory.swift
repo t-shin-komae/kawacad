@@ -1323,7 +1323,7 @@ struct DocumentCommandFactory {
   }
 
   func makeStitchGuidesCommand(
-    _ groups: [(targetID: String, positions: [ModelPoint])],
+    _ groups: [(targetID: String, additionalTargetIDs: [String], positions: [ModelPoint])],
     layerID: String,
     styleID: String?
   ) -> DocumentCommandRequest {
@@ -1337,7 +1337,11 @@ struct DocumentCommandFactory {
         if let styleID { entity["styleId"] = styleID }
         return entity
       }
-      return ["targetId": group.targetID, "points": points]
+      return [
+        "targetId": group.targetID,
+        "additionalTargetIds": group.additionalTargetIDs,
+        "points": points,
+      ]
     }
     return DocumentCommandRequest(
       payload: ["kind": "placeStitchGuides", "payload": payload],

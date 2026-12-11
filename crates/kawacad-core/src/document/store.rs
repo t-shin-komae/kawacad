@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use crate::constraints::Constraint;
 use crate::derived::DerivedElement;
 use crate::free_text::FreeText;
@@ -11,6 +13,7 @@ use crate::round_holes::RoundHole;
 use crate::shared_styles::SharedStyle;
 use crate::stitch_start_points::StitchStartPoint;
 
+use super::stitch_guides::StitchGuideAnchor;
 use super::{DocumentMetadata, DocumentWarning, FILE_FORMAT_VERSION, SCHEMA_VERSION};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -49,6 +52,8 @@ pub struct DocumentStore {
     /// 縫い線へ紐づく縫い始め点。
     #[serde(default)]
     pub(crate) stitch_start_points: Vec<StitchStartPoint>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) stitch_guide_anchors: BTreeMap<String, StitchGuideAnchor>,
     /// パラメトリック拘束。
     pub(crate) constraints: Vec<Constraint>,
     /// 作図データ本体から分離した表示補助メタデータ。
@@ -75,6 +80,7 @@ impl DocumentStore {
             free_texts: Vec::new(),
             round_holes: Vec::new(),
             stitch_start_points: Vec::new(),
+            stitch_guide_anchors: BTreeMap::new(),
             constraints: Vec::new(),
             view_annotations: ViewAnnotations::default(),
             document_warnings: Vec::new(),
@@ -97,6 +103,7 @@ impl PartialEq for DocumentStore {
             && self.free_texts == other.free_texts
             && self.round_holes == other.round_holes
             && self.stitch_start_points == other.stitch_start_points
+            && self.stitch_guide_anchors == other.stitch_guide_anchors
             && self.constraints == other.constraints
             && self.view_annotations == other.view_annotations
     }

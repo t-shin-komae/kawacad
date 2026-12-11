@@ -222,7 +222,12 @@ impl ProjectDocument {
         }
 
         for item in entities {
+            let anchor = staging.stitch_guide_anchors.get(&item.id).cloned();
+            let id = item.id.clone();
             self.add_entity(item)?;
+            if let Some(anchor) = anchor {
+                self.stitch_guide_anchors.insert(id, anchor);
+            }
         }
         for item in derived {
             self.add_derived_element(item)?;
@@ -385,6 +390,19 @@ impl ProjectDocument {
             derived.id = derived_map[id].clone();
             remap_derived_sources(&mut derived, &entity_map, &derived_map);
             self.add_derived_element(derived)?;
+        }
+
+        for (original, copy) in &entity_map {
+            if let Some(anchor) = self.stitch_guide_anchors.get(original) {
+                if let Some(target) = entity_map
+                    .get(&anchor.target_id)
+                    .or_else(|| derived_map.get(&anchor.target_id))
+                {
+                    let mut anchor = anchor.clone();
+                    anchor.target_id = target.clone();
+                    self.stitch_guide_anchors.insert(copy.clone(), anchor);
+                }
+            }
         }
 
         let explicit_constraints = selection
@@ -1205,7 +1223,7 @@ fn remap_target(
     }
 }
 
-fn project_to_entity(point: Point2, entity: &Entity) -> Option<(f64, f64)> {
+pub(super) fn project_to_entity(point: Point2, entity: &Entity) -> Option<(f64, f64)> {
     match entity.kind {
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => {
             let dx = line.end.x_mm - line.start.x_mm;

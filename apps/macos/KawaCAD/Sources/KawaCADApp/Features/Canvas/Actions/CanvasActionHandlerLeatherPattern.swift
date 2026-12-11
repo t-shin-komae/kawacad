@@ -189,10 +189,10 @@ extension CanvasActionHandler {
         let result = guideStitches(draft, on: path),
         let targetID = stitchGuideTargetID(draft.entityID)
       else { return }
-      request = stitchGuideCommand([(targetID, result.points)])
+      request = stitchGuideCommand([(targetID, draft.additionalIDs, result.points)])
     case .pair(let draft):
       guard let results = pairedStitchResults(draft) else { return }
-      request = stitchGuideCommand(results.map { ($0.targetID, $0.points) })
+      request = stitchGuideCommand(results.map { ($0.targetID, [], $0.points) })
     case .marks(let draft):
       let symbol = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines)
       guard draft.positions.count == 2, !symbol.isEmpty else { return }
@@ -210,7 +210,7 @@ extension CanvasActionHandler {
   }
 
   private func stitchGuideCommand(
-    _ groups: [(targetID: String, positions: [ModelPoint])]
+    _ groups: [(targetID: String, additionalTargetIDs: [String], positions: [ModelPoint])]
   ) -> DocumentCommandRequest {
     commandFactory.makeStitchGuidesCommand(
       groups, layerID: activeDrawingLayerID(for: .point), styleID: drawingSharedStyleID(for: .point)

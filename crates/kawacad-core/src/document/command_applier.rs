@@ -1123,7 +1123,7 @@ pub(in crate::document) fn stitch_start_point_position(
 ) -> CommandResult<Point2> {
     let entity = stitch_start_target_entity(document, stitch_start_point)?;
     let ratio = stitch_position_ratio(stitch_start_point, &entity)?;
-    point_on_stitch_target(entity, ratio)
+    point_on_stitch_target(&entity, ratio)
 }
 
 fn stitch_position_ratio(marker: &StitchStartPoint, entity: &Entity) -> CommandResult<f64> {
@@ -1206,7 +1206,7 @@ pub(in crate::document) fn ensure_stitch_target_entity(entity: &Entity) -> Comma
     })
 }
 
-fn point_on_stitch_target(entity: Entity, ratio: f64) -> CommandResult<Point2> {
+pub(super) fn point_on_stitch_target(entity: &Entity, ratio: f64) -> CommandResult<Point2> {
     match entity.kind {
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => Ok(Point2::new(
             line.start.x_mm + (line.end.x_mm - line.start.x_mm) * ratio,

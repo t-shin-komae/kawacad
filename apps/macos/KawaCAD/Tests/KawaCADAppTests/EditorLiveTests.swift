@@ -655,6 +655,23 @@ struct EditorLiveTests {
     #expect(preview.points.count == 6)
     let finish = try #require(preview.points.last)
     #expect(CanvasInteractionFeature.distance(finish, end) < 1e-6)
+
+    canvas.commitLeatherPattern()
+    let lastGuide = try #require(document.entities.last)
+    guard case .point(let original) = lastGuide.geometry else {
+      Issue.record("最後のガイド点を確定できませんでした")
+      return
+    }
+    #expect(CanvasInteractionFeature.distance(original, end) < 1e-6)
+    let continuation = try #require(document.entities.first(where: { $0.id == "seam-1" }))
+    try #require(document.updateEntity(continuation.translatedBy(dxMM: 8, dyMM: 4)))
+    let moved = try #require(document.entities.first(where: { $0.id == lastGuide.id }))
+    guard case .point(let position) = moved.geometry else {
+      Issue.record("移動後のガイド点が見つかりません")
+      return
+    }
+    #expect(CanvasInteractionFeature.distance(position, .init(xMM: 16, yMM: 6)) < 1e-6)
+
   }
 
   @Test("菱目打ちガイドは円周を等分し、始点を重ねない")

@@ -98,4 +98,15 @@ example : fixedStitchPosition 20 0 false 2 = 2 ∧
     fixedStitchPosition 20 (-10) false 2 = -8 ∧
     fixedStitchFits 20 19 2 = false := by decide
 
+/-- 線分を平行移動すると、同じ比率で置いたガイド点も同じ量だけ移動する。 -/
+def guideCoordinateNumerator (start finish : Int) (index count : Nat) : Int :=
+  start * count + (finish - start) * index
+
+theorem guide_follows_translation (start finish delta : Int) (index count : Nat) :
+    guideCoordinateNumerator (start + delta) (finish + delta) index count =
+      guideCoordinateNumerator start finish index count + delta * count := by
+  unfold guideCoordinateNumerator
+  rw [show finish + delta - (start + delta) = finish - start by omega, Int.add_mul]
+  omega
+
 end KawaCAD.PatternElements

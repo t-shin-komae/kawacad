@@ -29,6 +29,7 @@ mod semantic_operations;
 mod shape_selection;
 mod solver;
 mod solver_search;
+mod stitch_guides;
 mod store;
 mod target_resolution;
 mod validation;
@@ -515,6 +516,7 @@ impl ProjectDocument {
             )?;
         }
         ensure_stitch_start_points_preserve_targets(previous, self)?;
+        self.update_stitch_guide_positions(previous);
         let dimensions = self
             .store
             .constraints

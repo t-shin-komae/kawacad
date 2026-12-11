@@ -1219,6 +1219,7 @@ fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
     .unwrap();
     doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
         target_id: "offset".into(),
+        additional_target_ids: vec![],
         points: vec![
             point_entity("guide-a", point(10., 3.)),
             point_entity("guide-b", point(14., 3.)),
@@ -1337,6 +1338,7 @@ fn a_constrained_arc_and_its_stitch_guides_translate_without_reshaping() {
     .unwrap();
     doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
         target_id: "chord".into(),
+        additional_target_ids: vec![],
         points: vec![
             point_entity("guide-1", point(-12., chord_y)),
             point_entity("guide-2", point(-8., chord_y)),

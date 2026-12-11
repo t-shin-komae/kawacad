@@ -2,7 +2,8 @@
 mod support;
 
 use kawacad_core::command::{
-    CommandError, ConstraintCommandErrorCode, DocumentCommand, EntityMetric,
+    CommandError, ConstraintCommandErrorCode, DocumentCommand, EntityMetric, SelectionReference,
+    StitchGuideGroup,
 };
 use kawacad_core::constraints::{
     ConstraintKind, ConstraintStatus, ConstraintTarget, ConstraintValue, ControlPointKind,
@@ -1412,6 +1413,120 @@ fn stitch_start_points_follow_circle_and_circular_offset_at_the_same_angle() {
         .unwrap();
     assert_output_has_stitch_start_marker(&document, "stitch-start:circle", point(2.0, 21.0));
     assert_output_has_stitch_start_marker(&document, "stitch-start:offset", point(2.0, 26.0));
+}
+
+#[test]
+fn stitch_guides_follow_original_sections_after_reloading_and_undo() {
+    let mut doc = document("connected guides");
+    let a = |x, y| line_entity("a", point(x, y), point(x + 10., y));
+    let b = line_entity("b", point(10., 0.), point(10., 10.));
+    for entity in [a(0., 0.), b] {
+        doc.apply_command(DocumentCommand::AddEntity(entity))
+            .unwrap();
+    }
+    let legacy = point_entity("legacy", point(3., 0.));
+    doc.apply_command(DocumentCommand::AddEntity(legacy.clone()))
+        .unwrap();
+    doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
+        target_id: "a".into(),
+        additional_target_ids: vec!["b".into()],
+        points: vec![
+            point_entity("guide-a", point(2., 0.)),
+            point_entity("guide-b", point(10., 6.)),
+        ],
+    }]))
+    .unwrap();
+    let mut doc = round_trip_json(&doc);
+    doc.apply_command(DocumentCommand::MoveEntities {
+        entity_ids: vec!["a".into()],
+        delta: point(5., 3.),
+        allow_single_line_stretch: false,
+    })
+    .unwrap();
+    let read = |doc: &ProjectDocument, id| doc.entity(id).unwrap().kind.clone();
+    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(7., 3.)));
+    assert_eq!(read(&doc, "guide-b"), EntityKind::Point(point(10., 6.)));
+    assert_eq!(doc.entity("legacy"), Some(&legacy));
+    doc.undo().unwrap();
+    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(2., 0.)));
+    doc.redo().unwrap();
+    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(7., 3.)));
+
+    doc.apply_command(DocumentCommand::UpdateEntity(point_entity(
+        "guide-a",
+        point(8., 12.),
+    )))
+    .unwrap();
+    doc.apply_command(DocumentCommand::UpdateEntity(a(10., 5.)))
+        .unwrap();
+    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(8., 12.)));
+}
+
+#[test]
+fn copied_offset_guides_follow_only_the_copied_seam() {
+    let mut source = document("offset guides");
+    source
+        .apply_command(DocumentCommand::AddEntity(line_entity(
+            "edge",
+            point(0., 0.),
+            point(10., 0.),
+        )))
+        .unwrap();
+    source
+        .apply_command(DocumentCommand::AddDerivedElement(
+            DerivedElement::offset_curve(
+                "seam",
+                None,
+                OffsetCurve {
+                    source_entity_ids: vec!["edge".into()],
+                    source_resolved_entity_ids: vec![],
+                    distance: ConstraintValue::FixedMm(3.),
+                    direction: OffsetDirection::Left,
+                },
+            ),
+        ))
+        .unwrap();
+    source
+        .apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
+            target_id: "seam".into(),
+            additional_target_ids: vec![],
+            points: vec![
+                point_entity("guide-a", point(2., 3.)),
+                point_entity("guide-b", point(6., 3.)),
+            ],
+        }]))
+        .unwrap();
+    let shared = source
+        .export_selection(SelectionReference {
+            entity_ids: ["edge", "guide-a", "guide-b"].map(str::to_owned).to_vec(),
+            derived_element_ids: vec!["seam".into()],
+            ..SelectionReference::default()
+        })
+        .unwrap();
+    let mut pasted = document("pasted guides");
+    pasted
+        .apply_command(DocumentCommand::PasteSelection {
+            clipboard_json: shared.clipboard_json,
+            id_namespace: "copy".into(),
+            delta: point(10., 0.),
+        })
+        .unwrap();
+    pasted
+        .apply_command(DocumentCommand::UpdateEntity(line_entity(
+            "entity:copy-copy:edge",
+            point(10., 5.),
+            point(20., 5.),
+        )))
+        .unwrap();
+    assert_eq!(
+        pasted.entity("entity:copy-copy:guide-a").unwrap().kind,
+        EntityKind::Point(point(12., 8.))
+    );
+    assert_eq!(
+        source.entity("guide-a").unwrap().kind,
+        EntityKind::Point(point(2., 3.))
+    );
+    assert_eq!(round_trip_json(&pasted), pasted);
 }
 
 #[test]

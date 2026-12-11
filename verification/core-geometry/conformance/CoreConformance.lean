@@ -547,6 +547,9 @@ def scenarios : List Scenario :=
    ⟨"ellipse-first-axis-order", succeed (ellipseMatches 20 30 30 (some 20))⟩,
    ⟨"ellipse-angle-period", succeed (ellipseMatches 60 30 45 none)⟩,
    ⟨"ellipse-axis-parameter-delete", succeed (ellipseMatches 60 30 30 none)⟩,
+   ⟨"stitch-guide-translation", succeed (fun o =>
+      let x := fun index => signedFloat (PatternElements.guideCoordinateNumerator 5 15 index 10) / 10
+      pointAt o "guide-a" (x 2) 3 && pointAt o "guide-b" (x 6) 3)⟩,
    ⟨"stitch-guide-ownership", succeed (fun o =>
       let owner := fun id => (o.reference_nodes.find? fun node =>
         node.kind == "part" && node.targets.contains id).map (·.id)

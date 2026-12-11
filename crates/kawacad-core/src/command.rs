@@ -154,6 +154,9 @@ pub struct SelectionReference {
 pub struct StitchGuideGroup {
     /// Source geometry or offset identifier.
     pub target_id: String,
+    /// Other selected sections of the same stitch line.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub additional_target_ids: Vec<String>,
     /// New point entities.
     pub points: Vec<Entity>,
 }

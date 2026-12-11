@@ -224,6 +224,7 @@ payload の機械可読な形状は、対象が保存オブジェクトなら ka
 | `setRoundHoleDiameter` | round hole ID、直径 | 参照円を再構築せず丸穴径を変更する |
 | `setRoundHoleKind` | round hole ID、用途 | 参照円を再構築せず丸穴用途を変更する |
 | `addStitchStartPoint` / `updateStitchStartPoint` / `deleteStitchStartPoint` | `StitchStartPoint` または ID | 縫い始め点を追加、置換、削除する。線分上の固定距離は任意の `endpointDistance` で指定する |
+| `placeStitchGuides` | 縫い線 ID、追加区間 ID、点のグループ | 各点を縫い区間に関連付け、一括配置する |
 | `placeStitchStartPoint` | ID、作図位置、候補 target、最大距離 | Core が縫い線、解決 index、線上位置を確定して追加する |
 | `addLayer` / `renameLayer` / `deleteLayer` | `Layer`、layer ID、name | レイヤーを追加、改名、削除する |
 | `setLayerVisibility` | layer ID、visible | 編集表示への反映を切り替える |
