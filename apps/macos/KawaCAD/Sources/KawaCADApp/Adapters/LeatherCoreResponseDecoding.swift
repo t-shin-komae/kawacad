@@ -378,11 +378,23 @@ extension LeatherCoreProcessAdapter {
       else {
         throw BridgeError.invalidJSON("stitch start point")
       }
+      let endpointDistance: StitchEndpointDistance?
+      if let raw = object["endpointDistance"], !(raw is NSNull) {
+        guard let distance = raw as? [String: Any],
+          let endpointName = distance["endpoint"] as? String,
+          let endpoint = StitchLineEndpoint(rawValue: endpointName),
+          let value = distance["distanceMm"] as? Double
+        else { throw BridgeError.invalidJSON("stitch start point endpoint distance") }
+        endpointDistance = StitchEndpointDistance(endpoint: endpoint, distanceMM: value)
+      } else {
+        endpointDistance = nil
+      }
       return ProjectStitchStartPoint(
         id: id,
         targetID: targetID,
         resolvedIndex: object["resolvedIndex"] as? Int,
-        positionRatio: positionRatio
+        positionRatio: positionRatio,
+        endpointDistance: endpointDistance
       )
     }
   }

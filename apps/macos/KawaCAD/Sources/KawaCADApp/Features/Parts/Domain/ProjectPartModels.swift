@@ -135,15 +135,36 @@ struct ProjectRoundHole: Identifiable, Hashable {
   }
 }
 
+enum StitchLineEndpoint: String, CaseIterable, Codable {
+  case start
+  case end
+}
+
+struct StitchEndpointDistance: Codable, Hashable {
+  let endpoint: StitchLineEndpoint
+  let distanceMM: Double
+
+  private enum CodingKeys: String, CodingKey {
+    case endpoint
+    case distanceMM = "distanceMm"
+  }
+}
+
 struct ProjectStitchStartPoint: Identifiable, Hashable {
   let id: String
   let targetID: String
   let resolvedIndex: Int?
-  let positionRatio: Double
+  var positionRatio: Double
+  var endpointDistance: StitchEndpointDistance? = nil
 
   var documentCommandPayload: [String: Any] {
     var payload: [String: Any] = ["id": id, "targetId": targetID, "positionRatio": positionRatio]
     if let resolvedIndex { payload["resolvedIndex"] = resolvedIndex }
+    if let endpointDistance {
+      payload["endpointDistance"] = [
+        "endpoint": endpointDistance.endpoint.rawValue, "distanceMm": endpointDistance.distanceMM,
+      ]
+    }
     return payload
   }
 }

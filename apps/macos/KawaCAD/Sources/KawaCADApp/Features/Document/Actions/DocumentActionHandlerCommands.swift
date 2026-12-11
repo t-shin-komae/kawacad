@@ -2,6 +2,10 @@ import Foundation
 
 /// Document command execution and session-state synchronization actions.
 extension DocumentActionHandler {
+  func updateStitchStartPoint(_ point: ProjectStitchStartPoint) -> Bool {
+    executeDocumentCommand(commandFactory.makeUpdateStitchStartPointCommand(point))
+  }
+
   @discardableResult
   func updateEntity(_ entity: CanvasEntity) -> Bool {
     guard let request = commandFactory.makeUpdateEntityCommand(entity) else {

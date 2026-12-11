@@ -125,7 +125,16 @@
         "id": { "type": "string", "minLength": 1 },
         "targetId": { "type": "string", "minLength": 1 },
         "resolvedIndex": { "type": "integer", "minimum": 0 },
-        "positionRatio": { "type": "number", "minimum": 0, "maximum": 1 }
+        "positionRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+        "endpointDistance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["endpoint", "distanceMm"],
+          "properties": {
+            "endpoint": { "enum": ["start", "end"] },
+            "distanceMm": { "type": "number", "minimum": 0 }
+          }
+        }
       }
     },
     "derivedElementKind": {

@@ -84,6 +84,7 @@ enum InspectorFeatureModelFactory {
         setSelectedEntitiesSharedStyle: document.setSelectedEntitiesSharedStyle,
         setSelectedEntityLayer: document.setSelectedEntityLayer,
         deleteSelectedEntity: canvas.deleteSelectedEntity,
+        updateStitchStartPoint: document.updateStitchStartPoint,
         updateFreeText: canvas.updateFreeText,
         deleteSelectedFreeText: canvas.deleteSelectedFreeText,
         deleteConstraint: canvas.deleteConstraint,

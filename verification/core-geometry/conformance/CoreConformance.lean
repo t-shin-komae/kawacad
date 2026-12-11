@@ -465,6 +465,12 @@ def scenarios : List Scenario :=
       reject (some "duplicateConstraint") o ++ [("stored-sweep", arcSweepKept o)]⟩,
    ⟨"duplicate-sweep", fun o =>
       reject (some "duplicateConstraint") o ++ [("stored-sweep", arcSweepKept o)]⟩,
+   ⟨"stitch-distance-resize",
+      arcPlacement (signedFloat (PatternElements.fixedStitchPosition 20 (-10) false 2)) 0⟩,
+   ⟨"stitch-distance-too-short", fun o => reject none o ++
+      [("cannot-fit", !PatternElements.fixedStitchFits 20 19 2),
+       ("marker-preserved", o.marker_positions.any (fun p =>
+          atPoint p (signedFloat (PatternElements.fixedStitchPosition 20 0 false 2)) 0))]⟩,
    ⟨"stitch-within-range", arcPlacement 10 0⟩,
    ⟨"stitch-nearest-end", arcPlacement 10 0⟩,
    ⟨"stitch-outside-range", fun o => reject none o ++ [("no-marker", o.marker_count == 0)]⟩,

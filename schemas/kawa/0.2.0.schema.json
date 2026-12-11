@@ -303,6 +303,15 @@
           "type": "number",
           "minimum": 0,
           "maximum": 1
+        },
+        "endpointDistance": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["endpoint", "distanceMm"],
+          "properties": {
+            "endpoint": { "enum": ["start", "end"] },
+            "distanceMm": { "type": "number", "minimum": 0 }
+          }
         }
       }
     },
