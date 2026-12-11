@@ -796,10 +796,12 @@ fn fixed_part_contents_match(
                 .stitch_start_points
                 .iter()
                 .filter(|item| owns(&item.target_id))
+                .map(|item| (&item.id, &item.target_id, item.resolved_index))
                 .ne(after
                     .stitch_start_points
                     .iter()
-                    .filter(|item| owns(&item.target_id)))
+                    .filter(|item| owns(&item.target_id))
+                    .map(|item| (&item.id, &item.target_id, item.resolved_index)))
         {
             return false;
         }

@@ -25,7 +25,9 @@ use kawacad_core::print::PrintOrientation;
 use kawacad_core::round_holes::{RoundHole, RoundHoleKind};
 use kawacad_core::shared_styles::SharedStyle;
 use kawacad_core::snapshot::CanvasViewMode;
-use kawacad_core::stitch_start_points::StitchStartPoint;
+use kawacad_core::stitch_start_points::{
+    StitchEndpointDistance, StitchLineEndpoint, StitchStartPoint,
+};
 use support::*;
 
 #[test]
@@ -1410,6 +1412,62 @@ fn stitch_start_points_follow_circle_and_circular_offset_at_the_same_angle() {
         .unwrap();
     assert_output_has_stitch_start_marker(&document, "stitch-start:circle", point(2.0, 21.0));
     assert_output_has_stitch_start_marker(&document, "stitch-start:offset", point(2.0, 26.0));
+}
+
+#[test]
+fn fixed_stitch_start_distance_follows_the_left_end_of_a_reversed_offset() {
+    let mut doc = document("stitch start distance");
+    let line = |left| line_entity("line", point(20., 0.), point(left, 0.));
+    doc.apply_command(DocumentCommand::AddEntity(line(0.)))
+        .unwrap();
+    doc.apply_command(DocumentCommand::AddDerivedElement(
+        DerivedElement::offset_curve(
+            "offset",
+            None,
+            OffsetCurve {
+                source_entity_ids: vec!["line".into()],
+                source_resolved_entity_ids: vec![],
+                distance: ConstraintValue::FixedMm(3.),
+                direction: OffsetDirection::Right,
+            },
+        ),
+    ))
+    .unwrap();
+
+    let mut marker = StitchStartPoint::new("marker", "offset", Some(0), 0.5);
+    doc.apply_command(DocumentCommand::AddStitchStartPoint(marker.clone()))
+        .unwrap();
+    let legacy = round_trip_json(&doc);
+    assert!(legacy.stitch_start_points()[0].endpoint_distance.is_none());
+    assert_output_has_stitch_start_marker(&legacy, "marker", point(10., 3.));
+
+    marker.endpoint_distance = Some(StitchEndpointDistance {
+        endpoint: StitchLineEndpoint::End,
+        distance_mm: 2.,
+    });
+    doc.apply_command(DocumentCommand::UpdateStitchStartPoint(marker.clone()))
+        .unwrap();
+    doc.undo().unwrap();
+    assert_output_has_stitch_start_marker(&doc, "marker", point(10., 3.));
+    doc.redo().unwrap();
+
+    doc.apply_command(DocumentCommand::UpdateEntity(line(-10.)))
+        .unwrap();
+    let mut doc = round_trip_json(&doc);
+    assert_eq!(doc.stitch_start_points()[0], marker);
+    assert_output_has_stitch_start_marker(&doc, "marker", point(-8., 3.));
+
+    let before = doc.clone();
+    assert!(doc
+        .apply_command(DocumentCommand::UpdateEntity(line(19.)))
+        .is_err());
+    for distance_mm in [-1., 31., f64::INFINITY] {
+        marker.endpoint_distance.as_mut().unwrap().distance_mm = distance_mm;
+        assert!(doc
+            .apply_command(DocumentCommand::UpdateStitchStartPoint(marker.clone()))
+            .is_err());
+    }
+    assert_eq!(doc, before);
 }
 
 #[test]

@@ -679,6 +679,54 @@ struct EditorLiveTests {
     #expect(editor.actions.document.entities.count == 1)
   }
 
+  @Test("逆向きのオフセット線でも、縫い始め点を左端から2 mmに固定できる")
+  func fixStitchStartDistanceOnOffset() throws {
+    let editor = AppCoordinator(desktopEnvironment: TestDesktop())
+    let canvas = editor.actions.canvas
+    let document = editor.actions.document
+    let factory = DocumentCommandFactory()
+    let source = CanvasEntity(
+      id: "seam-source", label: "縫い線", kind: .lineSegment, layerID: "layer:cut-line",
+      geometry: .line(
+        start: .init(xMM: 20, yMM: 0), end: .init(xMM: 0, yMM: 0), centerLine: false))
+    try #require(
+      document.executeDocumentCommand(
+        try #require(factory.makeAddEntityCommand(source, successMessage: ""))))
+    let offset = ProjectDerivedElement(
+      id: "seam-offset", layerID: "layer:cut-line", sourceEntityIDs: [source.id],
+      distanceMM: 3, distanceParameterID: nil, direction: .right)
+    try #require(document.executeDocumentCommand(factory.makeAddDerivedElementCommand(offset)))
+
+    editor.workspacePreferences.setGridSnapEnabled(false)
+    editor.workspacePreferences.setPointSnapEnabled(false)
+    canvas.activateTool(.stitchStartPoint)
+    try click(.init(xMM: 10, yMM: 3), in: editor)
+    var marker = try #require(canvas.canvasRenderInput.document.stitchStartPoints.first)
+    #expect(marker.targetID == offset.id)
+    canvas.selectStitchStartPoint(marker.id)
+    let inspector = InspectorFeatureModelFactory.make(
+      actionHandlers: editor.actions,
+      inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation
+    ).selection
+    marker.positionRatio = 0.9
+    marker.endpointDistance = StitchEndpointDistance(endpoint: .end, distanceMM: 2)
+    try #require(inspector.stitchPointEditorModel.update(marker))
+    let position = try #require(
+      canvas.canvasRenderInput.document.canvasProjection.stitchStartPoints.first?.positionMM)
+    #expect(abs(position.xMM - 2) < 1e-8)
+    #expect(abs(position.yMM - 3) < 1e-8)
+    #expect(
+      canvas.canvasRenderInput.document.stitchStartPoints.first?.endpointDistance
+        == marker.endpointDistance)
+    editor.actions.uiBindings.menu.undo()
+    #expect(canvas.canvasRenderInput.document.stitchStartPoints.first?.endpointDistance == nil)
+    editor.actions.uiBindings.menu.redo()
+    #expect(
+      canvas.canvasRenderInput.document.stitchStartPoints.first?.endpointDistance
+        == marker.endpointDistance)
+  }
+
   @Test("円周に縫い始め点を置ける")
   func placeStitchStartOnCircle() throws {
     let editor = AppCoordinator(desktopEnvironment: TestDesktop())

@@ -45,6 +45,15 @@
 "tool.arc" = "円弧";
 "tool.stitch_start_point" = "縫い始め点";
 "inspector.stitch_target" = "対象図形";
+"inspector.stitch_reference_end" = "基準端";
+"inspector.stitch_distance_mm" = "端からの距離 (mm)";
+"inspector.stitch_fix_distance" = "距離を固定";
+"inspector.stitch_release_distance" = "固定を解除";
+"inspector.stitch_distance_invalid" = "0 mm から線分の長さまでの距離を入力してください。";
+"inspector.stitch_left" = "左端";
+"inspector.stitch_right" = "右端";
+"inspector.stitch_start" = "始点";
+"inspector.stitch_end" = "終点";
 "inspector.geometry" = "図形";
 "tool.center_line" = "中心線";
 "tool.horizontal_center_line" = "水平中心線";

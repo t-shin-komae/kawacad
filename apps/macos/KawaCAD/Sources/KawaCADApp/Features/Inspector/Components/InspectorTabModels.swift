@@ -26,6 +26,7 @@ struct SelectionInspectorActions {
   let setSelectedEntitiesSharedStyle: (String?) -> Bool
   let setSelectedEntityLayer: (String) -> Void
   let deleteSelectedEntity: () -> Void
+  let updateStitchStartPoint: (ProjectStitchStartPoint) -> Bool
   let updateFreeText: (ProjectFreeText) -> Bool
   let deleteSelectedFreeText: () -> Void
   let deleteConstraint: (ProjectConstraint) -> Void
@@ -79,6 +80,7 @@ extension SelectionInspectorModel {
   var stitchPointEditorModel: SelectionStitchPointEditorModel {
     SelectionStitchPointEditorModel(
       entities: data.entities,
+      update: actions.updateStitchStartPoint,
       delete: actions.deleteSelectedEntity
     )
   }

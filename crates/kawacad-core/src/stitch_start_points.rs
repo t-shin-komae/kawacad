@@ -3,6 +3,26 @@
 /// 縫い始め点 ID。
 pub type StitchStartPointId = String;
 
+/// 線分上の距離を測る端点。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StitchLineEndpoint {
+    /// 線分の始点。
+    Start,
+    /// 線分の終点。
+    End,
+}
+
+/// 線分の端点からの固定距離。
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StitchEndpointDistance {
+    /// 距離の基準端。
+    pub endpoint: StitchLineEndpoint,
+    /// 基準端から線分上で測る距離（mm）。
+    pub distance_mm: f64,
+}
+
 /// 縫い線上の縫い始め位置。
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -16,6 +36,9 @@ pub struct StitchStartPoint {
     pub resolved_index: Option<usize>,
     /// 対象線分または円弧上の位置。0.0 が開始側、1.0 が終了側。
     pub position_ratio: f64,
+    /// 指定されていれば位置比率に優先する。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint_distance: Option<StitchEndpointDistance>,
 }
 
 impl StitchStartPoint {
@@ -31,6 +54,7 @@ impl StitchStartPoint {
             target_id: target_id.into(),
             resolved_index,
             position_ratio,
+            endpoint_distance: None,
         }
     }
 }

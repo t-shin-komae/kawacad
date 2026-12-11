@@ -1089,6 +1089,9 @@ pub(super) fn ensure_stitch_start_points_preserve_targets(
         || previous.parameters != candidate.parameters;
     for marker in &candidate.stitch_start_points {
         let target = stitch_start_target_entity(candidate, marker)?;
+        if marker.endpoint_distance.is_some() {
+            stitch_position_ratio(marker, &target)?;
+        }
         if geometry_changed
             && candidate.entity(&marker.target_id).is_none()
             && previous.stitch_start_points.iter().any(|old| {
@@ -1119,7 +1122,41 @@ pub(in crate::document) fn stitch_start_point_position(
     stitch_start_point: &StitchStartPoint,
 ) -> CommandResult<Point2> {
     let entity = stitch_start_target_entity(document, stitch_start_point)?;
-    point_on_stitch_target(entity, stitch_start_point.position_ratio)
+    let ratio = stitch_position_ratio(stitch_start_point, &entity)?;
+    point_on_stitch_target(entity, ratio)
+}
+
+fn stitch_position_ratio(marker: &StitchStartPoint, entity: &Entity) -> CommandResult<f64> {
+    use crate::stitch_start_points::StitchLineEndpoint;
+
+    let Some(fixed) = marker.endpoint_distance else {
+        return Ok(marker.position_ratio);
+    };
+    let line = match entity.kind {
+        EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => line,
+        _ => {
+            return Err(CommandError::InvalidValue {
+                field: "stitch start point endpointDistance",
+                reason: "requires a line or center line",
+            })
+        }
+    };
+    let length = line.length_mm();
+    if !length.is_finite()
+        || length <= 0.0
+        || !fixed.distance_mm.is_finite()
+        || !(0.0..=length).contains(&fixed.distance_mm)
+    {
+        return Err(CommandError::InvalidValue {
+            field: "stitch start point endpointDistance",
+            reason: "must be between zero and the current line length",
+        });
+    }
+    let ratio = fixed.distance_mm / length;
+    Ok(match fixed.endpoint {
+        StitchLineEndpoint::Start => ratio,
+        StitchLineEndpoint::End => 1.0 - ratio,
+    })
 }
 
 fn stitch_start_target_entity(

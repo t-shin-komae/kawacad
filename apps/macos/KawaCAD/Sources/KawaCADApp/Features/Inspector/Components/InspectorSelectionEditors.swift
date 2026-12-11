@@ -16,6 +16,7 @@ struct SelectionMeasurementEditorModel {
 
 struct SelectionStitchPointEditorModel {
   let entities: [CanvasEntity]
+  let update: (ProjectStitchStartPoint) -> Bool
   let delete: () -> Void
 }
 
@@ -140,6 +141,14 @@ struct SelectedStitchStartPointEditor: View {
       DetailRow(
         label: AppStrings.tr("inspector.kind"), value: AppStrings.tr("tool.stitch_start_point"))
       DetailRow(label: AppStrings.tr("inspector.stitch_target"), value: targetLabel)
+      if case .line(let start, let end, _) = target?.geometry {
+        StitchStartPointDistanceEditor(
+          point: stitchStartPoint, start: start, end: end, update: appState.update
+        )
+        .id(stitchStartPoint)
+        .id(start)
+        .id(end)
+      }
       Button(role: .destructive) {
         appState.delete()
       } label: {
@@ -151,9 +160,108 @@ struct SelectedStitchStartPointEditor: View {
     }
   }
 
+  private var target: CanvasEntity? {
+    appState.entities.first { entity in
+      entity.id == stitchStartPoint.targetID
+        || (entity.derivedElementID == stitchStartPoint.targetID
+          && entity.derivedResolvedIndex == (stitchStartPoint.resolvedIndex ?? 0))
+    }
+  }
+
   private var targetLabel: String {
-    appState.entities.first(where: { $0.id == stitchStartPoint.targetID })?.kind.displayName
-      ?? AppStrings.tr("inspector.geometry")
+    target?.kind.displayName ?? AppStrings.tr("inspector.geometry")
+  }
+}
+
+private struct StitchStartPointDistanceEditor: View {
+  let point: ProjectStitchStartPoint
+  let start: ModelPoint
+  let end: ModelPoint
+  let update: (ProjectStitchStartPoint) -> Bool
+
+  @State private var endpoint: StitchLineEndpoint
+  @State private var distance: String
+  @State private var showsInvalidDistance = false
+
+  init(
+    point: ProjectStitchStartPoint, start: ModelPoint, end: ModelPoint,
+    update: @escaping (ProjectStitchStartPoint) -> Bool
+  ) {
+    self.point = point
+    self.start = start
+    self.end = end
+    self.update = update
+    let horizontal = abs(start.yMM - end.yMM) <= 1e-6
+    let endpoint =
+      point.endpointDistance?.endpoint
+      ?? (horizontal && start.xMM > end.xMM ? .end : .start)
+    let length = hypot(end.xMM - start.xMM, end.yMM - start.yMM)
+    let distanceMM =
+      point.endpointDistance?.distanceMM
+      ?? length * (endpoint == .start ? point.positionRatio : 1 - point.positionRatio)
+    _endpoint = State(initialValue: endpoint)
+    _distance = State(
+      initialValue: CommonFieldParsers.displayString(for: distanceMM, maximumFractionDigits: 9))
+  }
+
+  var body: some View {
+    Picker(AppStrings.tr("inspector.stitch_reference_end"), selection: $endpoint) {
+      ForEach(StitchLineEndpoint.allCases, id: \.self) { value in
+        Text(endpointLabel(value)).tag(value)
+      }
+    }
+    HStack {
+      Text(AppStrings.tr("inspector.stitch_distance_mm"))
+      TextField("", text: $distance)
+        .accessibilityLabel(AppStrings.tr("inspector.stitch_distance_mm"))
+        .onSubmit(apply)
+    }
+    HStack {
+      Button(AppStrings.tr("inspector.stitch_fix_distance"), action: apply)
+      if let fixed = point.endpointDistance {
+        Button(AppStrings.tr("inspector.stitch_release_distance")) {
+          var next = point
+          next.positionRatio = positionRatio(fixed.distanceMM, from: fixed.endpoint)
+          next.endpointDistance = nil
+          _ = update(next)
+        }
+      }
+    }
+    if showsInvalidDistance {
+      Text(AppStrings.tr("inspector.stitch_distance_invalid"))
+        .font(.caption)
+        .foregroundStyle(.red)
+    }
+  }
+
+  private var length: Double { hypot(end.xMM - start.xMM, end.yMM - start.yMM) }
+
+  private func endpointLabel(_ value: StitchLineEndpoint) -> String {
+    if abs(start.yMM - end.yMM) <= 1e-6 {
+      let left = start.xMM <= end.xMM ? StitchLineEndpoint.start : .end
+      return value == left
+        ? AppStrings.tr("inspector.stitch_left") : AppStrings.tr("inspector.stitch_right")
+    }
+    return value == .start
+      ? AppStrings.tr("inspector.stitch_start") : AppStrings.tr("inspector.stitch_end")
+  }
+
+  private func positionRatio(_ distance: Double, from endpoint: StitchLineEndpoint) -> Double {
+    endpoint == .start ? distance / length : 1 - distance / length
+  }
+
+  private func apply() {
+    guard case .success(let value) = CommonFieldParsers.decimalValue(distance),
+      length.isFinite, length > 0, (0...length).contains(value)
+    else {
+      showsInvalidDistance = true
+      return
+    }
+    showsInvalidDistance = false
+    var next = point
+    next.positionRatio = positionRatio(value, from: endpoint)
+    next.endpointDistance = StitchEndpointDistance(endpoint: endpoint, distanceMM: value)
+    _ = update(next)
   }
 }
 

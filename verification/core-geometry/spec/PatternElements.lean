@@ -86,4 +86,16 @@ theorem matched_centers_inside_span (length count index : Nat)
 /-- 両端が縫い止まりの場合、隣り合う点の間隔の数は点数より1つ少ない。 -/
 def matchedEndpointIntervals (count : Nat) : Nat := count - 1
 
+/-- 線分の長さが変わっても、基準端からの距離は同じ単位の値を使う。 -/
+def fixedStitchPosition (start finish : Int) (fromStart : Bool) (distance : Nat) : Int :=
+  let direction := if start ≤ finish then (1 : Int) else -1
+  if fromStart then start + distance * direction else finish - distance * direction
+
+def fixedStitchFits (start finish : Int) (distance : Nat) : Bool :=
+  distance ≤ (finish - start).natAbs
+
+example : fixedStitchPosition 20 0 false 2 = 2 ∧
+    fixedStitchPosition 20 (-10) false 2 = -8 ∧
+    fixedStitchFits 20 19 2 = false := by decide
+
 end KawaCAD.PatternElements

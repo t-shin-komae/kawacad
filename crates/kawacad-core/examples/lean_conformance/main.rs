@@ -11,7 +11,9 @@ use kawacad_core::document::{DerivedElementPreflightKind, ProjectDocument};
 use kawacad_core::free_text::FreeText;
 use kawacad_core::geometry::{Ellipse, Entity, EntityKind, Point2};
 use kawacad_core::measurement::MeasurementAnnotationKind;
-use kawacad_core::stitch_start_points::StitchStartPoint;
+use kawacad_core::stitch_start_points::{
+    StitchEndpointDistance, StitchLineEndpoint, StitchStartPoint,
+};
 use observation::{add, observe, observe_edit, observe_with_options, Observation};
 use support::*;
 
@@ -425,6 +427,19 @@ fn stitch(id: &'static str, clockwise: bool, click: Point2, max_distance_mm: f64
         },
         None,
     )
+}
+
+fn fixed_stitch_distance(id: &'static str, left: f64) -> Observation {
+    let mut doc = document(id);
+    let line = |x| line_entity("seam", point(20., 0.), point(x, 0.));
+    add(&mut doc, Cmd::AddEntity(line(0.)));
+    let mut marker = StitchStartPoint::new("marker", "seam", None, 0.9);
+    marker.endpoint_distance = Some(StitchEndpointDistance {
+        endpoint: StitchLineEndpoint::End,
+        distance_mm: 2.,
+    });
+    add(&mut doc, Cmd::AddStitchStartPoint(marker));
+    observe(id, doc, Cmd::UpdateEntity(line(left)), None)
 }
 
 fn with_line_offset(doc: &mut ProjectDocument, id: &str, source: &str) {
@@ -1609,6 +1624,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         closed_fillet("fillet-overlapping-trims", &square, 5., false),
         sweep("distinct-sweeps", -90.),
         sweep("duplicate-sweep", 270.),
+        fixed_stitch_distance("stitch-distance-resize", -10.),
+        fixed_stitch_distance("stitch-distance-too-short", 19.),
         stitch("stitch-within-range", false, point(0., -10.), 15.),
         stitch("stitch-nearest-end", false, point(0., -10.), 21.),
         stitch("stitch-outside-range", false, point(0., -10.), 14.),
