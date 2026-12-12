@@ -54,6 +54,14 @@ theorem closed_guide_excludes_repeated_start (length count index : Nat)
 abbrev validGuideInput (pitch count : Nat) : Prop :=
   0 < pitch ∧ 2 ≤ count ∧ count ≤ 1000
 
+/-- 一続きのガイドを一つの ID で扱い、各穴位置を配置順で保持する。 -/
+structure StitchGuide where
+  id : String
+  holes : List Geometry.Point
+
+def StitchGuide.valid (guide : StitchGuide) : Prop :=
+  2 ≤ guide.holes.length ∧ guide.holes.length ≤ 1000
+
 /-- 区間内の位置は、それまでに通過した区間の累積長を引いて求める。 -/
 def distanceIntoSegment (lengthBefore distanceFromStart : Nat) : Nat :=
   distanceFromStart - lengthBefore

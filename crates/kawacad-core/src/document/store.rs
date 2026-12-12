@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::constraints::Constraint;
 use crate::derived::DerivedElement;
 use crate::free_text::FreeText;
-use crate::geometry::Entity;
+use crate::geometry::{Entity, StitchGuideAnchor};
 use crate::layers::Layer;
 use crate::measurement::ViewAnnotations;
 use crate::parameters::Parameter;
@@ -13,7 +13,6 @@ use crate::round_holes::RoundHole;
 use crate::shared_styles::SharedStyle;
 use crate::stitch_start_points::StitchStartPoint;
 
-use super::stitch_guides::StitchGuideAnchor;
 use super::{DocumentMetadata, DocumentWarning, FILE_FORMAT_VERSION, SCHEMA_VERSION};
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]

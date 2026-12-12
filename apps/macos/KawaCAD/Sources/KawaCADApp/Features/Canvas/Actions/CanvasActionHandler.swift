@@ -223,6 +223,7 @@ extension CanvasActionHandler {
     let geometryPoints = visibleEntities.flatMap { entity -> [ModelPoint] in
       switch entity.geometry {
       case .point(let point): return [point]
+      case .stitchGuide(let points): return points
       case .line(let start, let end, _): return [start, end]
       case .circle(let center, let radius), .arc(let center, let radius, _, _):
         return [

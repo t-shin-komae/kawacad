@@ -42,7 +42,7 @@ Core はドキュメントの正本と意味を扱う。
 
 - 永続状態の変更は `DocumentCommand` 単位で Core へ送る。
 - Core は成功した変更だけを状態と履歴へ反映する。
-- 菱目打ちガイドは `placeStitchGuides` で縫い線のIDと通常点の組を渡す。Core が選んだ縫い線の所属を参照し、通常点の追加と所属をまとめて確定する。合印は `placeRegistrationMarks` に同じ記号を持つ2件の自由テキストを渡す。Core は各位置が別々の表示中パーツに一意に含まれることを検証し、自由テキストの追加と所属をまとめて確定する。
+- 菱目打ちガイドは `placeStitchGuides` で縫い線の ID と穴位置の組を渡す。Core は組ごとに一つのガイドを追加し、選んだ縫い線と同じパーツに所属させる。合印は `placeRegistrationMarks` に同じ記号を持つ2件の自由テキストを渡す。Core は各位置が別々の表示中パーツに一意に含まれることを検証し、自由テキストの追加と所属をまとめて確定する。
 - 失敗した変更は、直前のドキュメント状態と Undo/Redo 履歴を変えない。
 - UI は Core の最後に確認できた状態を表示し、独自の永続状態を正本にしない。
 
@@ -163,6 +163,8 @@ request は次の envelope を持つ。現行 request はすべて object の `p
 
 ### 5.2 `DocumentStateResponse`
 
+`entities` 内の菱目打ちガイドは、一つの ID と `kind.stitchGuide` の穴位置一覧で返す。出力用中間表現は穴位置ごとに点を返す。
+
 状態 response は、UI がドキュメントを表示・操作するために必要な現在値をまとめて返す。
 
 | 区分 | 内容 |
@@ -224,7 +226,7 @@ payload の機械可読な形状は、対象が保存オブジェクトなら ka
 | `setRoundHoleDiameter` | round hole ID、直径 | 参照円を再構築せず丸穴径を変更する |
 | `setRoundHoleKind` | round hole ID、用途 | 参照円を再構築せず丸穴用途を変更する |
 | `addStitchStartPoint` / `updateStitchStartPoint` / `deleteStitchStartPoint` | `StitchStartPoint` または ID | 縫い始め点を追加、置換、削除する。線分上の固定距離は任意の `endpointDistance` で指定する |
-| `placeStitchGuides` | 縫い線 ID、追加区間 ID、点のグループ | 各点を縫い区間に関連付け、一括配置する |
+| `placeStitchGuides` | 縫い線 ID、追加区間 ID、点のグループ | 各穴位置を縫い区間に関連付け、組ごとに一つのガイドを配置する。ガイドの ID・レイヤー・スタイルは組の最初の項目から取る |
 | `placeStitchStartPoint` | ID、作図位置、候補 target、最大距離 | Core が縫い線、解決 index、線上位置を確定して追加する |
 | `addLayer` / `renameLayer` / `deleteLayer` | `Layer`、layer ID、name | レイヤーを追加、改名、削除する |
 | `setLayerVisibility` | layer ID、visible | 編集表示への反映を切り替える |

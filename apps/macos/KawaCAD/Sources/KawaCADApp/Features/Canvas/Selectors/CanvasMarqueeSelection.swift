@@ -31,6 +31,8 @@ struct CanvasMarqueeSelection {
 
   private func contains(_ geometry: CanvasGeometry, in rect: ModelRect) -> Bool {
     switch geometry {
+    case .stitchGuide(let points):
+      points.allSatisfy(rect.contains)
     case .point(let point):
       rect.contains(point)
     case .line(let start, let end, _):
@@ -57,6 +59,8 @@ struct CanvasMarqueeSelection {
 
   private func intersects(_ geometry: CanvasGeometry, with rect: ModelRect) -> Bool {
     switch geometry {
+    case .stitchGuide(let points):
+      points.contains(where: rect.contains)
     case .point(let point):
       rect.contains(point)
     case .line(let start, let end, _):

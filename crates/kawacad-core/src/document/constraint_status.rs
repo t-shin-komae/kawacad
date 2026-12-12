@@ -8,6 +8,7 @@ pub(in crate::document) fn evaluate_entity_constraint_statuses(
     document
         .entities
         .iter()
+        .filter(|entity| !matches!(entity.kind, EntityKind::StitchGuide(_)))
         .map(|entity| {
             let touching_indices: Vec<usize> = document
                 .constraints
@@ -448,6 +449,7 @@ impl EntityGroups {
 
 fn initial_entity_dof(entity: &Entity) -> usize {
     match entity.kind {
+        EntityKind::StitchGuide(_) => 0,
         EntityKind::Point(_) => 2,
         EntityKind::LineSegment(_) | EntityKind::CenterLine(_) => 4,
         EntityKind::Circle(_) => 3,
@@ -458,6 +460,7 @@ fn initial_entity_dof(entity: &Entity) -> usize {
 
 fn remaining_entity_dof(document: &ProjectDocument, entity: &Entity) -> usize {
     match entity.kind {
+        EntityKind::StitchGuide(_) => 0,
         EntityKind::CubicBezier(_) => {
             let fixed = point_targets_for_entity(entity)
                 .iter()

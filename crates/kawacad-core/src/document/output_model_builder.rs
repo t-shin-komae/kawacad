@@ -27,29 +27,55 @@ impl OutputModelBuilder {
         let mut has_printable_overflow = false;
         let mut has_page_boundary_crossing = false;
         let output_entities = document.output_entities();
-        for entity in &output_entities {
-            if !document.entity_is_output_visible(entity) {
-                continue;
+        for entity in output_entities
+            .iter()
+            .filter(|entity| document.entity_is_output_visible(entity))
+        {
+            let items = match &entity.kind {
+                EntityKind::StitchGuide(holes) => {
+                    let style = Self::output_style_for_entity(document, entity);
+                    holes
+                        .iter()
+                        .map(|hole| {
+                            (
+                                OutputBoundsMm::from_point(hole.position),
+                                OutputGraphic {
+                                    entity_id: entity.id.clone(),
+                                    kind: OutputGraphicKind::Point,
+                                    geometry: OutputGraphicGeometry::Point {
+                                        position_mm: hole.position,
+                                    },
+                                    style,
+                                },
+                            )
+                        })
+                        .collect()
+                }
+                _ => vec![(
+                    output_bounds_for_entity(entity),
+                    Self::output_graphic_for_entity(document, entity),
+                )],
+            };
+            for (entity_bounds, graphic) in items {
+                let entity_tiles = page_grid.tiles_for_bounds(entity_bounds)?;
+                if entity_tiles.len() > 1 {
+                    has_page_boundary_crossing = true;
+                }
+                page_tiles.extend(entity_tiles.iter().copied());
+                if entity_tiles.iter().any(|tile| {
+                    let center = page_grid.tile_center(*tile);
+                    entity_bounds
+                        .translated_by(-center.x_mm, -center.y_mm)
+                        .rotated(options.rotation_deg)
+                        .exceeds(options.printable_area_mm)
+                }) {
+                    has_printable_overflow = true;
+                }
+                graphics.push(OutputGraphicWithBounds {
+                    graphic,
+                    tiles: entity_tiles,
+                });
             }
-            let entity_bounds = output_bounds_for_entity(entity);
-            let entity_tiles = page_grid.tiles_for_bounds(entity_bounds)?;
-            if entity_tiles.len() > 1 {
-                has_page_boundary_crossing = true;
-            }
-            page_tiles.extend(entity_tiles.iter().copied());
-            if entity_tiles.iter().any(|tile| {
-                let center = page_grid.tile_center(*tile);
-                entity_bounds
-                    .translated_by(-center.x_mm, -center.y_mm)
-                    .rotated(options.rotation_deg)
-                    .exceeds(options.printable_area_mm)
-            }) {
-                has_printable_overflow = true;
-            }
-            graphics.push(OutputGraphicWithBounds {
-                graphic: Self::output_graphic_for_entity(document, entity),
-                tiles: entity_tiles,
-            });
         }
         for marker in Self::output_stitch_start_points(document) {
             let marker_bounds = match marker.geometry {
@@ -231,6 +257,7 @@ impl OutputModelBuilder {
             entity_id: entity.id.clone(),
             kind: match entity.kind {
                 EntityKind::Point(_) => OutputGraphicKind::Point,
+                EntityKind::StitchGuide(_) => unreachable!("guide holes are output individually"),
                 EntityKind::LineSegment(_) => OutputGraphicKind::LineSegment,
                 EntityKind::Circle(_) => OutputGraphicKind::Circle,
                 EntityKind::Ellipse(_) => OutputGraphicKind::Ellipse,
@@ -240,6 +267,7 @@ impl OutputModelBuilder {
             },
             geometry: match entity.kind {
                 EntityKind::Point(point) => OutputGraphicGeometry::Point { position_mm: point },
+                EntityKind::StitchGuide(_) => unreachable!("guide holes are output individually"),
                 EntityKind::LineSegment(line) => OutputGraphicGeometry::LineSegment {
                     start_mm: line.start,
                     end_mm: line.end,
@@ -646,6 +674,7 @@ impl OutputBoundsMm {
 fn output_bounds_for_entity(entity: &Entity) -> OutputBoundsMm {
     match &entity.kind {
         EntityKind::Point(point) => OutputBoundsMm::from_point(*point),
+        EntityKind::StitchGuide(_) => unreachable!("guide holes are output individually"),
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => {
             output_bounds_for_line_segment(*line)
         }

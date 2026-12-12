@@ -154,6 +154,7 @@ struct CanvasSelectionTarget: Hashable {
 
 enum CanvasGeometry: Hashable {
   case point(ModelPoint)
+  case stitchGuide([ModelPoint])
   case line(start: ModelPoint, end: ModelPoint, centerLine: Bool)
   case circle(center: ModelPoint, radiusMM: Double)
   case arc(center: ModelPoint, radiusMM: Double, startAngleRad: Double, sweepAngleRad: Double)
@@ -164,6 +165,8 @@ enum CanvasGeometry: Hashable {
   func translatedBy(dxMM: Double, dyMM: Double) -> CanvasGeometry {
     switch self {
     case .point(let point): return .point(point.translatedBy(dxMM: dxMM, dyMM: dyMM))
+    case .stitchGuide(let points):
+      return .stitchGuide(points.map { $0.translatedBy(dxMM: dxMM, dyMM: dyMM) })
     case .line(let start, let end, let centerLine):
       return .line(
         start: start.translatedBy(dxMM: dxMM, dyMM: dyMM),
@@ -197,7 +200,7 @@ enum CanvasGeometry: Hashable {
       return [
         AppStrings.tr("geometry.control_point.start"), AppStrings.tr("geometry.control_point.end"),
       ]
-    case .unsupported:
+    case .stitchGuide, .unsupported:
       return []
     }
   }
@@ -531,7 +534,7 @@ struct CanvasEntity: Identifiable, Hashable {
         (controlPointSelectionTarget(.start, point: curve.start), curve.start),
         (controlPointSelectionTarget(.end, point: curve.end), curve.end),
       ]
-    case .unsupported:
+    case .stitchGuide, .unsupported:
       return []
     }
   }
@@ -570,6 +573,8 @@ struct CanvasEntity: Identifiable, Hashable {
     switch geometry {
     case .line(let start, let end, _):
       return selectablePoints + [(target: nil, point: midpoint(start, end))]
+    case .stitchGuide(let points):
+      return points.map { (target: nil, point: $0) }
     default:
       return selectablePoints
     }
@@ -636,7 +641,7 @@ struct CanvasEntity: Identifiable, Hashable {
       kindPayload = ["ellipse": ellipse.jsonObject]
     case .cubicBezier(let curve):
       kindPayload = ["cubicBezier": curve.jsonObject]
-    case .unsupported:
+    case .stitchGuide, .unsupported:
       return nil
     }
 

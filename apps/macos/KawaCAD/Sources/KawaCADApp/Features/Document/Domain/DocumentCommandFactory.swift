@@ -1328,9 +1328,10 @@ struct DocumentCommandFactory {
     styleID: String?
   ) -> DocumentCommandRequest {
     let payload = groups.map { group -> [String: Any] in
-      let points = group.positions.map { point -> [String: Any] in
+      let id = "entity:stitch-guide-\(uuidProvider())"
+      let points = group.positions.enumerated().map { index, point -> [String: Any] in
         var entity: [String: Any] = [
-          "id": "entity:point-\(uuidProvider())",
+          "id": index == 0 ? id : "\(id):\(index)",
           "layerId": layerID,
           "kind": ["point": point.jsonObject],
         ]

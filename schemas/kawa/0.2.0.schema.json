@@ -70,16 +70,7 @@
     "stitchGuideAnchors": {
       "type": "object",
       "propertyNames": { "$ref": "#/$defs/id" },
-      "additionalProperties": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["targetId", "positionRatio"],
-        "properties": {
-          "targetId": { "$ref": "#/$defs/id" },
-          "resolvedIndex": { "type": "integer", "minimum": 0 },
-          "positionRatio": { "type": "number", "minimum": 0, "maximum": 1 }
-        }
-      },
+      "additionalProperties": { "$ref": "#/$defs/stitchGuideAnchor" },
       "default": {}
     },
     "stitchStartPoints": {
@@ -335,6 +326,19 @@
         {
           "type": "object",
           "additionalProperties": false,
+          "required": ["stitchGuide"],
+          "properties": {
+            "stitchGuide": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 1000,
+              "items": { "$ref": "#/$defs/stitchGuideHole" }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
           "required": [
             "point"
           ],
@@ -409,6 +413,25 @@
           }
         }
       ]
+    },
+    "stitchGuideHole": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["position"],
+      "properties": {
+        "position": { "$ref": "#/$defs/point2" },
+        "anchor": { "$ref": "#/$defs/stitchGuideAnchor" }
+      }
+    },
+    "stitchGuideAnchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["targetId", "positionRatio"],
+      "properties": {
+        "targetId": { "$ref": "#/$defs/id" },
+        "resolvedIndex": { "type": "integer", "minimum": 0 },
+        "positionRatio": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
     },
     "ellipse": {
       "type": "object",

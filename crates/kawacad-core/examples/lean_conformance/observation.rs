@@ -147,6 +147,15 @@ fn figure(entity: Entity) -> Figure {
     let (kind, points, radius, sweep_degrees) = match entity.kind {
         EntityKind::Ellipse(e) => ("ellipse", vec![coordinates(e.center)], None, None),
         EntityKind::Point(p) => ("point", vec![coordinates(p)], None, None),
+        EntityKind::StitchGuide(ref holes) => (
+            "stitchGuide",
+            holes
+                .iter()
+                .map(|hole| coordinates(hole.position))
+                .collect(),
+            None,
+            None,
+        ),
         EntityKind::LineSegment(l) | EntityKind::CenterLine(l) => (
             "line",
             vec![coordinates(l.start), coordinates(l.end)],

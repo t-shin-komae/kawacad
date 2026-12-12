@@ -1535,6 +1535,7 @@ fn fillet_source_line(entity: &Entity) -> CommandResult<LineSegment> {
         EntityKind::CubicBezier(_)
         | EntityKind::Circle(_)
         | EntityKind::Point(_)
+        | EntityKind::StitchGuide(_)
         | EntityKind::Ellipse(_) => Err(CommandError::InvalidValue {
             field: "fillet source",
             reason: "source entity must be a line segment or arc",
@@ -2210,7 +2211,10 @@ fn reverse_source_entity(entity: &Entity) -> CommandResult<Entity> {
             start_angle_rad: arc.start_angle_rad + arc.sweep_angle_rad,
             sweep_angle_rad: -arc.sweep_angle_rad,
         }),
-        EntityKind::Circle(_) | EntityKind::Point(_) | EntityKind::Ellipse(_) => {
+        EntityKind::Circle(_)
+        | EntityKind::Point(_)
+        | EntityKind::StitchGuide(_)
+        | EntityKind::Ellipse(_) => {
             return Err(CommandError::InvalidValue {
                 field: "offset source",
                 reason: "source cannot be reversed",
@@ -2334,7 +2338,7 @@ fn offset_entity(context: OffsetEntityContext<'_>) -> CommandResult<(Vec<Entity>
                 .collect();
             Ok((entities, points[0], points[points.len() - 1]))
         }
-        EntityKind::Point(_) => Err(CommandError::InvalidValue {
+        EntityKind::Point(_) | EntityKind::StitchGuide(_) => Err(CommandError::InvalidValue {
             field: "offset source",
             reason: "points cannot be offset",
         }),
@@ -2571,7 +2575,7 @@ fn source_start_point(entity: &Entity) -> Option<Point2> {
             circle.center.y_mm,
         )),
         EntityKind::Point(point) => Some(point),
-        EntityKind::Ellipse(_) => None,
+        EntityKind::Ellipse(_) | EntityKind::StitchGuide(_) => None,
     }
 }
 
@@ -2588,7 +2592,7 @@ fn source_end_point(entity: &Entity) -> Option<Point2> {
             circle.center.y_mm,
         )),
         EntityKind::Point(point) => Some(point),
-        EntityKind::Ellipse(_) => None,
+        EntityKind::Ellipse(_) | EntityKind::StitchGuide(_) => None,
     }
 }
 
