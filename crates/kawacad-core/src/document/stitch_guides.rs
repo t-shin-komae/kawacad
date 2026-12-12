@@ -112,6 +112,30 @@ impl ProjectDocument {
         Ok(())
     }
 
+    fn remap_offset_guide_pieces(
+        &self,
+        previous: &Self,
+        target: &str,
+        old_pieces: &[Entity],
+        pieces: &[Entity],
+    ) -> CommandResult<Vec<Option<usize>>> {
+        let old_origins = previous.offset_piece_origins(target)?;
+        let origins = self.offset_piece_origins(target)?;
+        let index_by_origin = pieces
+            .iter()
+            .enumerate()
+            .filter_map(|(index, piece)| origins.get(&piece.id).map(|origin| (origin, index)))
+            .collect::<BTreeMap<_, _>>();
+        Ok(old_pieces
+            .iter()
+            .map(|piece| {
+                old_origins
+                    .get(&piece.id)
+                    .and_then(|origin| index_by_origin.get(origin).copied())
+            })
+            .collect())
+    }
+
     pub(super) fn update_stitch_guide_positions(&mut self, previous: &Self) {
         let ids = self.guide_target_ids();
         if ids.is_empty() {
@@ -125,49 +149,50 @@ impl ProjectDocument {
             .flat_map(|rule| rule.targets.iter().map(constraint_target_entity_id))
             .map(str::to_owned)
             .collect::<BTreeSet<_>>();
-        let mut source_matches = BTreeMap::new();
-        let mut update = |point: Point2,
-                          anchor: &StitchGuideAnchor,
-                          old_position: Option<Point2>| {
-            let piece = anchor.piece(&targets)?;
-            let expected = anchor.position(piece)?;
+        let derived_changed = self.derived_elements != previous.derived_elements;
+        let remapped = targets
+            .iter()
+            .filter_map(|(id, pieces)| {
+                let old_pieces = old_targets.get(id)?;
+                (self.derived_element(id).is_some() && (derived_changed || pieces != old_pieces))
+                    .then(|| {
+                        (
+                            id,
+                            self.remap_offset_guide_pieces(previous, id, old_pieces, pieces)
+                                .unwrap_or_default(),
+                        )
+                    })
+            })
+            .collect::<BTreeMap<_, _>>();
+        let update = |point: Point2, anchor: &StitchGuideAnchor, old_position: Option<Point2>| {
+            let mut updated = anchor.clone();
+            if let (Some(_), Some(old_index), Some(indices)) = (
+                old_position,
+                anchor.resolved_index,
+                remapped.get(&anchor.target_id),
+            ) {
+                updated.resolved_index = Some(indices.get(old_index).copied().flatten()?);
+            }
+            let piece = updated.piece(&targets)?;
+            let expected = updated.position(piece)?;
             if let Some(old_position) = old_position {
                 let old_piece = anchor.piece(&old_targets)?;
-                if old_piece.kind != piece.kind
-                    || (anchor.resolved_index.is_some()
-                        && self.derived_elements != previous.derived_elements)
+                if std::mem::discriminant(&old_piece.kind) != std::mem::discriminant(&piece.kind)
+                    || (old_piece.kind == piece.kind && old_position != point)
                 {
-                    let same_source = source_matches
-                        .entry((anchor.target_id.clone(), anchor.resolved_index))
-                        .or_insert_with(|| {
-                            old_piece.id == piece.id
-                                && std::mem::discriminant(&old_piece.kind)
-                                    == std::mem::discriminant(&piece.kind)
-                                && (anchor.resolved_index.is_none()
-                                    || matches!(
-                                        (
-                                            previous.offset_piece_origin(&anchor.target_id, &old_piece.id),
-                                            self.offset_piece_origin(&anchor.target_id, &piece.id),
-                                        ),
-                                        (Ok(old), Ok(new)) if old == new
-                                    ))
-                        });
-                    if !*same_source {
-                        return None;
-                    }
-                }
-                if old_piece.kind == piece.kind && old_position != point {
                     return None;
                 }
             }
-            Some(if points_approximately_equal(point, expected) {
+            let position = if points_approximately_equal(point, expected) {
                 point
             } else {
                 expected
-            })
+            };
+            Some((position, updated))
         };
 
         let mut point_updates = BTreeMap::new();
+        let mut preserved = BTreeMap::new();
         for (id, anchor) in &self.stitch_guide_anchors {
             let Some(EntityKind::Point(point)) = self.entity(id).map(|entity| &entity.kind) else {
                 continue;
@@ -183,8 +208,9 @@ impl ProjectDocument {
             } else {
                 None
             };
-            if let Some(position) = update(*point, anchor, old) {
+            if let Some((position, updated)) = update(*point, anchor, old) {
                 point_updates.insert(id.clone(), position);
+                preserved.insert(id.clone(), updated);
             }
         }
 
@@ -201,8 +227,9 @@ impl ProjectDocument {
                     .get(index)
                     .filter(|old| old.anchor == hole.anchor)
                     .map(|old| old.position);
-                if let Some(position) = update(hole.position, anchor, old_position) {
+                if let Some((position, updated)) = update(hole.position, anchor, old_position) {
                     hole.position = position;
+                    hole.anchor = Some(updated);
                 } else {
                     hole.anchor = None;
                 }
@@ -211,8 +238,7 @@ impl ProjectDocument {
                 guide_updates.insert(id.to_owned(), updated);
             }
         }
-        self.stitch_guide_anchors
-            .retain(|id, _| point_updates.contains_key(id));
+        self.stitch_guide_anchors = preserved;
         for entity in &mut self.entities {
             if let Some(position) = point_updates.get(&entity.id) {
                 entity.kind = EntityKind::Point(*position);

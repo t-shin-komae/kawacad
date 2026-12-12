@@ -282,11 +282,18 @@ impl ProjectDocument {
         target: &str,
         piece: &str,
     ) -> CommandResult<Option<OffsetPieceOrigin>> {
+        Ok(self.offset_piece_origins(target)?.remove(piece))
+    }
+
+    pub(super) fn offset_piece_origins(
+        &self,
+        target: &str,
+    ) -> CommandResult<std::collections::BTreeMap<String, OffsetPieceOrigin>> {
         let Some(derived) = self.derived_element(target) else {
-            return Ok(None);
+            return Ok(Default::default());
         };
         let DerivedElementKind::OffsetCurve(offset) = &derived.kind else {
-            return Ok(None);
+            return Ok(Default::default());
         };
         let sources = self.resolve_offset_sources(offset, &mut vec![derived.id.clone()])?;
         let mut origins = std::collections::BTreeMap::new();
@@ -301,7 +308,7 @@ impl ProjectDocument {
             offset.direction,
             &mut origins,
         )?;
-        Ok(origins.remove(piece))
+        Ok(origins)
     }
 
     fn line_source_roots(
@@ -1581,7 +1588,7 @@ fn positive_sweep(start_angle_rad: f64, end_angle_rad: f64) -> f64 {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum OffsetPieceOrigin {
     Source(String, usize, usize),
     Join(String, String),

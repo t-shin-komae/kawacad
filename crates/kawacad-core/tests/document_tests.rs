@@ -1564,6 +1564,59 @@ fn copied_offset_guides_follow_only_the_copied_seam() {
     assert_eq!(dots, 2);
 }
 
+#[test]
+fn guides_keep_their_offset_sections_when_connectors_are_added_and_removed() {
+    let mut doc = document("offset guide connectors");
+    let second = |end| line_entity("second", point(10., 0.), end);
+    for source in [
+        line_entity("first", point(0., 0.), point(10., 0.)),
+        second(point(20., 0.)),
+    ] {
+        doc.apply_command(DocumentCommand::AddEntity(source))
+            .unwrap();
+    }
+    doc.apply_command(DocumentCommand::AddDerivedElement(
+        DerivedElement::offset_curve(
+            "seam",
+            None,
+            OffsetCurve {
+                source_entity_ids: vec!["first".into(), "second".into()],
+                source_resolved_entity_ids: vec![],
+                distance: ConstraintValue::FixedMm(1.),
+                direction: OffsetDirection::Left,
+            },
+        ),
+    ))
+    .unwrap();
+    let straight = [point(12., 1.), point(16., 1.)];
+    doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
+        target_id: "seam".into(),
+        additional_target_ids: vec![],
+        points: vec![
+            point_entity("guide", straight[0]),
+            point_entity("hole", straight[1]),
+        ],
+    }]))
+    .unwrap();
+
+    doc.apply_command(DocumentCommand::UpdateEntity(second(point(10., 10.))))
+        .unwrap();
+    assert_eq!(
+        guide_positions(&doc, "guide"),
+        [point(9., 2.), point(9., 6.)]
+    );
+    let mut doc = round_trip_json(&doc);
+    doc.apply_command(DocumentCommand::UpdateEntity(second(point(20., 0.))))
+        .unwrap();
+    assert_eq!(guide_positions(&doc, "guide"), straight);
+    doc.apply_command(DocumentCommand::UpdateEntity(second(point(30., 0.))))
+        .unwrap();
+    assert_eq!(
+        guide_positions(&doc, "guide"),
+        [point(14., 1.), point(22., 1.)]
+    );
+}
+
 fn guide_positions(doc: &ProjectDocument, id: &str) -> Vec<Point2> {
     let EntityKind::StitchGuide(holes) = &doc.entity(id).unwrap().kind else {
         panic!("{id} is not a stitch guide")
