@@ -83,6 +83,7 @@ struct LayerStrokeWidthPreset: Identifiable, Hashable {
 
 enum EntityKind: Hashable {
   case point
+  case stitchGuide
   case lineSegment
   case circle
   case arc
@@ -94,6 +95,7 @@ enum EntityKind: Hashable {
   var displayName: String {
     switch self {
     case .point: return AppStrings.tr("entity_kind.point")
+    case .stitchGuide: return AppStrings.tr("leather.guide")
     case .lineSegment: return AppStrings.tr("entity_kind.line_segment")
     case .circle: return AppStrings.tr("entity_kind.circle")
     case .arc: return AppStrings.tr("entity_kind.arc")

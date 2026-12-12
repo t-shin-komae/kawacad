@@ -82,7 +82,7 @@ extension CanvasActionHandler {
     _ preview: inout LeatherPatternPreview, draft: SeamComparisonDraft
   ) {
     var lengths: [Double] = []
-    let visible = leatherEntities
+    let points = seamPoints
     for interval in draft.intervals {
       guard let seam = seamPath(for: interval) else { continue }
       let section = interval.end.map {
@@ -96,11 +96,7 @@ extension CanvasActionHandler {
       lengths.append(section.length)
       preview.points.append(section.endPoint)
       preview.paths.append(section.points(sampleCount: 80))
-      preview.points += visible.compactMap { entity in
-        guard interval.pointIDs.contains(entity.id), case .point(let point) = entity.geometry
-        else { return nil }
-        return point
-      }
+      preview.points += points.filter { interval.pointIDs.contains($0.id) }.map(\.position)
     }
     if draft.intervals.last?.invalidPathSelection == true {
       preview.message = AppStrings.tr("leather.path_disconnected")
@@ -189,10 +185,10 @@ extension CanvasActionHandler {
         let result = guideStitches(draft, on: path),
         let targetID = stitchGuideTargetID(draft.entityID)
       else { return }
-      request = stitchGuideCommand([(targetID, result.points)])
+      request = stitchGuideCommand([(targetID, draft.additionalIDs, result.points)])
     case .pair(let draft):
       guard let results = pairedStitchResults(draft) else { return }
-      request = stitchGuideCommand(results.map { ($0.targetID, $0.points) })
+      request = stitchGuideCommand(results.map { ($0.targetID, [], $0.points) })
     case .marks(let draft):
       let symbol = draft.symbol.trimmingCharacters(in: .whitespacesAndNewlines)
       guard draft.positions.count == 2, !symbol.isEmpty else { return }
@@ -210,7 +206,7 @@ extension CanvasActionHandler {
   }
 
   private func stitchGuideCommand(
-    _ groups: [(targetID: String, positions: [ModelPoint])]
+    _ groups: [(targetID: String, additionalTargetIDs: [String], positions: [ModelPoint])]
   ) -> DocumentCommandRequest {
     commandFactory.makeStitchGuidesCommand(
       groups, layerID: activeDrawingLayerID(for: .point), styleID: drawingSharedStyleID(for: .point)
@@ -384,22 +380,33 @@ extension CanvasActionHandler {
     return nearest
   }
 
+  private var seamPoints: [(id: SeamPointID, position: ModelPoint, partID: String?)] {
+    leatherEntities.flatMap { entity -> [(SeamPointID, ModelPoint, String?)] in
+      switch entity.geometry {
+      case .point(let point):
+        return [(.point(entity.id), point, leatherPart(containing: entity)?.id)]
+      case .stitchGuide(let points):
+        let partID = leatherPart(containing: entity)?.id
+        return points.enumerated().map { (.guideHole(entity.id, $0.offset), $0.element, partID) }
+      default:
+        return []
+      }
+    }
+  }
+
   private func nearestSeamPoint(
     to click: ModelPoint, tolerance: Double, intervals: [SeamInterval]
-  ) -> (id: String, interval: Int)? {
-    let points = leatherEntities
-    var nearest: (String, Int)?
+  ) -> (id: SeamPointID, interval: Int)? {
+    let points = seamPoints
+    var nearest: (SeamPointID, Int)?
     var distance = tolerance
     for (index, interval) in intervals.enumerated() {
       guard let end = interval.end, let seam = seamPath(for: interval) else { continue }
       let section = seam.path.interval(from: seam.start, to: end, forward: interval.forward)
-      for entity in points {
-        guard case .point(let point) = entity.geometry,
-          leatherPart(containing: entity).map({ $0.id == interval.partID }) != false
-        else { continue }
-        let toClick = CanvasInteractionFeature.distance(click, point)
-        guard toClick <= distance, section.contains(point) else { continue }
-        nearest = (entity.id, index)
+      for point in points where point.partID == nil || point.partID == interval.partID {
+        let toClick = CanvasInteractionFeature.distance(click, point.position)
+        guard toClick <= distance, section.contains(point.position) else { continue }
+        nearest = (point.id, index)
         distance = toClick
       }
     }

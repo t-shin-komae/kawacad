@@ -44,6 +44,11 @@ struct SeamComparisonDraft {
   var intervals: [SeamInterval] = []
 }
 
+enum SeamPointID: Hashable {
+  case point(String)
+  case guideHole(String, Int)
+}
+
 struct SeamInterval {
   let entityID: String
   let partID: String
@@ -52,7 +57,7 @@ struct SeamInterval {
   var invalidPathSelection = false
   var forward = true
   var end: Double?
-  var pointIDs: Set<String> = []
+  var pointIDs: Set<SeamPointID> = []
 }
 
 struct RegistrationMarksDraft {

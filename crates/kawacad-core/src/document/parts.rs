@@ -826,20 +826,17 @@ impl ProjectDocument {
         }
         for group in groups {
             let target = &group.target_id;
-            if !self.entity(target).is_some_and(|entity| {
-                matches!(
-                    entity.kind,
-                    EntityKind::LineSegment(_) | EntityKind::Arc(_) | EntityKind::Circle(_)
-                )
-            }) && !self
-                .derived_element(target)
-                .is_some_and(|entity| matches!(entity.kind, DerivedElementKind::OffsetCurve(_)))
-            {
-                return Err(CommandError::InvalidValue {
-                    field: "stitch guides",
-                    reason: "target must be a stitch line",
-                });
-            }
+            let targets = std::iter::once(target)
+                .chain(&group.additional_target_ids)
+                .map(|id| {
+                    self.stitch_guide_target_pieces(id)
+                        .map(|pieces| (id.clone(), pieces))
+                        .ok_or(CommandError::InvalidValue {
+                            field: "stitch guides",
+                            reason: "target must be a stitch line",
+                        })
+                })
+                .collect::<CommandResult<Vec<_>>>()?;
             if !(2..=1000).contains(&group.points.len())
                 || group
                     .points
@@ -851,15 +848,48 @@ impl ProjectDocument {
                     reason: "a group must contain 2 to 1,000 points",
                 });
             }
-            let part = self.parts.iter().position(|part| {
-                part.entity_ids.contains(target) || part.derived_element_ids.contains(target)
-            });
-            for point in group.points {
-                let id = point.id.clone();
-                self.add_entity(point)?;
-                if let Some(index) = part {
-                    self.parts[index].entity_ids.push(id);
-                }
+            let owner = |target: &str| {
+                self.parts.iter().position(|part| {
+                    part.entity_ids.iter().any(|id| id == target)
+                        || part.derived_element_ids.iter().any(|id| id == target)
+                })
+            };
+            let part = owner(target);
+            if group
+                .additional_target_ids
+                .iter()
+                .any(|id| owner(id) != part)
+            {
+                return Err(CommandError::InvalidValue {
+                    field: "stitch guides",
+                    reason: "all selected stitch sections must belong to the same part",
+                });
+            }
+            let mut guide = group.points[0].clone();
+            let holes = group
+                .points
+                .into_iter()
+                .map(|point| {
+                    let EntityKind::Point(position) = point.kind else {
+                        unreachable!()
+                    };
+                    let anchor = self.anchor_stitch_guide(position, &targets).ok_or(
+                        CommandError::InvalidValue {
+                            field: "stitch guides",
+                            reason: "guide must be on the selected stitch line",
+                        },
+                    )?;
+                    Ok(crate::geometry::StitchGuideHole {
+                        position,
+                        anchor: Some(anchor),
+                    })
+                })
+                .collect::<CommandResult<_>>()?;
+            guide.kind = EntityKind::StitchGuide(holes);
+            let id = guide.id.clone();
+            self.add_entity(guide)?;
+            if let Some(index) = part {
+                self.parts[index].entity_ids.push(id);
             }
         }
         Ok(())
@@ -1381,7 +1411,7 @@ fn closed_loops(entities: &[Entity]) -> Vec<ClosedLoop> {
                         .collect(),
                 });
             }
-            EntityKind::Point(_) | EntityKind::CenterLine(_) => {}
+            EntityKind::Point(_) | EntityKind::StitchGuide(_) | EntityKind::CenterLine(_) => {}
         }
     }
 
@@ -1488,6 +1518,7 @@ fn arc_point(arc: Arc, ratio: f64) -> Point2 {
 fn entity_anchor(entity: &Entity) -> Point2 {
     match entity.kind {
         EntityKind::Point(point) => point,
+        EntityKind::StitchGuide(ref holes) => holes[0].position,
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => Point2::new(
             (line.start.x_mm + line.end.x_mm) / 2.0,
             (line.start.y_mm + line.end.y_mm) / 2.0,

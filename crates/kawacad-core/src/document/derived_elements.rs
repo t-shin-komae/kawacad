@@ -282,11 +282,18 @@ impl ProjectDocument {
         target: &str,
         piece: &str,
     ) -> CommandResult<Option<OffsetPieceOrigin>> {
+        Ok(self.offset_piece_origins(target)?.remove(piece))
+    }
+
+    pub(super) fn offset_piece_origins(
+        &self,
+        target: &str,
+    ) -> CommandResult<std::collections::BTreeMap<String, OffsetPieceOrigin>> {
         let Some(derived) = self.derived_element(target) else {
-            return Ok(None);
+            return Ok(Default::default());
         };
         let DerivedElementKind::OffsetCurve(offset) = &derived.kind else {
-            return Ok(None);
+            return Ok(Default::default());
         };
         let sources = self.resolve_offset_sources(offset, &mut vec![derived.id.clone()])?;
         let mut origins = std::collections::BTreeMap::new();
@@ -301,7 +308,7 @@ impl ProjectDocument {
             offset.direction,
             &mut origins,
         )?;
-        Ok(origins.remove(piece))
+        Ok(origins)
     }
 
     fn line_source_roots(
@@ -1535,6 +1542,7 @@ fn fillet_source_line(entity: &Entity) -> CommandResult<LineSegment> {
         EntityKind::CubicBezier(_)
         | EntityKind::Circle(_)
         | EntityKind::Point(_)
+        | EntityKind::StitchGuide(_)
         | EntityKind::Ellipse(_) => Err(CommandError::InvalidValue {
             field: "fillet source",
             reason: "source entity must be a line segment or arc",
@@ -1580,7 +1588,7 @@ fn positive_sweep(start_angle_rad: f64, end_angle_rad: f64) -> f64 {
     }
 }
 
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum OffsetPieceOrigin {
     Source(String, usize, usize),
     Join(String, String),
@@ -2210,7 +2218,10 @@ fn reverse_source_entity(entity: &Entity) -> CommandResult<Entity> {
             start_angle_rad: arc.start_angle_rad + arc.sweep_angle_rad,
             sweep_angle_rad: -arc.sweep_angle_rad,
         }),
-        EntityKind::Circle(_) | EntityKind::Point(_) | EntityKind::Ellipse(_) => {
+        EntityKind::Circle(_)
+        | EntityKind::Point(_)
+        | EntityKind::StitchGuide(_)
+        | EntityKind::Ellipse(_) => {
             return Err(CommandError::InvalidValue {
                 field: "offset source",
                 reason: "source cannot be reversed",
@@ -2334,7 +2345,7 @@ fn offset_entity(context: OffsetEntityContext<'_>) -> CommandResult<(Vec<Entity>
                 .collect();
             Ok((entities, points[0], points[points.len() - 1]))
         }
-        EntityKind::Point(_) => Err(CommandError::InvalidValue {
+        EntityKind::Point(_) | EntityKind::StitchGuide(_) => Err(CommandError::InvalidValue {
             field: "offset source",
             reason: "points cannot be offset",
         }),
@@ -2571,7 +2582,7 @@ fn source_start_point(entity: &Entity) -> Option<Point2> {
             circle.center.y_mm,
         )),
         EntityKind::Point(point) => Some(point),
-        EntityKind::Ellipse(_) => None,
+        EntityKind::Ellipse(_) | EntityKind::StitchGuide(_) => None,
     }
 }
 
@@ -2588,7 +2599,7 @@ fn source_end_point(entity: &Entity) -> Option<Point2> {
             circle.center.y_mm,
         )),
         EntityKind::Point(point) => Some(point),
-        EntityKind::Ellipse(_) => None,
+        EntityKind::Ellipse(_) | EntityKind::StitchGuide(_) => None,
     }
 }
 

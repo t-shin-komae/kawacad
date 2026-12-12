@@ -403,6 +403,8 @@ impl ProjectDocument {
             })?;
         }
 
+        self.validate_stitch_guide_anchors()?;
+
         for constraint in &self.constraints {
             if constraint.targets.is_empty() {
                 return Err(DocumentValidationError::InvalidValue {

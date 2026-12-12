@@ -1123,7 +1123,7 @@ pub(in crate::document) fn stitch_start_point_position(
 ) -> CommandResult<Point2> {
     let entity = stitch_start_target_entity(document, stitch_start_point)?;
     let ratio = stitch_position_ratio(stitch_start_point, &entity)?;
-    point_on_stitch_target(entity, ratio)
+    point_on_stitch_target(&entity, ratio)
 }
 
 fn stitch_position_ratio(marker: &StitchStartPoint, entity: &Entity) -> CommandResult<f64> {
@@ -1206,7 +1206,7 @@ pub(in crate::document) fn ensure_stitch_target_entity(entity: &Entity) -> Comma
     })
 }
 
-fn point_on_stitch_target(entity: Entity, ratio: f64) -> CommandResult<Point2> {
+pub(super) fn point_on_stitch_target(entity: &Entity, ratio: f64) -> CommandResult<Point2> {
     match entity.kind {
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => Ok(Point2::new(
             line.start.x_mm + (line.end.x_mm - line.start.x_mm) * ratio,
@@ -1226,12 +1226,13 @@ fn point_on_stitch_target(entity: Entity, ratio: f64) -> CommandResult<Point2> {
                 circle.center.y_mm + circle.radius_mm * angle.sin(),
             ))
         }
-        EntityKind::Point(_) | EntityKind::CubicBezier(_) | EntityKind::Ellipse(_) => {
-            Err(CommandError::InvalidValue {
-                field: "stitch start point target",
-                reason: "must reference a line, center line, circle, or arc",
-            })
-        }
+        EntityKind::Point(_)
+        | EntityKind::StitchGuide(_)
+        | EntityKind::CubicBezier(_)
+        | EntityKind::Ellipse(_) => Err(CommandError::InvalidValue {
+            field: "stitch start point target",
+            reason: "must reference a line, center line, circle, or arc",
+        }),
     }
 }
 
@@ -1260,6 +1261,16 @@ pub(in crate::document) fn translated_entity(entity: &Entity, delta: Point2) -> 
     let mut translated = entity.clone();
     translated.kind = match entity.kind {
         EntityKind::Point(point) => EntityKind::Point(translate_point(point, delta)),
+        EntityKind::StitchGuide(ref holes) => EntityKind::StitchGuide(
+            holes
+                .iter()
+                .cloned()
+                .map(|mut hole| {
+                    hole.position = translate_point(hole.position, delta);
+                    hole
+                })
+                .collect(),
+        ),
         EntityKind::LineSegment(line) => EntityKind::LineSegment(LineSegment::new(
             translate_point(line.start, delta),
             translate_point(line.end, delta),

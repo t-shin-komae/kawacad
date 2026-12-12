@@ -493,11 +493,11 @@ struct EditorLiveTests {
     canvas.updateLeatherValue("10")
     #expect(canvas.leatherPatternPreview?.points.count == 6)
     canvas.commitLeatherPattern()
-    #expect(document.entities.count == 14)
+    #expect(document.entities.count == 9)
     editor.actions.uiBindings.menu.undo()
     #expect(document.entities.count == 8)
     editor.actions.uiBindings.menu.redo()
-    #expect(document.entities.count == 14)
+    #expect(document.entities.count == 9)
 
     canvas.activateTool(.seamCompare)
     try click(.init(xMM: -55, yMM: -20), in: editor)
@@ -576,9 +576,23 @@ struct EditorLiveTests {
         abs($0.yMM - guideY) < 1e-6 || abs(hypot($0.xMM, $0.yMM) - offsetRadius) < 1e-6
       })
     canvas.commitLeatherPattern()
-    #expect(document.entities.filter { $0.kind == .point }.count == count)
+    let guide = try #require(document.entities.first(where: { $0.kind == .stitchGuide }))
+    guard case .stitchGuide(let holes) = guide.geometry else {
+      Issue.record("菱目打ちガイドが作成されませんでした")
+      return
+    }
+    #expect(holes.count == count)
+    canvas.activateTool(.select)
+    for hole in [try #require(holes.first), try #require(holes.last)] {
+      try click(hole, in: editor)
+      #expect(canvas.selectedEntityIDs == [guide.id])
+    }
+    editor.actions.uiBindings.menu.deleteSelectedEntity()
+    #expect(document.entities.allSatisfy { $0.kind != .stitchGuide })
     editor.actions.uiBindings.menu.undo()
-    #expect(document.entities.allSatisfy { $0.kind != .point })
+    #expect(document.entities.contains { $0.id == guide.id })
+    editor.actions.uiBindings.menu.undo()
+    #expect(document.entities.allSatisfy { $0.kind != .stitchGuide })
   }
 
   @Test("菱目打ちガイドの開始点は対象線上の点やグリッドに吸着する")
@@ -655,6 +669,24 @@ struct EditorLiveTests {
     #expect(preview.points.count == 6)
     let finish = try #require(preview.points.last)
     #expect(CanvasInteractionFeature.distance(finish, end) < 1e-6)
+
+    canvas.commitLeatherPattern()
+    let guide = try #require(document.entities.last)
+    guard case .stitchGuide(let original) = guide.geometry else {
+      Issue.record("菱目打ちガイドが作成されませんでした")
+      return
+    }
+    #expect(original.count == 6)
+    #expect(original.last == end)
+    let continuation = try #require(document.entities.first(where: { $0.id == "seam-1" }))
+    try #require(document.updateEntity(continuation.translatedBy(dxMM: 8, dyMM: 4)))
+    let moved = try #require(document.entities.first(where: { $0.id == guide.id }))
+    guard case .stitchGuide(let positions) = moved.geometry else {
+      Issue.record("移動後のガイドが見つかりません")
+      return
+    }
+    #expect(positions.last == .init(xMM: 16, yMM: 6))
+
   }
 
   @Test("菱目打ちガイドは円周を等分し、始点を重ねない")
@@ -1034,11 +1066,16 @@ struct EditorLiveTests {
     let reversed = try #require(canvas.leatherPatternPreview)
     #expect(CanvasInteractionFeature.distance(reversed.points[30], preview.points[59]) < 1e-6)
     canvas.commitLeatherPattern()
-    #expect(document.parts.map { $0.entityIDs.count } == [31, 34])
+    #expect(document.parts.map { $0.entityIDs.count } == [2, 5])
+    let guides = document.entities.compactMap { entity -> [ModelPoint]? in
+      guard case .stitchGuide(let holes) = entity.geometry else { return nil }
+      return holes
+    }
+    #expect(guides.map(\.count) == [30, 30])
     editor.actions.uiBindings.menu.undo()
     #expect(document.parts.map { $0.entityIDs.count } == [1, 4])
     editor.actions.uiBindings.menu.redo()
-    #expect(document.parts.map { $0.entityIDs.count } == [31, 34])
+    #expect(document.parts.map { $0.entityIDs.count } == [2, 5])
   }
 
   private func click(

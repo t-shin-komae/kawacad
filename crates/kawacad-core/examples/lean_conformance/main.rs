@@ -1464,6 +1464,32 @@ fn registration_marks(id: &'static str, anchor: Point2) -> Observation {
     )
 }
 
+fn stitch_guides_follow_line() -> Observation {
+    let id = "stitch-guide-translation";
+    let mut doc = document(id);
+    add(
+        &mut doc,
+        Cmd::AddEntity(line_entity("seam", point(0., 0.), point(10., 0.))),
+    );
+    add(
+        &mut doc,
+        Cmd::PlaceStitchGuides(vec![StitchGuideGroup {
+            target_id: "seam".into(),
+            additional_target_ids: vec![],
+            points: vec![
+                point_entity("guide-a", point(2., 0.)),
+                point_entity("guide-b", point(6., 0.)),
+            ],
+        }]),
+    );
+    observe(
+        id,
+        doc,
+        Cmd::UpdateEntity(line_entity("seam", point(5., 3.), point(15., 3.))),
+        None,
+    )
+}
+
 fn stitch_guide_ownership() -> Observation {
     let id = "stitch-guide-ownership";
     let mut doc = document(id);
@@ -1495,6 +1521,7 @@ fn stitch_guide_ownership() -> Observation {
         doc,
         Cmd::PlaceStitchGuides(vec![StitchGuideGroup {
             target_id: "seam".into(),
+            additional_target_ids: vec![],
             points: vec![
                 point_entity("guide-a", point(0., 0.)),
                 point_entity("guide-b", point(4., 0.)),
@@ -1719,6 +1746,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         ),
         stitch_guide_ownership(),
+        stitch_guides_follow_line(),
         registration_marks("registration-inside-circular-hole", point(99.830, 4.9)),
         registration_marks("registration-near-circular-boundary", point(100.0005, 0.)),
         registration_marks("registration-outside-circular-hole", point(99.884, 4.9)),

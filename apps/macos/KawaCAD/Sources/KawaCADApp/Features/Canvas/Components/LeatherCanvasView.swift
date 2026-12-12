@@ -577,7 +577,6 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
   ) -> CanvasSelectionInput {
     let measurementHit = measurementAnnotationHit(at: point, in: pageRect)
     let dimensionHit = dimensionConstraintAnnotationHit(at: point, in: pageRect)
-    let controlPoint = controlPointTarget(at: point, in: pageRect, includeEditHandles: true)
     let constraintMarker = constraintMarker(at: point, in: pageRect)
     let stitchStartPointHit = stitchStartPoint(at: point, in: pageRect)
     let freeTextHit = freeText(at: point, in: pageRect)
@@ -586,6 +585,9 @@ final class LeatherCanvasView: NSView, CanvasGeometrySource {
       in: pageRect,
       preferring: selectedEntityIDs
     )?.entitySelectionTarget
+    let controlPoint =
+      entityTarget?.entityKind == .stitchGuide
+      ? nil : controlPointTarget(at: point, in: pageRect, includeEditHandles: true)
     let modelPoint = placementModelPoint(
       for: point,
       in: pageRect,

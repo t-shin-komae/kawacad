@@ -29,6 +29,7 @@ mod semantic_operations;
 mod shape_selection;
 mod solver;
 mod solver_search;
+mod stitch_guides;
 mod store;
 mod target_resolution;
 mod validation;
@@ -446,7 +447,7 @@ impl ProjectDocument {
         let guide_ids = match &command {
             DocumentCommand::PlaceStitchGuides(groups) => groups
                 .iter()
-                .flat_map(|group| group.points.iter().map(|point| point.id.clone()))
+                .filter_map(|group| group.points.first().map(|point| point.id.clone()))
                 .collect::<BTreeSet<_>>(),
             _ => BTreeSet::new(),
         };
@@ -515,6 +516,7 @@ impl ProjectDocument {
             )?;
         }
         ensure_stitch_start_points_preserve_targets(previous, self)?;
+        self.update_stitch_guide_positions(previous);
         let dimensions = self
             .store
             .constraints
@@ -679,9 +681,20 @@ fn ensure_locked_parts_unchanged(
     mark_ids: &[String],
     guide_ids: &BTreeSet<String>,
 ) -> CommandResult {
+    let deleted_guides = before
+        .guide_holes()
+        .filter(|(id, _)| after.entity(id).is_none())
+        .map(|(id, _)| id)
+        .collect::<BTreeSet<_>>();
     for original in &before.parts {
         let Some(updated) = after.parts.iter().find(|part| part.id == original.id) else {
-            if fixed_part_contents_match(before, after, original, Point2::new(0.0, 0.0)) {
+            if fixed_part_contents_match(
+                before,
+                after,
+                original,
+                Point2::new(0.0, 0.0),
+                &BTreeSet::new(),
+            ) {
                 // Explicitly dissolving a part leaves all of its contents in
                 // place and removes only the part relationship.
                 continue;
@@ -690,10 +703,14 @@ fn ensure_locked_parts_unchanged(
         };
         if original.outline_entity_ids != updated.outline_entity_ids
             || original.hole_entity_id_groups != updated.hole_entity_id_groups
-            || !original.entity_ids.iter().eq(updated
+            || !original
                 .entity_ids
                 .iter()
-                .filter(|id| !guide_ids.contains(*id)))
+                .filter(|id| !deleted_guides.contains(id.as_str()))
+                .eq(updated
+                    .entity_ids
+                    .iter()
+                    .filter(|id| !guide_ids.contains(*id)))
             || original.derived_element_ids != updated.derived_element_ids
             || !original.free_text_ids.iter().eq(updated
                 .free_text_ids
@@ -708,7 +725,7 @@ fn ensure_locked_parts_unchanged(
             updated.origin_mm.x_mm - original.origin_mm.x_mm,
             updated.origin_mm.y_mm - original.origin_mm.y_mm,
         );
-        if !fixed_part_contents_match(before, after, original, delta) {
+        if !fixed_part_contents_match(before, after, original, delta, &deleted_guides) {
             return Err(locked_part_error());
         }
     }
@@ -720,11 +737,13 @@ fn fixed_part_contents_match(
     after: &ProjectDocument,
     original: &Part,
     delta: Point2,
+    deleted_guides: &BTreeSet<&str>,
 ) -> bool {
     let expected_entities = before
         .entities
         .iter()
         .filter(|item| original.entity_ids.contains(&item.id))
+        .filter(|item| !deleted_guides.contains(item.id.as_str()))
         .map(|item| translated_entity(item, delta))
         .collect::<Vec<_>>();
     let actual_entities = after

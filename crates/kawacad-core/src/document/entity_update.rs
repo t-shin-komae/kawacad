@@ -425,6 +425,7 @@ pub(in crate::document) fn project_entity_update_to_connected_axis_constraints(
 pub(in crate::document) fn point_targets_for_entity(entity: &Entity) -> Vec<ConstraintTarget> {
     match &entity.kind {
         EntityKind::Point(_) => vec![ConstraintTarget::Entity(entity.id.clone())],
+        EntityKind::StitchGuide(_) => Vec::new(),
         EntityKind::LineSegment(_) | EntityKind::CenterLine(_) => vec![
             ConstraintTarget::ControlPoint {
                 entity_id: entity.id.clone(),

@@ -54,6 +54,14 @@ theorem closed_guide_excludes_repeated_start (length count index : Nat)
 abbrev validGuideInput (pitch count : Nat) : Prop :=
   0 < pitch ∧ 2 ≤ count ∧ count ≤ 1000
 
+/-- 一続きのガイドを一つの ID で扱い、各穴位置を配置順で保持する。 -/
+structure StitchGuide where
+  id : String
+  holes : List Geometry.Point
+
+def StitchGuide.valid (guide : StitchGuide) : Prop :=
+  2 ≤ guide.holes.length ∧ guide.holes.length ≤ 1000
+
 /-- 区間内の位置は、それまでに通過した区間の累積長を引いて求める。 -/
 def distanceIntoSegment (lengthBefore distanceFromStart : Nat) : Nat :=
   distanceFromStart - lengthBefore
@@ -97,5 +105,16 @@ def fixedStitchFits (start finish : Int) (distance : Nat) : Bool :=
 example : fixedStitchPosition 20 0 false 2 = 2 ∧
     fixedStitchPosition 20 (-10) false 2 = -8 ∧
     fixedStitchFits 20 19 2 = false := by decide
+
+/-- 線分を平行移動すると、同じ比率で置いたガイド点も同じ量だけ移動する。 -/
+def guideCoordinateNumerator (start finish : Int) (index count : Nat) : Int :=
+  start * count + (finish - start) * index
+
+theorem guide_follows_translation (start finish delta : Int) (index count : Nat) :
+    guideCoordinateNumerator (start + delta) (finish + delta) index count =
+      guideCoordinateNumerator start finish index count + delta * count := by
+  unfold guideCoordinateNumerator
+  rw [show finish + delta - (start + delta) = finish - start by omega, Int.add_mul]
+  omega
 
 end KawaCAD.PatternElements

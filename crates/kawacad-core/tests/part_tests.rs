@@ -8,7 +8,7 @@ use kawacad_core::constraints::{ConstraintKind, ConstraintValue};
 use kawacad_core::derived::{DerivedElement, OffsetCurve, OffsetDirection};
 use kawacad_core::document::ProjectDocument;
 use kawacad_core::free_text::FreeText;
-use kawacad_core::geometry::EntityKind;
+use kawacad_core::geometry::{Entity, EntityKind};
 use kawacad_core::measurement::MeasurementAnnotationKind;
 use kawacad_core::output::{BuildOutputDocumentModelOptions, PrintableAreaMm};
 use kawacad_core::parts::{Part, PartAlignment, PartDistributionAxis};
@@ -1219,6 +1219,7 @@ fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
     .unwrap();
     doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
         target_id: "offset".into(),
+        additional_target_ids: vec![],
         points: vec![
             point_entity("guide-a", point(10., 3.)),
             point_entity("guide-b", point(14., 3.)),
@@ -1234,10 +1235,12 @@ fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
         delta: point(10., 0.),
     })
     .unwrap();
-    assert_eq!(
-        doc.entity("guide-a").unwrap().kind,
-        EntityKind::Point(point(20., 3.))
-    );
+    let is_guide_at = |entity: &Entity, position| {
+        matches!(
+            &entity.kind, EntityKind::StitchGuide(holes) if holes[0].position == position
+        )
+    };
+    assert!(is_guide_at(doc.entity("guide-a").unwrap(), point(20., 3.)));
     doc.apply_command(DocumentCommand::DuplicatePart {
         part_id: "body".into(),
         new_part_id: "copy".into(),
@@ -1250,7 +1253,7 @@ fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
     let copy = doc.parts().iter().find(|part| part.id == "copy").unwrap();
     assert!(copy.entity_ids.iter().any(|id| doc
         .entity(id)
-        .is_some_and(|entity| entity.kind == EntityKind::Point(point(90., 3.)))));
+        .is_some_and(|entity| is_guide_at(entity, point(90., 3.)))));
     doc.apply_command(DocumentCommand::SetPartPrintable {
         part_id: "body".into(),
         printable: false,
@@ -1261,7 +1264,12 @@ fn stitch_guides_join_fixed_parts_and_move_with_their_source() {
     assert!(output
         .entities
         .iter()
-        .any(|entity| entity.kind == EntityKind::Point(point(90., 3.))));
+        .any(|entity| is_guide_at(entity, point(90., 3.))));
+    doc.apply_command(DocumentCommand::DeleteEntity("guide-a".into()))
+        .unwrap();
+    assert!(!doc.parts()[0].entity_ids.contains(&"guide-a".into()));
+    doc.undo().unwrap();
+    assert!(doc.parts()[0].entity_ids.contains(&"guide-a".into()));
 }
 
 #[test]
@@ -1337,6 +1345,7 @@ fn a_constrained_arc_and_its_stitch_guides_translate_without_reshaping() {
     .unwrap();
     doc.apply_command(DocumentCommand::PlaceStitchGuides(vec![StitchGuideGroup {
         target_id: "chord".into(),
+        additional_target_ids: vec![],
         points: vec![
             point_entity("guide-1", point(-12., chord_y)),
             point_entity("guide-2", point(-8., chord_y)),
@@ -1364,16 +1373,14 @@ fn a_constrained_arc_and_its_stitch_guides_translate_without_reshaping() {
         );
         assert_eq!(arc.start_angle_rad, original_arc.start_angle_rad);
         assert_eq!(arc.sweep_angle_rad, original_arc.sweep_angle_rad);
-        assert_eq!(
-            candidate.entity("guide-1").unwrap().kind,
-            EntityKind::Point(point(-12. + x, chord_y + y))
-        );
+        assert!(matches!(&candidate.entity("guide-1").unwrap().kind,
+            EntityKind::StitchGuide(holes) if holes[0].position == point(-12. + x, chord_y + y)
+        ));
         candidate.undo().unwrap();
         assert_eq!(candidate.entities(), doc.entities());
         candidate.redo().unwrap();
-        assert_eq!(
-            candidate.entity("guide-1").unwrap().kind,
-            EntityKind::Point(point(-12. + x, chord_y + y))
-        );
+        assert!(matches!(&candidate.entity("guide-1").unwrap().kind,
+            EntityKind::StitchGuide(holes) if holes[0].position == point(-12. + x, chord_y + y)
+        ));
     }
 }

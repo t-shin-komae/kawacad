@@ -86,6 +86,11 @@ def atPoint (p : List Float) (x y : Float) : Bool :=
 def pointAt (o : Observation) (id : String) (x y : Float) : Bool :=
   ((figure o id "point").bind (·.points.head?)).any (fun p => atPoint p x y)
 
+def guideAt (o : Observation) (id : String) (x₁ y₁ x₂ y₂ : Float) : Bool :=
+  match (figure o id "stitchGuide").map (·.points) with
+  | some [first, second] => atPoint first x₁ y₁ && atPoint second x₂ y₂
+  | _ => false
+
 def norm (x y : Float) : Float := (x*x + y*y).sqrt
 
 private def xy (values : List Float) : Option (Constraints.Point Float) :=
@@ -547,12 +552,15 @@ def scenarios : List Scenario :=
    ⟨"ellipse-first-axis-order", succeed (ellipseMatches 20 30 30 (some 20))⟩,
    ⟨"ellipse-angle-period", succeed (ellipseMatches 60 30 45 none)⟩,
    ⟨"ellipse-axis-parameter-delete", succeed (ellipseMatches 60 30 30 none)⟩,
+   ⟨"stitch-guide-translation", succeed (fun o =>
+      let x := fun index => signedFloat (PatternElements.guideCoordinateNumerator 5 15 index 10) / 10
+      guideAt o "guide-a" (x 2) 3 (x 6) 3)⟩,
    ⟨"stitch-guide-ownership", succeed (fun o =>
       let owner := fun id => (o.reference_nodes.find? fun node =>
         node.kind == "part" && node.targets.contains id).map (·.id)
       owner "seam" == some "piece" &&
-        PatternElements.guideOwnersMatch (owner "seam") (["guide-a", "guide-b"].map owner) &&
-        pointAt o "guide-a" 0 0 && pointAt o "guide-b" 4 0)⟩,
+        PatternElements.guideOwnersMatch (owner "seam") [owner "guide-a"] &&
+        guideAt o "guide-a" 0 0 4 0)⟩,
    ⟨"registration-inside-circular-hole", registrationRules ⟨99830000, 4900000⟩⟩,
    ⟨"registration-near-circular-boundary", registrationRules ⟨100000500, 0⟩⟩,
    ⟨"registration-outside-circular-hole", registrationRules ⟨99884000, 4900000⟩⟩,
@@ -570,7 +578,7 @@ private def entityIdsMatch (scenario : Scenario) (o : Observation) : Bool :=
   let sameIds := fun expected => after.length == expected.length && expected.all after.contains
   if !accepted o then sameIds before else
     match scenario.id with
-    | "stitch-guide-ownership" => sameIds ("guide-a" :: "guide-b" :: before)
+    | "stitch-guide-ownership" => sameIds ("guide-a" :: before)
     | "duplicate-references" | "paste-references" => true
     | "delete-references" | "delete-nested-references" => sameIds (before.filter (· != "entity:edge"))
     | "clipboard-namespace-prefix" => sameIds ("entity:copy-test:selected" :: before)
