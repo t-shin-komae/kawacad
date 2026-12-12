@@ -464,7 +464,7 @@ fn render_pdf_streams_are_clipped_to_page_bounds() {
 }
 
 #[test]
-fn render_pdf_contains_paste_up_guide_labels_for_multi_page_output() {
+fn render_pdf_uses_only_page_numbers_as_paste_up_labels() {
     let model = multi_page_output_model();
 
     let pdf = render_pdf(&model).expect("multi page pdf should render");
@@ -472,10 +472,7 @@ fn render_pdf_contains_paste_up_guide_labels_for_multi_page_output() {
 
     assert!(text.contains("(PAGE 1/2)"));
     assert!(text.contains("(PAGE 2/2)"));
-    assert!(text.contains("(JOIN TOP)"));
-    assert!(text.contains("(JOIN RIGHT)"));
-    assert!(text.contains("(JOIN BOTTOM)"));
-    assert!(text.contains("(JOIN LEFT)"));
+    assert!(!text.contains("(JOIN "));
 }
 
 #[test]
@@ -620,23 +617,20 @@ fn render_print_adds_paste_up_guides_for_multi_page_output() {
                 )
             })
             .count();
-        assert!(guide_line_count >= 4);
-        assert!(page.commands.iter().any(|command| matches!(
-            command,
-            PrintRenderCommand::DrawText {
-                content,
-                kind: OutputTextKind::GuideLabel,
-                ..
-            } if content == &format!("PAGE {}/2", index + 1)
-        )));
-        assert!(page.commands.iter().any(|command| matches!(
-            command,
-            PrintRenderCommand::DrawText {
-                content,
-                kind: OutputTextKind::GuideLabel,
-                ..
-            } if content == "JOIN TOP"
-        )));
+        assert_eq!(guide_line_count, 4);
+        let guide_labels = page
+            .commands
+            .iter()
+            .filter_map(|command| match command {
+                PrintRenderCommand::DrawText {
+                    content,
+                    kind: OutputTextKind::GuideLabel,
+                    ..
+                } => Some(content.as_str()),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(guide_labels, [format!("PAGE {}/2", index + 1)]);
     }
 }
 

@@ -320,38 +320,12 @@ fn append_paste_up_guides(
         },
     ]);
 
-    commands.extend([
-        PrintRenderCommand::DrawText {
-            position_mm: Point2::new(-half_width + 10.0, half_height - 10.0),
-            content: format!("PAGE {}/{}", page_index + 1, page_count),
-            kind: OutputTextKind::GuideLabel,
-            font_size_mm: 3.5,
-        },
-        PrintRenderCommand::DrawText {
-            position_mm: Point2::new(-18.0, half_height - 10.0),
-            content: "JOIN TOP".to_string(),
-            kind: OutputTextKind::GuideLabel,
-            font_size_mm: 3.5,
-        },
-        PrintRenderCommand::DrawText {
-            position_mm: Point2::new(half_width - 34.0, -2.0),
-            content: "JOIN RIGHT".to_string(),
-            kind: OutputTextKind::GuideLabel,
-            font_size_mm: 3.5,
-        },
-        PrintRenderCommand::DrawText {
-            position_mm: Point2::new(-24.0, -half_height + 10.0),
-            content: "JOIN BOTTOM".to_string(),
-            kind: OutputTextKind::GuideLabel,
-            font_size_mm: 3.5,
-        },
-        PrintRenderCommand::DrawText {
-            position_mm: Point2::new(-half_width + 10.0, -2.0),
-            content: "JOIN LEFT".to_string(),
-            kind: OutputTextKind::GuideLabel,
-            font_size_mm: 3.5,
-        },
-    ]);
+    commands.push(PrintRenderCommand::DrawText {
+        position_mm: Point2::new(-half_width + 10.0, half_height - 10.0),
+        content: format!("PAGE {}/{}", page_index + 1, page_count),
+        kind: OutputTextKind::GuideLabel,
+        font_size_mm: 3.5,
+    });
 }
 
 fn rotate_point(point: Point2, rotation_deg: u16) -> Point2 {

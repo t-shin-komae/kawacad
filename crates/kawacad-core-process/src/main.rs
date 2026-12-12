@@ -2242,6 +2242,7 @@ mod tests {
         assert!(pdf_hex.contains(&hex_encode(b"/Count 2")));
         assert!(pdf_hex.contains(&hex_encode(b"(PAGE 1/2)")));
         assert!(pdf_hex.contains(&hex_encode(b"(PAGE 2/2)")));
+        assert!(!pdf_hex.contains(&hex_encode(b"(JOIN ")));
 
         let print_request = serde_json::json!({
             "kind": "renderPrint",
@@ -2281,8 +2282,7 @@ mod tests {
             .filter(|command| command["kind"] == "drawText")
             .filter_map(|command| command["payload"]["content"].as_str())
             .collect::<Vec<_>>();
-        assert!(page_1_guide_labels.contains(&"PAGE 1/2"));
-        assert!(page_1_guide_labels.contains(&"JOIN TOP"));
+        assert_eq!(page_1_guide_labels, ["PAGE 1/2"]);
     }
 
     fn interface_fixture(name: &str) -> &'static str {
