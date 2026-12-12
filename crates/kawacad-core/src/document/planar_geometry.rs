@@ -50,6 +50,13 @@ pub(in crate::document) fn entities_approximately_equal(lhs: &[Entity], rhs: &[E
             (EntityKind::Point(lhs), EntityKind::Point(rhs)) => {
                 points_approximately_equal(*lhs, *rhs)
             }
+            (EntityKind::StitchGuide(lhs), EntityKind::StitchGuide(rhs)) => {
+                lhs.len() == rhs.len()
+                    && lhs.iter().zip(rhs).all(|(left, right)| {
+                        left.anchor == right.anchor
+                            && points_approximately_equal(left.position, right.position)
+                    })
+            }
             (EntityKind::LineSegment(lhs), EntityKind::LineSegment(rhs))
             | (EntityKind::CenterLine(lhs), EntityKind::CenterLine(rhs)) => {
                 points_approximately_equal(lhs.start, rhs.start)

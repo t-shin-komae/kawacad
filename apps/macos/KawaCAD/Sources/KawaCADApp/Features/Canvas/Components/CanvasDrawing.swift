@@ -535,22 +535,34 @@ extension CanvasDrawing {
     }
   }
 
+  private func drawPointMarkers(
+    _ points: [ModelPoint], style: CanvasLineStyle, selected: Bool = false, in pageRect: CGRect
+  ) {
+    let markers = NSBezierPath()
+    let markerSize = max(6, style.lineWidth * 2.5)
+    for point in points {
+      let center = canvasPoint(for: point, in: pageRect)
+      markers.appendOval(
+        in: CGRect(
+          x: center.x - markerSize / 2, y: center.y - markerSize / 2,
+          width: markerSize, height: markerSize))
+    }
+    (selected ? NSColor.systemBlue : style.color).setFill()
+    markers.fill()
+  }
+
   func drawEntity(_ entity: CanvasEntity, in pageRect: CGRect) {
     let style = lineStyle(for: entity, in: pageRect)
     let stroke = style.color
 
     switch entity.geometry {
     case .point(let point):
-      let canvasPoint = canvasPoint(for: point, in: pageRect)
-      let markerSize = max(6, style.lineWidth * 2.5)
-      let rect = CGRect(
-        x: canvasPoint.x - markerSize / 2,
-        y: canvasPoint.y - markerSize / 2,
-        width: markerSize,
-        height: markerSize
-      )
-      stroke.setFill()
-      NSBezierPath(ovalIn: rect).fill()
+      drawPointMarkers([point], style: style, in: pageRect)
+
+    case .stitchGuide(let points):
+      drawPointMarkers(
+        points, style: style, selected: !isOutputPreviewMode && isEntitySelected(entity),
+        in: pageRect)
 
     case .line(let start, let end, _):
       let startPoint = canvasPoint(for: start, in: pageRect)
@@ -687,7 +699,7 @@ extension CanvasDrawing {
       } else {
         controls = [(curve.start, "start"), (curve.end, "end")]
       }
-    case .unsupported: controls = []
+    case .stitchGuide, .unsupported: controls = []
     }
     for (control, kind) in controls
     where !fixedControls.contains(kind)

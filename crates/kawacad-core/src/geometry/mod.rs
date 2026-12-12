@@ -67,6 +67,8 @@ impl Entity {
 pub enum EntityKind {
     /// 単独の点。
     Point(Point2),
+    /// 穴位置をまとめて保持する菱目打ちガイド。
+    StitchGuide(Vec<StitchGuideHole>),
     /// 2点間の直線分。
     LineSegment(LineSegment),
     /// 中心と半径で表す円。
@@ -86,6 +88,14 @@ impl EntityKind {
     pub fn validate(&self) -> Result<(), GeometryValidationError> {
         match self {
             Self::Point(point) => validate_point(*point),
+            Self::StitchGuide(holes) => {
+                if !(2..=1000).contains(&holes.len()) {
+                    return Err(GeometryValidationError::InvalidStitchGuideCount);
+                }
+                holes
+                    .iter()
+                    .try_for_each(|hole| validate_point(hole.position))
+            }
             Self::LineSegment(line) | Self::CenterLine(line) => {
                 validate_point(line.start)?;
                 validate_point(line.end)?;
@@ -119,6 +129,30 @@ impl EntityKind {
             }
         }
     }
+}
+
+/// 菱目打ちガイド内の穴位置。
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StitchGuideHole {
+    /// 最後に解決された座標。
+    pub position: Point2,
+    /// 縫い区間上の参照。縫い線から離れた穴にはない。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<StitchGuideAnchor>,
+}
+
+/// 縫い区間上の穴位置を特定する参照。
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StitchGuideAnchor {
+    /// 元の縫い線またはオフセットの ID。
+    pub target_id: String,
+    /// オフセットの解決区間。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_index: Option<usize>,
+    /// 区間上の位置比率。
+    pub position_ratio: f64,
 }
 
 /// 2次元モデル空間の点。単位はミリメートル。
@@ -236,6 +270,8 @@ pub enum GeometryValidationError {
     DegenerateLineSegment,
     /// 円弧の掃引角が実質的にゼロ。
     DegenerateArc,
+    /// ガイド内の穴数が許容範囲を外れている。
+    InvalidStitchGuideCount,
     /// 端点の接線ハンドルがゼロ長。
     DegenerateBezier,
 }

@@ -1226,12 +1226,13 @@ pub(super) fn point_on_stitch_target(entity: &Entity, ratio: f64) -> CommandResu
                 circle.center.y_mm + circle.radius_mm * angle.sin(),
             ))
         }
-        EntityKind::Point(_) | EntityKind::CubicBezier(_) | EntityKind::Ellipse(_) => {
-            Err(CommandError::InvalidValue {
-                field: "stitch start point target",
-                reason: "must reference a line, center line, circle, or arc",
-            })
-        }
+        EntityKind::Point(_)
+        | EntityKind::StitchGuide(_)
+        | EntityKind::CubicBezier(_)
+        | EntityKind::Ellipse(_) => Err(CommandError::InvalidValue {
+            field: "stitch start point target",
+            reason: "must reference a line, center line, circle, or arc",
+        }),
     }
 }
 
@@ -1260,6 +1261,16 @@ pub(in crate::document) fn translated_entity(entity: &Entity, delta: Point2) -> 
     let mut translated = entity.clone();
     translated.kind = match entity.kind {
         EntityKind::Point(point) => EntityKind::Point(translate_point(point, delta)),
+        EntityKind::StitchGuide(ref holes) => EntityKind::StitchGuide(
+            holes
+                .iter()
+                .cloned()
+                .map(|mut hole| {
+                    hole.position = translate_point(hole.position, delta);
+                    hole
+                })
+                .collect(),
+        ),
         EntityKind::LineSegment(line) => EntityKind::LineSegment(LineSegment::new(
             translate_point(line.start, delta),
             translate_point(line.end, delta),

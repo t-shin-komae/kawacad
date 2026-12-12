@@ -15,7 +15,7 @@ use kawacad_core::document::{
     DocumentIoError, DocumentValidationError, ProjectDocument, FILE_FORMAT_VERSION, SCHEMA_VERSION,
 };
 use kawacad_core::free_text::FreeText;
-use kawacad_core::geometry::{CubicBezier, Entity, EntityKind};
+use kawacad_core::geometry::{CubicBezier, Entity, EntityKind, Point2};
 use kawacad_core::layers::{LayerKind, LayerStyle, LinePattern, Rgba};
 use kawacad_core::measurement::{DimensionConstraintAnnotation, MeasurementAnnotationKind};
 use kawacad_core::output::{
@@ -1443,23 +1443,35 @@ fn stitch_guides_follow_original_sections_after_reloading_and_undo() {
         allow_single_line_stretch: false,
     })
     .unwrap();
-    let read = |doc: &ProjectDocument, id| doc.entity(id).unwrap().kind.clone();
-    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(7., 3.)));
-    assert_eq!(read(&doc, "guide-b"), EntityKind::Point(point(10., 6.)));
+    assert!(doc.entity("guide-b").is_none());
+    assert_eq!(
+        guide_positions(&doc, "guide-a"),
+        [point(7., 3.), point(10., 6.)]
+    );
     assert_eq!(doc.entity("legacy"), Some(&legacy));
     doc.undo().unwrap();
-    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(2., 0.)));
+    assert_eq!(
+        guide_positions(&doc, "guide-a"),
+        [point(2., 0.), point(10., 6.)]
+    );
     doc.redo().unwrap();
-    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(7., 3.)));
+    assert_eq!(
+        guide_positions(&doc, "guide-a"),
+        [point(7., 3.), point(10., 6.)]
+    );
 
-    doc.apply_command(DocumentCommand::UpdateEntity(point_entity(
-        "guide-a",
-        point(8., 12.),
-    )))
+    doc.apply_command(DocumentCommand::MoveEntities {
+        entity_ids: vec!["guide-a".into()],
+        delta: point(1., 9.),
+        allow_single_line_stretch: false,
+    })
     .unwrap();
     doc.apply_command(DocumentCommand::UpdateEntity(a(10., 5.)))
         .unwrap();
-    assert_eq!(read(&doc, "guide-a"), EntityKind::Point(point(8., 12.)));
+    assert_eq!(
+        guide_positions(&doc, "guide-a"),
+        [point(8., 12.), point(11., 15.)]
+    );
 }
 
 #[test]
@@ -1498,7 +1510,7 @@ fn copied_offset_guides_follow_only_the_copied_seam() {
         .unwrap();
     let shared = source
         .export_selection(SelectionReference {
-            entity_ids: ["edge", "guide-a", "guide-b"].map(str::to_owned).to_vec(),
+            entity_ids: ["edge", "guide-a"].map(str::to_owned).to_vec(),
             derived_element_ids: vec!["seam".into()],
             ..SelectionReference::default()
         })
@@ -1519,14 +1531,44 @@ fn copied_offset_guides_follow_only_the_copied_seam() {
         )))
         .unwrap();
     assert_eq!(
-        pasted.entity("entity:copy-copy:guide-a").unwrap().kind,
-        EntityKind::Point(point(12., 8.))
+        guide_positions(&pasted, "entity:copy-copy:guide-a"),
+        [point(12., 8.), point(16., 8.)]
     );
     assert_eq!(
-        source.entity("guide-a").unwrap().kind,
-        EntityKind::Point(point(2., 3.))
+        guide_positions(&source, "guide-a"),
+        [point(2., 3.), point(6., 3.)]
     );
     assert_eq!(round_trip_json(&pasted), pasted);
+
+    let output = pasted
+        .build_output_document_model(BuildOutputDocumentModelOptions {
+            orientation: PrintOrientation::Portrait,
+            include_dimension_labels: false,
+            include_scale_guide: false,
+            rotation_deg: 0,
+            printable_area_mm: PrintableAreaMm {
+                left_mm: -100.0,
+                right_mm: 100.0,
+                bottom_mm: -140.0,
+                top_mm: 140.0,
+            },
+        })
+        .unwrap();
+    let dots = output
+        .output_document_model
+        .pages
+        .iter()
+        .flat_map(|page| &page.graphics)
+        .filter(|graphic| graphic.entity_id == "entity:copy-copy:guide-a")
+        .count();
+    assert_eq!(dots, 2);
+}
+
+fn guide_positions(doc: &ProjectDocument, id: &str) -> Vec<Point2> {
+    let EntityKind::StitchGuide(holes) = &doc.entity(id).unwrap().kind else {
+        panic!("{id} is not a stitch guide")
+    };
+    holes.iter().map(|hole| hole.position).collect()
 }
 
 #[test]

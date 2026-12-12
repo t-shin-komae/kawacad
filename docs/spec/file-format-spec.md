@@ -120,7 +120,7 @@ flowchart TB
 
 線分または中心線では、任意の `endpointDistance` に基準端 `endpoint`（`start` または `end`）と距離 `distanceMm` を保存できる。この場合は固定距離で位置を求める。省略された従来のデータは `positionRatio` で復元する。
 
-菱目ガイド点の参照は、任意の `stitchGuideAnchors` に保存する。キーは通常点の ID とし、値は `targetId`、派生要素の `resolvedIndex`（該当時）、線上の `positionRatio` を持つ。省略時は参照のない通常点として読み込む。
+菱目打ちガイドは `entities` の一要素として保存し、`kind.stitchGuide` に2〜1,000個の穴位置を配置順で持つ。各穴位置の `position` は座標を、任意の `anchor` は縫い線の `targetId`、該当するオフセット区間の `resolvedIndex` および区間内の `positionRatio` を持つ。旧版の通常点は点として読み込み、任意の `stitchGuideAnchors` に記録された参照も読み込む。
 
 パーツは、名称と配置基準点に加え、外側ループ、穴ループ、所属する図形、派生要素、自由テキスト、計測表示の ID、編集表示、印刷対象、固定状態、1以上の必要数量を保持する。外形と穴の座標は重複保存せず、参照先の図形から復元する。パーツを解除しても参照先の作図要素は削除しない。`locked` は互換性のため保持し、現行形式では常に `true` とする。従来ファイルで管理設定が省略されている場合、または `locked` が `false` の場合は、表示あり、印刷対象、固定状態、必要数1を各省略値として読み込む。
 

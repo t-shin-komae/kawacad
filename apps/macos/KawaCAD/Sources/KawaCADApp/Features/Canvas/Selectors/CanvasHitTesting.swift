@@ -15,6 +15,14 @@ struct CanvasHitTesting {
       displayEntities
       .reversed()
       .filter {
+        if case .stitchGuide(let holes) = $0.geometry {
+          return selectedTool == .select
+            && holes.contains { hole in
+              let center = coordinateSpace.canvasPoint(for: hole)
+              return hypot(center.x - point.x, center.y - point.y)
+                <= CanvasMetrics.entityLineHitTolerancePx
+            }
+        }
         let path: CGPath?
         switch $0.geometry {
         case .cubicBezier(let curve):
@@ -39,6 +47,9 @@ struct CanvasHitTesting {
           )
           .contains(point)
       }
+    if let guide = hits.first(where: { $0.kind == .stitchGuide }) {
+      return guide
+    }
     if selectedTool == .select,
       let preferred =
         hits
@@ -240,7 +251,7 @@ struct CanvasHitTesting {
       return ellipse.path(transform: coordinateSpace.canvasPoint(for:)).boundingBoxOfPath
     case .cubicBezier(let curve):
       return curve.path(transform: coordinateSpace.canvasPoint(for:)).boundingBoxOfPath
-    case .unsupported:
+    case .stitchGuide, .unsupported:
       return .zero
     }
   }

@@ -379,7 +379,21 @@ impl ProjectDocument {
                 .cloned()
                 .ok_or_else(|| CommandError::missing("entity", id))?;
             entity.id = entity_map[id].clone();
-            translate_entity(&mut entity, delta);
+            entity = translated_entity(&entity, delta);
+            if let EntityKind::StitchGuide(holes) = &mut entity.kind {
+                for hole in holes {
+                    if let Some(anchor) = &mut hole.anchor {
+                        if let Some(id) = entity_map
+                            .get(&anchor.target_id)
+                            .or_else(|| derived_map.get(&anchor.target_id))
+                        {
+                            anchor.target_id.clone_from(id);
+                        } else {
+                            hole.anchor = None;
+                        }
+                    }
+                }
+            }
             self.add_entity(entity)?;
         }
         for id in &derived_ids {
@@ -1055,6 +1069,7 @@ fn selection_bounds(
 fn entity_bounds_points(entity: &Entity) -> Vec<Point2> {
     match entity.kind {
         EntityKind::Point(point) => vec![point],
+        EntityKind::StitchGuide(ref holes) => holes.iter().map(|hole| hole.position).collect(),
         EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => vec![line.start, line.end],
         EntityKind::Circle(circle) => vec![
             Point2::new(
@@ -1126,29 +1141,6 @@ fn point_on_semantic_arc(arc: Arc, ratio: f64) -> Point2 {
 
 pub(super) fn duplicate_id(kind: &str, namespace: &str, original: &str) -> String {
     format!("{kind}:copy-{namespace}:{original}")
-}
-
-fn translate_entity(entity: &mut Entity, delta: Point2) {
-    let translate = |point: &mut Point2| {
-        point.x_mm += delta.x_mm;
-        point.y_mm += delta.y_mm;
-    };
-    match &mut entity.kind {
-        EntityKind::Point(point) => translate(point),
-        EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => {
-            translate(&mut line.start);
-            translate(&mut line.end);
-        }
-        EntityKind::Circle(circle) => translate(&mut circle.center),
-        EntityKind::Arc(arc) => translate(&mut arc.center),
-        EntityKind::Ellipse(ellipse) => translate(&mut ellipse.center),
-        EntityKind::CubicBezier(curve) => {
-            translate(&mut curve.start);
-            translate(&mut curve.end);
-            translate(&mut curve.start_handle);
-            translate(&mut curve.end_handle);
-        }
-    }
 }
 
 fn remap_derived_sources(

@@ -573,6 +573,13 @@ extension LeatherCoreProcessAdapter {
       )
     }
 
+    if let holes = kindObject["stitchGuide"] as? [[String: Any]] {
+      return CanvasEntity(
+        id: id, label: EntityKind.stitchGuide.displayName, kind: .stitchGuide,
+        layerID: layerID, styleID: styleID,
+        geometry: .stitchGuide(holes.compactMap { modelPoint(from: $0["position"]) }))
+    }
+
     if let payload = kindObject["lineSegment"] as? [String: Any],
       let start = modelPoint(from: payload["start"]),
       let end = modelPoint(from: payload["end"])
