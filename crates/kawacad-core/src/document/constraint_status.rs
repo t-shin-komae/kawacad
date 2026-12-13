@@ -849,7 +849,10 @@ pub(in crate::document) fn constraint_is_effectively_fully_constrained(
     }
 }
 
-fn tangent_arc_direction(arc: crate::geometry::Arc, endpoint: ControlPointKind) -> Option<Point2> {
+pub(super) fn tangent_arc_direction(
+    arc: crate::geometry::Arc,
+    endpoint: ControlPointKind,
+) -> Option<Point2> {
     let sweep_sign = if arc.sweep_angle_rad < 0.0 { -1.0 } else { 1.0 };
     let radius_angle = match endpoint {
         ControlPointKind::Start => arc.start_angle_rad,
@@ -1078,7 +1081,7 @@ pub(in crate::document) fn point_has_fixed_constraint(
     })
 }
 
-fn tangent_line_continuation_direction(
+pub(super) fn tangent_line_continuation_direction(
     line_direction_to_connection: Point2,
     endpoint: ControlPointKind,
 ) -> Option<Point2> {

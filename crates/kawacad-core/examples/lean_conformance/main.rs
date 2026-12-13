@@ -1,4 +1,5 @@
 // Records observations from the public Core API for the Lean checker.
+mod driving_dimensions;
 mod observation;
 
 #[path = "../../tests/support.rs"]
@@ -1533,7 +1534,7 @@ fn stitch_guide_ownership() -> Observation {
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let square = [(0., 0.), (10., 0.), (10., 10.), (0., 10.)];
-    let observations = [
+    let mut observations = vec![
         zero_dimension("zero-add"),
         zero_dimension("zero-bind"),
         zero_dimension("zero-update"),
@@ -1751,6 +1752,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         registration_marks("registration-near-circular-boundary", point(100.0005, 0.)),
         registration_marks("registration-outside-circular-hole", point(99.884, 4.9)),
     ];
+    observations.extend(driving_dimensions::scenarios());
     serde_json::to_writer(std::io::stdout().lock(), observations.as_slice())?;
     Ok(())
 }

@@ -183,6 +183,8 @@ impl ConstraintSolver {
             .as_deref()
             .ok()
             .filter(|entities| valid(entities) && side.preserves(before, entities));
+        // Use the wider search when the established projection cannot satisfy the edit.
+        // This keeps existing successful edits from gaining unrelated shape movement.
         match super::solver_search::search(
             document,
             parameters,
@@ -190,6 +192,7 @@ impl ConstraintSolver {
             constraints,
             projected.as_deref().ok(),
             Some(&side),
+            normal_projection.is_none(),
         ) {
             Search::Solved(entities) => Ok(entities),
             Search::ImpossibleSide(id) => {
@@ -237,6 +240,7 @@ impl ConstraintSolver {
             constraints,
             projected.as_deref().ok(),
             None,
+            false,
         ) {
             super::solver_search::Search::Solved(entities) => Ok(entities),
             super::solver_search::Search::Unresolved => Err(CommandError::InvalidValue {
