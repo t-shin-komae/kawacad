@@ -8,7 +8,7 @@ pub(super) enum Search {
     Solved(Vec<Entity>),
 }
 
-const SUPPORTED: &[ConstraintKind] = &[
+const BASIC_RULES: &[ConstraintKind] = &[
     ConstraintKind::Fixed,
     ConstraintKind::Coincident,
     ConstraintKind::Distance,
@@ -38,31 +38,38 @@ pub(super) fn search(
     constraints: &[Constraint],
     candidate: Option<&[Entity]>,
     side: Option<&shape_selection::SideSelection>,
+    expand_search: bool,
 ) -> Search {
+    let driving = side.is_some();
     let mut working = document.clone();
     working.parameters = parameters.to_vec();
-    working.entities = candidate.unwrap_or(before).to_vec();
-    let mut affected = BTreeSet::new();
-    if side.is_some() {
-        working.entities = before.to_vec();
+    if expand_search {
+        working.constraints = constraints.to_vec();
     }
-    for rule in constraints {
+    working.entities = if driving {
+        before
+    } else {
+        candidate.unwrap_or(before)
+    }
+    .to_vec();
+    let dependencies = constraints
+        .iter()
+        .map(|rule| rule_entity_ids(document, rule, expand_search))
+        .collect::<Vec<_>>();
+    let mut affected = BTreeSet::new();
+    for (rule, ids) in constraints.iter().zip(&dependencies) {
         if !constraint_is_satisfied(&working, rule)
             || fixed_target_moved(rule, before, &working.entities)
         {
-            affected.extend(rule.targets.iter().map(constraint_target_entity_id));
+            affected.extend(ids.iter().copied());
         }
     }
     working.entities = candidate.unwrap_or(before).to_vec();
     loop {
         let count = affected.len();
-        for rule in constraints {
-            if rule
-                .targets
-                .iter()
-                .any(|t| affected.contains(constraint_target_entity_id(t)))
-            {
-                affected.extend(rule.targets.iter().map(constraint_target_entity_id));
+        for ids in &dependencies {
+            if !affected.is_disjoint(ids) {
+                affected.extend(ids.iter().copied());
             }
         }
         if affected.len() == count {
@@ -71,14 +78,14 @@ pub(super) fn search(
     }
     let mut rules = constraints
         .iter()
-        .filter(|rule| {
-            rule.targets
-                .iter()
-                .any(|t| affected.contains(constraint_target_entity_id(t)))
-        })
+        .zip(&dependencies)
+        .filter(|(_, ids)| !affected.is_disjoint(ids))
+        .map(|(rule, _)| rule)
         .collect::<Vec<_>>();
     rules.sort_by(|a, b| a.id.cmp(&b.id));
-    if rules.is_empty() || rules.iter().any(|rule| !SUPPORTED.contains(&rule.kind)) {
+    if rules.is_empty()
+        || (!expand_search && rules.iter().any(|rule| !BASIC_RULES.contains(&rule.kind)))
+    {
         return Search::Unsupported;
     }
 
@@ -104,8 +111,19 @@ pub(super) fn search(
                 targets.push(control(entity, ControlPointKind::Start));
                 targets.push(control(entity, ControlPointKind::End));
             }
-            EntityKind::Circle(_) => {
+            EntityKind::Circle(_) => targets.push(control(entity, ControlPointKind::Center)),
+            EntityKind::Ellipse(_) if expand_search => {
                 targets.push(control(entity, ControlPointKind::Center));
+            }
+            EntityKind::CubicBezier(_) if expand_search => {
+                for point in [
+                    ControlPointKind::Start,
+                    ControlPointKind::End,
+                    ControlPointKind::StartHandle,
+                    ControlPointKind::EndHandle,
+                ] {
+                    targets.push(control(entity, point));
+                }
             }
             EntityKind::Arc(_) => {
                 targets.push(control(entity, ControlPointKind::Center));
@@ -147,6 +165,22 @@ pub(super) fn search(
             }
         }
     }
+    let joints = rules
+        .iter()
+        .map(|rule| Joints {
+            angle: shared_angle_endpoints(before, rule),
+            tangent: (rule.kind == ConstraintKind::Tangent)
+                .then(|| tangent_targets_from_document(&working, rule).ok())
+                .flatten(),
+        })
+        .collect::<Vec<_>>();
+    let uses_offsets = rules.iter().any(|rule| {
+        rule.targets.iter().any(|target| {
+            document
+                .derived_element(constraint_target_entity_id(target))
+                .is_some()
+        })
+    });
     for rule in &rules {
         let drives_shape = matches!(
             rule.kind,
@@ -179,10 +213,9 @@ pub(super) fn search(
             }
         }
     }
-    let angle_endpoints = rules
-        .iter()
-        .map(|rule| shared_angle_endpoints(before, rule))
-        .collect::<Vec<_>>();
+    if uses_offsets && !expand_search {
+        return Search::Unsupported;
+    }
     let materialize = |values: &[f64]| -> Option<Vec<Entity>> {
         let mut entities = working.entities.clone();
         for (target, values) in targets.iter().zip(values.chunks_exact(2)) {
@@ -203,8 +236,21 @@ pub(super) fn search(
     let evaluate = |values: &[f64]| -> Option<Vec<f64>> {
         let entities = materialize(values)?;
         let mut errors = Vec::new();
-        for (rule, endpoints) in rules.iter().zip(&angle_endpoints) {
-            residual(&entities, before, parameters, rule, *endpoints, &mut errors)?;
+        let derived_document = uses_offsets.then(|| {
+            let mut doc = working.clone();
+            doc.entities = entities.clone();
+            doc
+        });
+        for (rule, joints) in rules.iter().zip(&joints) {
+            residual(
+                &entities,
+                before,
+                parameters,
+                derived_document.as_ref(),
+                rule,
+                joints,
+                &mut errors,
+            )?;
         }
         Some(errors)
     };
@@ -331,6 +377,32 @@ pub(super) fn search(
     best.map_or(Search::Unresolved, |(_, _, _, entities)| {
         Search::Solved(entities)
     })
+}
+
+fn rule_entity_ids<'a>(
+    document: &'a ProjectDocument,
+    rule: &'a Constraint,
+    include_sources: bool,
+) -> BTreeSet<&'a str> {
+    let targets = rule.targets.iter().map(constraint_target_entity_id);
+    if !include_sources {
+        return targets.collect();
+    }
+    let mut pending = targets.collect::<Vec<_>>();
+    let mut ids = BTreeSet::new();
+    while let Some(id) = pending.pop() {
+        if ids.insert(id) {
+            if let Some(derived) = document.derived_element(id) {
+                pending.extend(derived_element_source_ids(derived).map(String::as_str));
+            }
+        }
+    }
+    ids
+}
+
+struct Joints {
+    angle: Option<[ControlPointKind; 2]>,
+    tangent: Option<TangentTargets>,
 }
 
 fn coordinate_order(count: usize, driving: bool, a: &[f64], b: &[f64]) -> std::cmp::Ordering {
@@ -558,8 +630,9 @@ fn residual(
     entities: &[Entity],
     before: &[Entity],
     parameters: &[Parameter],
+    derived_document: Option<&ProjectDocument>,
     rule: &Constraint,
-    angle_endpoints: Option<[ControlPointKind; 2]>,
+    joints: &Joints,
     errors: &mut Vec<f64>,
 ) -> Option<()> {
     let point = |target| point_for_target(entities, target).ok();
@@ -621,6 +694,11 @@ fn residual(
                 a.x_mm - b.x_mm
             }
         }
+        (ConstraintKind::PointOnLine, _) if is_offset_line_constraint(rule) => {
+            let (_, point, line) =
+                offset_line_constraint_targets(derived_document?, &rule.targets).ok()?;
+            signed_point_line_distance(point, line)
+        }
         (ConstraintKind::PointOnLine | ConstraintKind::PointLineDistance, [a, b]) => {
             let (point, line) = point(a).zip(line(b)).or_else(|| point(b).zip(line(a)))?;
             if rule.kind == ConstraintKind::PointOnLine {
@@ -643,7 +721,7 @@ fn residual(
             }
         }
         (ConstraintKind::Angle, [a, b]) => {
-            let [first, second] = angle_endpoints?;
+            let [first, second] = joints.angle?;
             let oriented = |line: LineSegment, endpoint| {
                 if endpoint == ControlPointKind::Start {
                     (line.start, direction(line))
@@ -657,8 +735,91 @@ fn residual(
             normalize_angle(signed_angle(direction_a, direction_b) - angle_radians(rule)?)
         }
         (ConstraintKind::PointOnCircle, [a, b]) => {
-            let circle = circle_for_entity_target(entities, b).ok()?;
-            distance_between(circle.center, point(a)?) - circle.radius_mm
+            let (point, circle) = if let Some(document) = derived_document {
+                let (_, point, circle) = point_circle_targets(document, &rule.targets).ok()?;
+                (point, circle)
+            } else {
+                (point(a)?, circle_for_entity_target(entities, b).ok()?)
+            };
+            distance_between(circle.center, point) - circle.radius_mm
+        }
+        (ConstraintKind::EqualSegmentLength, [a, b]) => line(a)?.length_mm() - line(b)?.length_mm(),
+        (ConstraintKind::LineLineDistance, [a, b]) => {
+            let (a, b) = (line(a)?, line(b)?);
+            errors.push(cross_product(direction(a), direction(b)));
+            point_line_distance(b.start, a) - desired()?
+        }
+        (ConstraintKind::Symmetric, [a, b, axis]) => {
+            let a = mirror_point_across_line(point(a)?, line(axis)?);
+            let b = point(b)?;
+            errors.extend([a.x_mm - b.x_mm, a.y_mm - b.y_mm]);
+            return Some(());
+        }
+        (ConstraintKind::Tangent, [_, _]) => {
+            let tangent = joints.tangent.as_ref()?;
+            let connection = point(&tangent.line_target)?;
+            let arc_endpoint = point(&tangent.arc_target)?;
+            let line = match find_entity(
+                entities,
+                constraint_target_entity_id(&tangent.line_target),
+            )?
+            .kind
+            {
+                EntityKind::LineSegment(line) | EntityKind::CenterLine(line) => line,
+                _ => return None,
+            };
+            let opposite = match &tangent.line_target {
+                ConstraintTarget::ControlPoint {
+                    point: ControlPointKind::Start,
+                    ..
+                } => line.end,
+                _ => line.start,
+            };
+            let entity = find_entity(entities, constraint_target_entity_id(&tangent.arc_target))?;
+            let EntityKind::Arc(arc) = entity.kind else {
+                return None;
+            };
+            let expected = tangent_line_continuation_direction(
+                normalized_direction(opposite, connection),
+                tangent.arc_endpoint,
+            )?;
+            let actual = tangent_arc_direction(arc, tangent.arc_endpoint)?;
+            errors.extend([
+                connection.x_mm - arc_endpoint.x_mm,
+                connection.y_mm - arc_endpoint.y_mm,
+                expected.x_mm - actual.x_mm,
+                expected.y_mm - actual.y_mm,
+            ]);
+            return Some(());
+        }
+        (ConstraintKind::SmoothJoin, [_, _]) => {
+            let join = smooth_join_targets(entities, &rule.targets).ok()?;
+            errors.extend([
+                join.position.x_mm - join.follower_position.x_mm,
+                join.position.y_mm - join.follower_position.y_mm,
+                join.direction.x_mm + join.follower_direction.x_mm,
+                join.direction.y_mm + join.follower_direction.y_mm,
+            ]);
+            return Some(());
+        }
+        (ConstraintKind::RegularPolygon, _) => {
+            let original = polygon_sides(before, rule).ok()?;
+            let sides = polygon_sides(entities, rule).ok()?;
+            let clockwise = cross_product(direction(original[0]), direction(original[1])) < 0.0;
+            let (sin, cos) = (if clockwise { -1.0 } else { 1.0 } * std::f64::consts::TAU
+                / sides.len() as f64)
+                .sin_cos();
+            for (a, b) in sides.iter().zip(sides.iter().cycle().skip(1)) {
+                let dx = a.end.x_mm - a.start.x_mm;
+                let dy = a.end.y_mm - a.start.y_mm;
+                errors.extend([
+                    a.end.x_mm - b.start.x_mm,
+                    a.end.y_mm - b.start.y_mm,
+                    dx * cos - dy * sin - (b.end.x_mm - b.start.x_mm),
+                    dx * sin + dy * cos - (b.end.y_mm - b.start.y_mm),
+                ]);
+            }
+            return Some(());
         }
         _ => return None,
     };

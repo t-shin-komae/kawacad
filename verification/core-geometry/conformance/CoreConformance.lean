@@ -164,6 +164,33 @@ private def lineAt (o : Observation) (id : String) (ax ay bx by_ : Float) : Bool
   | some [a,b] => atPoint a ax ay && atPoint b bx by_
   | _ => false
 
+private def resizedEqualRectangles (o : Observation) : Bool :=
+  lineAt o "a" (-2) 0 248 0 && lineAt o "b" 248 0 248 94 &&
+  lineAt o "c" 248 94 (-2) 94 && lineAt o "d" (-2) 94 (-2) 0 &&
+  lineAt o "e" (-2) 110 248 110 && lineAt o "f" 248 110 248 140 &&
+  lineAt o "g" 248 140 (-2) 140 && lineAt o "h" (-2) 140 (-2) 110
+
+private def resizedBezierJoint (o : Observation) (smooth : Bool) : Bool :=
+  lineAt o "line" 0 0 8 0 &&
+    match (figure o "curve" "bezier").map (·.points) with
+    | some [start, [hx, hy], _, _] =>
+      atPoint start 8 0 && (!smooth || (hx > 8 && near hy 0))
+    | _ => false
+
+private def resizedHexagon (o : Observation) : Bool :=
+  (do
+    let sides ← ["a", "b", "c", "d", "e", "f"].mapM fun id =>
+      (figure o id "line").bind observedLine
+    let (first, _) ← sides.head?
+    let sin := (3 : Float).sqrt / 2
+    return near first.x 8 && (sides.zip (sides.drop 1 ++ sides.take 1)).all
+      fun ((a, b), (c, d)) =>
+        let dx := b.x - a.x
+        let dy := b.y - a.y
+        near b.x c.x && near b.y c.y &&
+        near (dx / 2 - dy * sin) (d.x - c.x) &&
+        near (dx * sin + dy / 2) (d.y - c.y)).getD false
+
 private def joinFrame (f : Figure) (finish : Bool) :
     Option (Constraints.Point Float × Constraints.Point Float) :=
   open Constraints in do
@@ -530,6 +557,28 @@ def scenarios : List Scenario :=
       succeed (curvedBezierOffsetMatches ⟨⟨0,0⟩, ⟨0.001,0⟩, ⟨10,1⟩, ⟨20,2⟩⟩ (-1))⟩,
    ⟨"curved-bezier-offset-foldback", fun o => reject none o ++
       [("foldback", o.error.any (·.contains "the Bézier offset folds back"))]⟩,
+   ⟨"dimension-equal-rectangles", succeed resizedEqualRectangles⟩,
+   ⟨"parameter-equal-rectangles", succeed (fun o => usesParameter o 250 && resizedEqualRectangles o)⟩,
+   ⟨"dimension-symmetry", succeed (fun o =>
+      pointAt o "origin" 0 0 && pointAt o "a" (-8) 0 && pointAt o "b" 8 0 &&
+      lineAt o "axis" 0 (-10) 0 10)⟩,
+   ⟨"dimension-line-distance", succeed (fun o => lineAt o "a" 0 (-3) 12 (-3) && lineAt o "b" 0 5 12 5)⟩,
+   ⟨"dimension-tangent", succeed (fun o => lineAt o "line" (-10) 0 0 0 &&
+      (figure o "arc" "arc").any (fun arc => arc.points.any (fun p => atPoint p 0 8) &&
+        arc.radius.any (near · 8) && arc.start_degrees.any (near · (-90))))⟩,
+   ⟨"dimension-bezier-tangent", succeed (fun o => resizedBezierJoint o true)⟩,
+   ⟨"dimension-bezier-coincidence", succeed (fun o => resizedBezierJoint o false)⟩,
+   ⟨"dimension-ellipse-center", succeed (fun o =>
+      pointAt o "origin" 0 0 && pointAt o "peer" 8 0 &&
+      (figure o "ellipse" "ellipse").any (fun f => f.points.any (fun p => atPoint p 8 0)))⟩,
+   ⟨"dimension-regular-polygon", succeed (fun o => pointAt o "origin" 0 0 && resizedHexagon o)⟩,
+   ⟨"dimension-straight-offset", succeed (fun o =>
+      pointAt o "origin" 0 0 && pointAt o "follower" 5 8 && lineAt o "source" 0 6 12 6 &&
+      lineAt o "offset:resolved:0" 0 8 12 8)⟩,
+   ⟨"dimension-circular-offset", succeed (fun o =>
+      pointAt o "origin" 0 0 && pointAt o "follower" 8 0 &&
+      (figure o "offset:resolved:0" "circle").any (fun f =>
+        f.points.any (fun p => atPoint p 4 0) && f.radius.any (near · 4)))⟩,
    ⟨"equal-length-cycle", succeed (fun o => o.remaining_degrees == [10,10,10])⟩,
    ⟨"symmetric-fixed-second", succeed (fun o =>
       pointAt o "free" 5 3 && pointAt o "fixed" (-5) 3 && lineAt o "axis" 0 (-10) 0 10)⟩,
