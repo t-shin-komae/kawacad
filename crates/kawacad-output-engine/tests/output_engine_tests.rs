@@ -490,19 +490,19 @@ fn render_pdf_stream_contains_expected_circle_and_arc_bezier_curves() {
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("325.984 436.600 281.982 449.291 297.638 449.291 c"),
+        stream.contains("325.984 436.600 313.293 449.291 297.638 449.291 c"),
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("281.982 449.291 269.291 405.290 269.291 420.945 c"),
+        stream.contains("281.982 449.291 269.291 436.600 269.291 420.945 c"),
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("269.291 405.290 313.293 392.598 297.638 392.598 c"),
+        stream.contains("269.291 405.290 281.982 392.598 297.638 392.598 c"),
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("313.293 392.598 325.984 436.600 325.984 420.945 c"),
+        stream.contains("313.293 392.598 325.984 405.290 325.984 420.945 c"),
         "stream was:\n{stream}"
     );
     assert!(
@@ -510,10 +510,33 @@ fn render_pdf_stream_contains_expected_circle_and_arc_bezier_curves() {
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("263.622 447.642 228.421 457.795 240.945 457.795 c"),
+        stream.contains("263.622 447.642 253.469 457.795 240.945 457.795 c"),
         "stream was:\n{stream}"
     );
     assert_eq!(stream.matches(" c").count(), 5);
+}
+
+#[test]
+fn render_pdf_preserves_authored_bezier_control_points() {
+    let mut model = manual_pdf_output_model();
+    let style = model.pages[0].graphics[0].style;
+    model.pages[0].graphics = vec![OutputGraphic {
+        entity_id: "curve".to_owned(),
+        kind: OutputGraphicKind::CubicBezier,
+        geometry: OutputGraphicGeometry::CubicBezier {
+            start_mm: point(0.0, 0.0),
+            start_handle_mm: point(0.0, 10.0),
+            end_handle_mm: point(10.0, 10.0),
+            end_mm: point(10.0, 0.0),
+        },
+        style,
+    }];
+    let pdf = render_pdf(&model).expect("PDF should render");
+    let stream = extract_first_pdf_stream(&pdf.bytes);
+    assert!(
+        stream.contains("297.638 420.945 m 297.638 449.291 325.984 449.291 325.984 420.945 c S"),
+        "{stream}"
+    );
 }
 
 #[test]
@@ -528,11 +551,11 @@ fn render_pdf_stream_preserves_second_arc_segment_for_multi_segment_sweeps() {
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("325.984 436.600 281.982 449.291 297.638 449.291 c"),
+        stream.contains("325.984 436.600 313.293 449.291 297.638 449.291 c"),
         "stream was:\n{stream}"
     );
     assert!(
-        stream.contains("281.982 449.291 269.291 405.290 269.291 420.945 c"),
+        stream.contains("281.982 449.291 269.291 436.600 269.291 420.945 c"),
         "stream was:\n{stream}"
     );
     assert_eq!(stream.matches(" c").count(), 2);

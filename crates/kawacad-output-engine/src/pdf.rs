@@ -275,9 +275,10 @@ fn arc_segments(
             p0.x_mm - alpha * radius_mm * start.sin(),
             p0.y_mm + alpha * radius_mm * start.cos(),
         );
+        // The ending control point is one tangent step back from the endpoint.
         let p2 = Point2::new(
-            p3.x_mm + alpha * radius_mm * -end.sin(),
-            p3.y_mm + alpha * radius_mm * end.cos(),
+            p3.x_mm + alpha * radius_mm * end.sin(),
+            p3.y_mm - alpha * radius_mm * end.cos(),
         );
         segments.push((p0, p1, p2, p3));
     }
@@ -306,4 +307,41 @@ fn escape_pdf_text(text: &str) -> String {
     text.replace('\\', "\\\\")
         .replace('(', "\\(")
         .replace(')', "\\)")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kawacad_core::geometry::CubicBezier;
+
+    #[test]
+    fn circular_bezier_segments_approach_the_endpoint_in_the_sweep_direction() {
+        let center = Point2::new(3.0, -7.0);
+        let radius = 35.0;
+        let start_angle = 0.37;
+        for sweep_degrees in [45.0_f64, 90.0, 270.0, 360.0, -45.0, -90.0, -270.0] {
+            let segments = arc_segments(center, radius, start_angle, sweep_degrees.to_radians());
+            for (start, start_handle, end_handle, end) in segments {
+                let curve = CubicBezier {
+                    start,
+                    start_handle,
+                    end_handle,
+                    end,
+                };
+                let radial_x = end.x_mm - center.x_mm;
+                let radial_y = end.y_mm - center.y_mm;
+                let tangent_x = end.x_mm - end_handle.x_mm;
+                let tangent_y = end.y_mm - end_handle.y_mm;
+                let cross = radial_x * tangent_y - radial_y * tangent_x;
+                assert_eq!(cross.signum(), sweep_degrees.signum());
+                for sample in 0..=20 {
+                    let point = curve.point(f64::from(sample) / 20.0);
+                    let radial_distance =
+                        (point.x_mm - center.x_mm).hypot(point.y_mm - center.y_mm);
+                    // A cubic approximation over at most 90° stays within 0.03% of the radius.
+                    assert!((radial_distance - radius).abs() < radius * 0.0003);
+                }
+            }
+        }
+    }
 }
