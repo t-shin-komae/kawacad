@@ -281,19 +281,14 @@ extension CanvasActionHandler {
     if !invalid { additionalIDs = proposed }
   }
 
-  private func guideCurve(_ entity: CanvasEntity) -> LeatherCurve? {
-    if entity.derivedElementID != nil, case .line(let start, let end, true) = entity.geometry {
-      return LeatherCurve(.line(start: start, end: end, centerLine: false))
-    }
-    return LeatherCurve(entity.geometry)
-  }
-
   private func guidePath(id: String, additionalIDs: [String] = []) -> StitchGuidePath? {
     let visible = leatherEntities
     guard let entity = visible.first(where: { $0.id == id }) else { return nil }
     guard let derivedID = entity.derivedElementID else {
       let selected = [id] + additionalIDs
-      let curves = selected.compactMap { id in visible.first { $0.id == id }.flatMap(guideCurve) }
+      let curves = selected.compactMap { id in
+        visible.first { $0.id == id }.flatMap(LeatherCurve.init(stitchTarget:))
+      }
       guard selected.count == curves.count else { return nil }
       return StitchGuidePath.connected(curves)
     }
@@ -301,7 +296,7 @@ extension CanvasActionHandler {
       .sorted { ($0.derivedResolvedIndex ?? -1) < ($1.derivedResolvedIndex ?? -1) }
     guard resolved.count == entities.lazy.filter({ $0.derivedElementID == derivedID }).count
     else { return nil }
-    let curves = resolved.compactMap(guideCurve)
+    let curves = resolved.compactMap(LeatherCurve.init(stitchTarget:))
     guard curves.count == resolved.count else { return nil }
     return StitchGuidePath(curves)
   }
@@ -338,7 +333,8 @@ extension CanvasActionHandler {
       guard
         let hit = nearestLeatherCurve(
           in: candidates, to: point, tolerance: tolerance),
-        let part = leatherPart(containing: hit.entity), let curve = guideCurve(hit.entity),
+        let part = leatherPart(containing: hit.entity),
+        let curve = LeatherCurve(stitchTarget: hit.entity),
         guidePath(id: hit.entity.id) != nil
       else { return }
       draft.intervals.append(
@@ -369,7 +365,8 @@ extension CanvasActionHandler {
     var nearest: (CanvasEntity, Double)?
     var distance = tolerance
     for entity in candidates.reversed() {
-      guard let curve = guideCurve(entity), let fraction = curve.fraction(near: point)
+      guard let curve = LeatherCurve(stitchTarget: entity),
+        let fraction = curve.fraction(near: point)
       else { continue }
       let candidate = CanvasInteractionFeature.distance(curve.point(at: fraction), point)
       if candidate <= distance {
@@ -385,7 +382,7 @@ extension CanvasActionHandler {
       switch entity.geometry {
       case .point(let point):
         return [(.point(entity.id), point, leatherPart(containing: entity)?.id)]
-      case .stitchGuide(let points):
+      case .stitchGuide(let points, _):
         let partID = leatherPart(containing: entity)?.id
         return points.enumerated().map { (.guideHole(entity.id, $0.offset), $0.element, partID) }
       default:

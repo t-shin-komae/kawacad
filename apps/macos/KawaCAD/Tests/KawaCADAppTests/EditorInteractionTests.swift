@@ -5,6 +5,45 @@ import Testing
 
 @MainActor
 struct EditorInteractionTests {
+  @Test("確定済みガイドの間隔を縫い線に沿って測り、経路がなければ直線距離にする")
+  func stitchGuideSpacingMeasuresTheAvailablePath() throws {
+    let origin = ModelPoint(xMM: 0, yMM: 0)
+    let join = ModelPoint(xMM: 4, yMM: 0)
+    let end = ModelPoint(xMM: 4, yMM: 4)
+    let first = CanvasEntity(
+      id: "first", label: "", kind: .lineSegment, layerID: nil,
+      geometry: .line(start: origin, end: join, centerLine: false))
+    let second = CanvasEntity(
+      id: "second", label: "", kind: .lineSegment, layerID: nil,
+      geometry: .line(start: join, end: end, centerLine: false))
+    let guide = CanvasEntity(
+      id: "guide", label: "", kind: .stitchGuide, layerID: nil,
+      geometry: .stitchGuide(
+        [origin, .init(xMM: 4, yMM: 1), end],
+        targetIDs: [first.id, second.id, second.id]))
+    let along = try #require(StitchGuideSpacing(guide, in: [first, second]))
+    #expect(along.measure == .alongSeam)
+    #expect(along.minimumMM == 3)
+    #expect(along.maximumMM == 5)
+
+    let straight = try #require(StitchGuideSpacing(guide, in: [first]))
+    #expect(straight.measure == .straight)
+    #expect(straight.minimumMM == 3)
+    #expect(abs(straight.maximumMM - sqrt(17.0)) < 1e-6)
+
+    let circle = CanvasEntity(
+      id: "circle", label: "", kind: .circle, layerID: nil,
+      geometry: .circle(center: origin, radiusMM: 10))
+    let pair = CanvasEntity(
+      id: "pair", label: "", kind: .stitchGuide, layerID: nil,
+      geometry: .stitchGuide(
+        [.init(xMM: 10, yMM: 0), .init(xMM: 0, yMM: 10)],
+        targetIDs: [circle.id, circle.id]))
+    let shorter = try #require(StitchGuideSpacing(pair, in: [circle]))
+    #expect(shorter.measure == .shorterSeam)
+    #expect(abs(shorter.maximumMM - 5 * .pi) < 1e-6)
+  }
+
   @Test("開いた縫い線のガイド点は線分と円弧の継ぎ目でピッチを引き継ぐ")
   func stitchGuidePathCarriesPitchAcrossSegments() throws {
     let line = LeatherCurve.line(.init(xMM: 0, yMM: 0), .init(xMM: 10, yMM: 0))

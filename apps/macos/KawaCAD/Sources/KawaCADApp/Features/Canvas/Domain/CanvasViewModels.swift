@@ -154,7 +154,7 @@ struct CanvasSelectionTarget: Hashable {
 
 enum CanvasGeometry: Hashable {
   case point(ModelPoint)
-  case stitchGuide([ModelPoint])
+  case stitchGuide([ModelPoint], targetIDs: [String?])
   case line(start: ModelPoint, end: ModelPoint, centerLine: Bool)
   case circle(center: ModelPoint, radiusMM: Double)
   case arc(center: ModelPoint, radiusMM: Double, startAngleRad: Double, sweepAngleRad: Double)
@@ -165,8 +165,9 @@ enum CanvasGeometry: Hashable {
   func translatedBy(dxMM: Double, dyMM: Double) -> CanvasGeometry {
     switch self {
     case .point(let point): return .point(point.translatedBy(dxMM: dxMM, dyMM: dyMM))
-    case .stitchGuide(let points):
-      return .stitchGuide(points.map { $0.translatedBy(dxMM: dxMM, dyMM: dyMM) })
+    case .stitchGuide(let points, let targetIDs):
+      return .stitchGuide(
+        points.map { $0.translatedBy(dxMM: dxMM, dyMM: dyMM) }, targetIDs: targetIDs)
     case .line(let start, let end, let centerLine):
       return .line(
         start: start.translatedBy(dxMM: dxMM, dyMM: dyMM),
@@ -573,7 +574,7 @@ struct CanvasEntity: Identifiable, Hashable {
     switch geometry {
     case .line(let start, let end, _):
       return selectablePoints + [(target: nil, point: midpoint(start, end))]
-    case .stitchGuide(let points):
+    case .stitchGuide(let points, _):
       return points.map { (target: nil, point: $0) }
     default:
       return selectablePoints

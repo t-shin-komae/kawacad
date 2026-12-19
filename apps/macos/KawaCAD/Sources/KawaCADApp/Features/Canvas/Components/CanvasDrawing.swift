@@ -559,7 +559,7 @@ extension CanvasDrawing {
     case .point(let point):
       drawPointMarkers([point], style: style, in: pageRect)
 
-    case .stitchGuide(let points):
+    case .stitchGuide(let points, _):
       drawPointMarkers(
         points, style: style, selected: !isOutputPreviewMode && isEntitySelected(entity),
         in: pageRect)

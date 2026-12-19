@@ -145,6 +145,14 @@ struct StitchGuidePath {
     return curves[index].point(at: (distance - start) / curves[index].length)
   }
 
+  func distancesBetweenSuccessivePositions(_ positions: [Double]) -> [Double] {
+    let pairs = Array(zip(positions, positions.dropFirst()))
+    guard closed else { return pairs.map { abs($1 - $0) * length } }
+    let forward = pairs.map { span(from: $0, to: $1, forward: true) * length }
+    let backward = pairs.map { span(from: $0, to: $1, forward: false) * length }
+    return forward.reduce(0, +) <= backward.reduce(0, +) ? forward : backward
+  }
+
   func matchedStitches(
     from start: Double, to finish: Double?, reversed: Bool, count: Int, halfPitch: Bool
   ) -> (points: [ModelPoint], spacing: Double)? {

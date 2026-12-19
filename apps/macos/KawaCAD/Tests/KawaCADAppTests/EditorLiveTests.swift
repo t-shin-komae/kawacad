@@ -577,7 +577,7 @@ struct EditorLiveTests {
       })
     canvas.commitLeatherPattern()
     let guide = try #require(document.entities.first(where: { $0.kind == .stitchGuide }))
-    guard case .stitchGuide(let holes) = guide.geometry else {
+    guard case .stitchGuide(let holes, _) = guide.geometry else {
       Issue.record("菱目打ちガイドが作成されませんでした")
       return
     }
@@ -587,6 +587,14 @@ struct EditorLiveTests {
       try click(hole, in: editor)
       #expect(canvas.selectedEntityIDs == [guide.id])
     }
+    let inspector = InspectorFeatureModelFactory.make(
+      actionHandlers: editor.actions,
+      inspectorPresentation: editor.inspectorPresentation,
+      canvasPresentation: editor.canvasPresentation)
+    let spacing = try #require(inspector.selection.entityEditorModel.stitchGuideSpacing)
+    #expect(spacing.measure == .alongSeam)
+    #expect(abs(spacing.minimumMM - perimeter / Double(count)) < 1e-6)
+    #expect(abs(spacing.maximumMM - perimeter / Double(count)) < 1e-6)
     editor.actions.uiBindings.menu.deleteSelectedEntity()
     #expect(document.entities.allSatisfy { $0.kind != .stitchGuide })
     editor.actions.uiBindings.menu.undo()
@@ -672,7 +680,7 @@ struct EditorLiveTests {
 
     canvas.commitLeatherPattern()
     let guide = try #require(document.entities.last)
-    guard case .stitchGuide(let original) = guide.geometry else {
+    guard case .stitchGuide(let original, _) = guide.geometry else {
       Issue.record("菱目打ちガイドが作成されませんでした")
       return
     }
@@ -681,7 +689,7 @@ struct EditorLiveTests {
     let continuation = try #require(document.entities.first(where: { $0.id == "seam-1" }))
     try #require(document.updateEntity(continuation.translatedBy(dxMM: 8, dyMM: 4)))
     let moved = try #require(document.entities.first(where: { $0.id == guide.id }))
-    guard case .stitchGuide(let positions) = moved.geometry else {
+    guard case .stitchGuide(let positions, _) = moved.geometry else {
       Issue.record("移動後のガイドが見つかりません")
       return
     }
@@ -1068,7 +1076,7 @@ struct EditorLiveTests {
     canvas.commitLeatherPattern()
     #expect(document.parts.map { $0.entityIDs.count } == [2, 5])
     let guides = document.entities.compactMap { entity -> [ModelPoint]? in
-      guard case .stitchGuide(let holes) = entity.geometry else { return nil }
+      guard case .stitchGuide(let holes, _) = entity.geometry else { return nil }
       return holes
     }
     #expect(guides.map(\.count) == [30, 30])
