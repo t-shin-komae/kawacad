@@ -72,6 +72,7 @@ struct SelectionEntityEditorModel {
   let sharedStyles: [ProjectSharedStyle]
   let selectedDerivedElement: ProjectDerivedElement?
   let selectedRoundHole: ProjectRoundHole?
+  let stitchGuideSpacing: StitchGuideSpacing?
   let selectedEntity: CanvasEntity?
   let setLayer: (String) -> Void
   let setSharedStyle: (String?) -> Bool
@@ -279,6 +280,9 @@ struct EntityEditor: View {
       }
     } else {
       DetailRow(label: AppStrings.tr("inspector.kind"), value: entity.kind.displayName)
+    }
+    if let spacing = appState.stitchGuideSpacing {
+      DetailRow(label: spacing.label, value: spacing.formatted)
     }
     Picker(
       AppStrings.tr("inspector.layer"),

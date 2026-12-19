@@ -15,7 +15,7 @@ struct CanvasHitTesting {
       displayEntities
       .reversed()
       .filter {
-        if case .stitchGuide(let holes) = $0.geometry {
+        if case .stitchGuide(let holes, _) = $0.geometry {
           return selectedTool == .select
             && holes.contains { hole in
               let center = coordinateSpace.canvasPoint(for: hole)

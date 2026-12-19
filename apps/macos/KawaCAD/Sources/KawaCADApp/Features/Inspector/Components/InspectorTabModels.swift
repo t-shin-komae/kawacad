@@ -150,6 +150,7 @@ extension SelectionInspectorModel {
       sharedStyles: data.sharedStyles,
       selectedDerivedElement: data.selectedDerivedElement,
       selectedRoundHole: data.selectedRoundHole,
+      stitchGuideSpacing: data.selectedEntity.flatMap { StitchGuideSpacing($0, in: data.entities) },
       selectedEntity: data.selectedEntity,
       setLayer: actions.setSelectedEntityLayer,
       setSharedStyle: actions.setSelectedEntitiesSharedStyle,

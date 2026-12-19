@@ -95,6 +95,14 @@ enum LeatherCurve {
     guard length.isFinite, length > 0 else { return nil }
   }
 
+  init?(stitchTarget entity: CanvasEntity) {
+    if entity.derivedElementID != nil, case .line(let start, let end, true) = entity.geometry {
+      self.init(.line(start: start, end: end, centerLine: false))
+    } else {
+      self.init(entity.geometry)
+    }
+  }
+
   var reversed: Self {
     switch self {
     case .line(let start, let end): return .line(end, start)
