@@ -44,7 +44,12 @@ struct StitchGuidePath {
 
   /// Orders a selection of curves with unambiguous endpoint connections.
   static func connected(_ curves: [LeatherCurve]) -> Self? {
-    guard curves.count > 1 else { return Self(curves) }
+    guard let order = connectedOrder(curves) else { return nil }
+    return Self(order.map { $0.reversed ? curves[$0.index].reversed : curves[$0.index] })
+  }
+
+  static func connectedOrder(_ curves: [LeatherCurve]) -> [(index: Int, reversed: Bool)]? {
+    guard curves.count > 1 else { return curves.indices.map { ($0, false) } }
     func touches(_ point: ModelPoint, _ candidate: ModelPoint) -> Bool {
       CanvasInteractionFeature.distance(point, candidate) <= 0.001
     }
@@ -60,16 +65,22 @@ struct StitchGuidePath {
     guard neighbors.allSatisfy({ $0.count <= 2 }) else { return nil }
     var endpoint = neighbors.firstIndex { $0.count == 1 } ?? 0
     var visited = Set<Int>()
-    var ordered = [LeatherCurve]()
+    var ordered: [(index: Int, reversed: Bool)] = []
     while visited.insert(endpoint / 2).inserted {
-      ordered.append(
-        endpoint.isMultiple(of: 2) ? curves[endpoint / 2] : curves[endpoint / 2].reversed)
+      ordered.append((endpoint / 2, !endpoint.isMultiple(of: 2)))
       let other = endpoint ^ 1
       guard let next = neighbors[other].first(where: { $0 != other }) else { break }
       endpoint = next
     }
     guard ordered.count == curves.count else { return nil }
-    return Self(ordered)
+    return ordered
+  }
+
+  func fraction(onSegment index: Int, at ratio: Double) -> Double? {
+    guard curves.indices.contains(index), (0...1).contains(ratio) else { return nil }
+    let start = index == 0 ? 0 : segmentEnds[index - 1]
+    let position = (start + ratio * curves[index].length) / length
+    return closed && position == 1 ? 0 : position
   }
 
   private func span(from start: Double, to end: Double, forward: Bool) -> Double {

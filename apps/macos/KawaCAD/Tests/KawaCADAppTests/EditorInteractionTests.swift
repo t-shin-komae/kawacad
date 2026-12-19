@@ -20,7 +20,11 @@ struct EditorInteractionTests {
       id: "guide", label: "", kind: .stitchGuide, layerID: nil,
       geometry: .stitchGuide(
         [origin, .init(xMM: 4, yMM: 1), end],
-        targetIDs: [first.id, second.id, second.id]))
+        anchors: [
+          .init(targetID: first.id, positionRatio: 0),
+          .init(targetID: second.id, positionRatio: 0.25),
+          .init(targetID: second.id, positionRatio: 1),
+        ]))
     let along = try #require(StitchGuideSpacing(guide, in: [first, second]))
     #expect(along.measure == .alongSeam)
     #expect(along.minimumMM == 3)
@@ -38,10 +42,45 @@ struct EditorInteractionTests {
       id: "pair", label: "", kind: .stitchGuide, layerID: nil,
       geometry: .stitchGuide(
         [.init(xMM: 10, yMM: 0), .init(xMM: 0, yMM: 10)],
-        targetIDs: [circle.id, circle.id]))
+        anchors: [
+          .init(targetID: circle.id, positionRatio: 0),
+          .init(targetID: circle.id, positionRatio: 0.25),
+        ]))
     let shorter = try #require(StitchGuideSpacing(pair, in: [circle]))
     #expect(shorter.measure == .shorterSeam)
     #expect(abs(shorter.maximumMM - 5 * .pi) < 1e-6)
+  }
+
+  @Test("交差する縫い線では各穴が参照する区間に沿って間隔を測る")
+  func stitchGuideSpacingUsesAnchorsAtAnIntersection() throws {
+    let lowerLeft = ModelPoint(xMM: -10, yMM: -10)
+    let upperRight = ModelPoint(xMM: 10, yMM: 10)
+    let upperLeft = ModelPoint(xMM: -10, yMM: 10)
+    let lowerRight = ModelPoint(xMM: 10, yMM: -10)
+    let center = ModelPoint(xMM: 0, yMM: 0)
+    let first = CanvasEntity(
+      id: "first", label: "", kind: .lineSegment, layerID: nil,
+      geometry: .line(start: lowerLeft, end: upperRight, centerLine: false))
+    let middle = CanvasEntity(
+      id: "middle", label: "", kind: .lineSegment, layerID: nil,
+      geometry: .line(start: upperLeft, end: upperRight, centerLine: false))
+    let last = CanvasEntity(
+      id: "last", label: "", kind: .lineSegment, layerID: nil,
+      geometry: .line(start: lowerRight, end: upperLeft, centerLine: false))
+    let guide = CanvasEntity(
+      id: "guide", label: "", kind: .stitchGuide, layerID: nil,
+      geometry: .stitchGuide(
+        [center, upperLeft, center, .init(xMM: 5, yMM: -5)],
+        anchors: [
+          .init(targetID: first.id, positionRatio: 0.5),
+          .init(targetID: middle.id, positionRatio: 0),
+          .init(targetID: last.id, positionRatio: 0.5),
+          .init(targetID: last.id, positionRatio: 0.25),
+        ]))
+    let spacing = try #require(StitchGuideSpacing(guide, in: [first, middle, last]))
+    #expect(spacing.measure == .alongSeam)
+    #expect(abs(spacing.minimumMM - 5 * sqrt(2.0)) < 1e-6)
+    #expect(abs(spacing.maximumMM - (20 + 10 * sqrt(2.0))) < 1e-6)
   }
 
   @Test("開いた縫い線のガイド点は線分と円弧の継ぎ目でピッチを引き継ぐ")
